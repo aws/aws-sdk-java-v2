@@ -149,9 +149,11 @@ public final class EndpointProviderTasks extends BaseGeneratorTasks {
     }
 
     private boolean shouldGenerateJmesPathRuntime() {
+        // WaitersGeneratorTasks already generates the runtime for services with waiters. Generating it here too would
+        // make two concurrent tasks write the same file, and the second could read the first one's partial output.
         boolean isAlreadyGenerated = model.hasWaiters();
         if (isAlreadyGenerated) {
-            return true;
+            return false;
         }
 
         // Operation context params are JMESPath expressions over the request that feed endpoint parameters, so a
