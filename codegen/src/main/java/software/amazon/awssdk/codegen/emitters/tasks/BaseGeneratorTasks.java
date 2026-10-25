@@ -55,9 +55,14 @@ public abstract class BaseGeneratorTasks extends GeneratorTask {
         return new PoetGeneratorTask(targetDirectory, model.getFileHeader(), classSpec);
     }
 
+    /**
+     * Creates a task that writes a generated test source to the test source directory. Generated test sources are written
+     * without the Eclipse formatter (unused imports are still removed): formatting them is slow, and they are compiled
+     * and run far more often than they are read. Every task that writes to the test source directory must use this method.
+     */
     protected final GeneratorTask createPoetGeneratorTestTask(ClassSpec classSpec) {
         String targetDirectory = testDirectory + '/' + Utils.packageToDirectory(classSpec.className().packageName());
-        return new PoetGeneratorTask(targetDirectory, model.getFileHeader(), classSpec);
+        return new PoetGeneratorTask(targetDirectory, model.getFileHeader(), classSpec, true);
     }
 
     protected abstract List<GeneratorTask> createTasks() throws Exception;

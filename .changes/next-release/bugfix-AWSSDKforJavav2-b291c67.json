@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Fix a race in the code generator that could fail a build of the SDK from source with \"Attempted to clobber existing file\" for `JmesPathRuntime.java` in services with waiters. The code generator no longer formats the test sources it generates, which shortens builds of the SDK from source."
+}

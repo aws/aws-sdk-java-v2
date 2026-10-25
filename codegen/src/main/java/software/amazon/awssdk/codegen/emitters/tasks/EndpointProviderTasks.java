@@ -103,11 +103,11 @@ public final class EndpointProviderTasks extends BaseGeneratorTasks {
     }
 
     private GeneratorTask generateClientTests() {
-        return new PoetGeneratorTask(endpointTestsDir(), model.getFileHeader(), new EndpointRulesClientTestSpec(model));
+        return createPoetGeneratorTestTask(new EndpointRulesClientTestSpec(model));
     }
 
     private GeneratorTask generateProviderTests() {
-        return new PoetGeneratorTask(endpointTestsDir(), model.getFileHeader(), new EndpointProviderTestSpec(model));
+        return createPoetGeneratorTestTask(new EndpointProviderTestSpec(model));
     }
 
     private GeneratorTask generateClientContextParams() {
@@ -120,10 +120,6 @@ public final class EndpointProviderTasks extends BaseGeneratorTasks {
 
     private String endpointRulesInternalDir() {
         return generatorTaskParams.getPathProvider().getEndpointRulesInternalDirectory();
-    }
-
-    private String endpointTestsDir() {
-        return generatorTaskParams.getPathProvider().getEndpointRulesTestDirectory();
     }
 
     private boolean shouldGenerateEndpointTests() {
