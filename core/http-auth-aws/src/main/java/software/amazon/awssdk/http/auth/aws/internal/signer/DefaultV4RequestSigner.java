@@ -50,27 +50,12 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
         V4CanonicalRequest canonicalRequest = createCanonicalRequest(requestBuilder, contentHash);
         byte[] signingKey = createSigningKey();
         String signature;
-
         SigningScratch scratch = SigningScratch.acquire();
         try {
-            // Step 1: Create a canonical request
-            StringBuilder canonicalRequestString = canonicalRequest.writeCanonicalRequest(scratch);
-            if (LOG.isLoggingLevelEnabled("debug")) {
-                LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequestString);
-            }
-
-            // Step 2: Create a hash of the canonical request
-            byte[] canonicalRequestHash = scratch.sha256(canonicalRequestString);
-
-            // Step 3: Create a string to sign
-            StringBuilder stringToSign = createSignString(scratch, canonicalRequestHash);
-
-            // Step 4: Calculate the signature
-            signature = scratch.hex(scratch.hmacSha256(stringToSign, signingKey));
+            signature = computeSignature(scratch, canonicalRequest, properties.getCredentialScope(), signingKey);
         } finally {
             scratch.release();
         }
-
         // Step 5: Return the results (including signature) of request signing
         return new V4RequestSigningResult(contentHash, signingKey, signature, canonicalRequest, requestBuilder);
     }
@@ -82,11 +67,31 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
         ));
     }
 
-    private StringBuilder createSignString(SigningScratch scratch, byte[] canonicalRequestHash) {
+    /**
+     * Returns the signature for a canonical request: steps 1 to 4 of SigV4 signing. Uses the scratch for every
+     * intermediate value.
+     */
+    static String computeSignature(SigningScratch scratch, V4CanonicalRequest canonicalRequest,
+                                   CredentialScope credentialScope, byte[] signingKey) {
+        // Step 1: Create a canonical request
+        StringBuilder canonicalRequestString = canonicalRequest.writeCanonicalRequest(scratch);
+        if (LOG.isLoggingLevelEnabled("debug")) {
+            LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequestString);
+        }
+        // Step 2: Create a hash of the canonical request
+        byte[] canonicalRequestHash = scratch.sha256(canonicalRequestString);
+        // Step 3: Create a string to sign
+        StringBuilder stringToSign = createSignString(scratch, credentialScope, canonicalRequestHash);
+        // Step 4: Calculate the signature
+        return scratch.hex(scratch.hmacSha256(stringToSign, signingKey));
+    }
+
+    private static StringBuilder createSignString(SigningScratch scratch, CredentialScope credentialScope,
+                                                  byte[] canonicalRequestHash) {
         StringBuilder stringToSign = scratch.text();
         stringToSign.append(AWS4_SIGNING_ALGORITHM).append(SignerConstant.LINE_SEPARATOR)
-                    .append(properties.getCredentialScope().getDatetime()).append(SignerConstant.LINE_SEPARATOR)
-                    .append(properties.getCredentialScope().scope()).append(SignerConstant.LINE_SEPARATOR);
+                    .append(credentialScope.getDatetime()).append(SignerConstant.LINE_SEPARATOR)
+                    .append(credentialScope.scope()).append(SignerConstant.LINE_SEPARATOR);
         int hashStart = stringToSign.length();
         scratch.appendHex(canonicalRequestHash, stringToSign);
         if (LOG.isLoggingLevelEnabled("debug")) {

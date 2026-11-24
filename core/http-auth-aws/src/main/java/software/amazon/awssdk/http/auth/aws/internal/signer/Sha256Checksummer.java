@@ -54,7 +54,7 @@ final class Sha256Checksummer implements Checksummer {
         String checksum;
         SigningScratch scratch = SigningScratch.acquire();
         try {
-            checksum = payload == null ? scratch.hex(scratch.sha256("")) : scratch.hex(hash(payload, scratch));
+            checksum = sha256Hex(payload, scratch);
         } finally {
             scratch.release();
         }
@@ -67,6 +67,13 @@ final class Sha256Checksummer implements Checksummer {
             NoOpPayloadChecksumStore.create(),
             option().headerName(X_AMZ_CONTENT_SHA256).algorithm(SHA256).formatter(BinaryUtils::toHex).build()
         ).checksum(payload, request);
+    }
+
+    /**
+     * Returns the lowercase hex SHA-256 of the payload; a null payload hashes as empty.
+     */
+    static String sha256Hex(ContentStreamProvider payload, SigningScratch scratch) {
+        return payload == null ? scratch.hex(scratch.sha256("")) : scratch.hex(hash(payload, scratch));
     }
 
     private static byte[] hash(ContentStreamProvider payload, SigningScratch scratch) {
