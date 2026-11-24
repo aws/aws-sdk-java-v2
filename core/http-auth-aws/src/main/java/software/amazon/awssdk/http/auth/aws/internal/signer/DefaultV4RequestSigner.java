@@ -47,7 +47,7 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
 
     @Override
     public V4RequestSigningResult sign(SdkHttpRequest.Builder requestBuilder) {
-        V4CanonicalRequest canonicalRequest = createCanonicalRequest(requestBuilder.build(), contentHash);
+        V4CanonicalRequest canonicalRequest = createCanonicalRequest(requestBuilder, contentHash);
         byte[] signingKey = createSigningKey();
         String signature;
 
@@ -75,8 +75,8 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
         return new V4RequestSigningResult(contentHash, signingKey, signature, canonicalRequest, requestBuilder);
     }
 
-    private V4CanonicalRequest createCanonicalRequest(SdkHttpRequest request, String contentHash) {
-        return new V4CanonicalRequest(request, contentHash, new V4CanonicalRequest.Options(
+    private V4CanonicalRequest createCanonicalRequest(SdkHttpRequest.Builder requestBuilder, String contentHash) {
+        return new V4CanonicalRequest(requestBuilder, contentHash, new V4CanonicalRequest.Options(
             properties.shouldDoubleUrlEncode(),
             properties.shouldNormalizePath()
         ));

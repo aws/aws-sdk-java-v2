@@ -31,11 +31,13 @@ import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Immutable;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.http.SdkHttpHeaders;
+import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.auth.aws.internal.signer.util.SigningScratch;
 import software.amazon.awssdk.http.auth.aws.signer.SignerConstant;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
+import software.amazon.awssdk.utils.Validate;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 /**
@@ -51,6 +53,7 @@ public final class V4CanonicalRequest {
         Arrays.asList("connection", "x-amzn-trace-id", "user-agent", "expect", "transfer-encoding", "x-forwarded-for");
 
     private final SdkHttpRequest request;
+    private final SdkHttpRequest.Builder requestBuilder;
     private final String contentHash;
     private final Options options;
 
@@ -72,7 +75,22 @@ public final class V4CanonicalRequest {
      * getCanonicalRequestString())
      */
     public V4CanonicalRequest(SdkHttpRequest request, String contentHash, Options options) {
-        this.request = request;
+        this.request = Validate.paramNotNull(request, "request");
+        this.requestBuilder = null;
+        this.contentHash = contentHash;
+        this.options = options;
+    }
+
+    /**
+     * Create a canonical request that reads the request from a builder, so signing does not need to build an intermediate
+     * request.
+     * <p>
+     * Each value is computed from the builder's state when it is first requested. The signer computes all of them before
+     * it adds the signature to the builder.
+     */
+    public V4CanonicalRequest(SdkHttpRequest.Builder requestBuilder, String contentHash, Options options) {
+        this.request = null;
+        this.requestBuilder = Validate.paramNotNull(requestBuilder, "requestBuilder");
         this.contentHash = contentHash;
         this.options = options;
     }
@@ -107,7 +125,7 @@ public final class V4CanonicalRequest {
      * the scratch's header list, and the signed headers string is kept for {@link #getSignedHeadersString()}.
      */
     public StringBuilder writeCanonicalRequest(SigningScratch scratch) {
-        collectCanonicalHeaders(request, scratch);
+        collectCanonicalHeaders(headers(), scratch);
         if (signedHeadersString == null) {
             signedHeadersString = signedHeadersString(scratch);
         }
@@ -115,7 +133,7 @@ public final class V4CanonicalRequest {
         String queryString = canonicalQueryString();
 
         StringBuilder result = scratch.text();
-        result.append(request.method().toString()).append(SignerConstant.LINE_SEPARATOR)
+        result.append(method().toString()).append(SignerConstant.LINE_SEPARATOR)
               .append(uriString).append(SignerConstant.LINE_SEPARATOR)
               .append(queryString).append(SignerConstant.LINE_SEPARATOR);
         for (int i = 0; i < scratch.headerCount(); i++) {
@@ -134,25 +152,51 @@ public final class V4CanonicalRequest {
         return result;
     }
 
+    private SdkHttpMethod method() {
+        return request != null ? request.method() : requestBuilder.method();
+    }
+
+    private String encodedPath() {
+        if (request != null) {
+            return request.encodedPath();
+        }
+        // Match the path DefaultSdkHttpFullRequest stores when the builder is built.
+        String path = requestBuilder.encodedPath();
+        if (StringUtils.isEmpty(path)) {
+            return "";
+        }
+        return path.startsWith("/") ? path : "/" + path;
+    }
+
     private URI uri() {
         if (uri == null) {
-            uri = request.getUri();
+            uri = request != null ? request.getUri() : requestBuilder.build().getUri();
         }
         return uri;
     }
 
+    private SdkHttpHeaders headers() {
+        return request != null ? request : requestBuilder;
+    }
+
     private SortedMap<String, List<String>> canonicalQueryParams() {
         if (canonicalParams == null) {
-            canonicalParams = request.numRawQueryParameters() == 0
-                              ? Collections.emptySortedMap()
-                              : getCanonicalQueryParams(request::forEachRawQueryParameter);
+            if (request != null) {
+                canonicalParams = request.numRawQueryParameters() == 0
+                                  ? Collections.emptySortedMap()
+                                  : getCanonicalQueryParams(request::forEachRawQueryParameter);
+            } else {
+                canonicalParams = requestBuilder.numRawQueryParameters() == 0
+                                  ? Collections.emptySortedMap()
+                                  : getCanonicalQueryParams(requestBuilder::forEachRawQueryParameter);
+            }
         }
         return canonicalParams;
     }
 
     private List<Pair<String, List<String>>> canonicalHeaders() {
         if (canonicalHeaders == null) {
-            canonicalHeaders = getCanonicalHeaders(request);
+            canonicalHeaders = getCanonicalHeaders(headers());
         }
         return canonicalHeaders;
     }
@@ -384,7 +428,7 @@ public final class V4CanonicalRequest {
      * If the path is empty, a single-forward slash ('/') is returned.
      */
     private String getCanonicalUri() {
-        String path = request.encodedPath();
+        String path = encodedPath();
         if (StringUtils.isEmpty(path) || "/".equals(path)) {
             return "/";
         }
