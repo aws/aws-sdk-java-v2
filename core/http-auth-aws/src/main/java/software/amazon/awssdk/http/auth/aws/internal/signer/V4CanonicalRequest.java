@@ -17,6 +17,7 @@ package software.amazon.awssdk.http.auth.aws.internal.signer;
 
 import static software.amazon.awssdk.utils.StringUtils.lowerCase;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,9 +26,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Immutable;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.http.SdkHttpHeaders;
 import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.auth.aws.internal.signer.util.SigningScratch;
 import software.amazon.awssdk.http.auth.aws.signer.SignerConstant;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
@@ -50,6 +55,7 @@ public final class V4CanonicalRequest {
     private final Options options;
 
     // Compute these fields lazily when, and, if needed.
+    private URI uri;
     private String canonicalUri;
     private SortedMap<String, List<String>> canonicalParams;
     private List<Pair<String, List<String>>> canonicalHeaders;
@@ -86,16 +92,60 @@ public final class V4CanonicalRequest {
      */
     public String getCanonicalRequestString() {
         if (canonicalRequestString == null) {
-            canonicalRequestString = getCanonicalRequestString(request.method().toString(), canonicalUri(),
-                                                               canonicalQueryString(), canonicalHeaders(),
-                                                               getSignedHeadersString(), contentHash);
+            SigningScratch scratch = SigningScratch.acquire();
+            try {
+                canonicalRequestString = writeCanonicalRequest(scratch).toString();
+            } finally {
+                scratch.release();
+            }
         }
         return canonicalRequestString;
     }
 
+    /**
+     * Writes the canonical request to the scratch text buffer and returns that buffer. The headers are canonicalized in
+     * the scratch's header list, and the signed headers string is kept for {@link #getSignedHeadersString()}.
+     */
+    public StringBuilder writeCanonicalRequest(SigningScratch scratch) {
+        collectCanonicalHeaders(request, scratch);
+        if (signedHeadersString == null) {
+            signedHeadersString = signedHeadersString(scratch);
+        }
+        String uriString = canonicalUri();
+        String queryString = canonicalQueryString();
+
+        StringBuilder result = scratch.text();
+        result.append(request.method().toString()).append(SignerConstant.LINE_SEPARATOR)
+              .append(uriString).append(SignerConstant.LINE_SEPARATOR)
+              .append(queryString).append(SignerConstant.LINE_SEPARATOR);
+        for (int i = 0; i < scratch.headerCount(); i++) {
+            result.append(scratch.headerName(i)).append(':');
+            List<String> values = scratch.headerValues(i);
+            for (int j = 0; j < values.size(); j++) {
+                addAndTrim(result, values.get(j));
+                result.append(',');
+            }
+            result.setLength(result.length() - 1);
+            result.append('\n');
+        }
+        result.append(SignerConstant.LINE_SEPARATOR)
+              .append(signedHeadersString).append(SignerConstant.LINE_SEPARATOR)
+              .append(contentHash);
+        return result;
+    }
+
+    private URI uri() {
+        if (uri == null) {
+            uri = request.getUri();
+        }
+        return uri;
+    }
+
     private SortedMap<String, List<String>> canonicalQueryParams() {
         if (canonicalParams == null) {
-            canonicalParams = getCanonicalQueryParams(request);
+            canonicalParams = request.numRawQueryParameters() == 0
+                              ? Collections.emptySortedMap()
+                              : getCanonicalQueryParams(request::forEachRawQueryParameter);
         }
         return canonicalParams;
     }
@@ -109,7 +159,7 @@ public final class V4CanonicalRequest {
 
     private String canonicalUri() {
         if (canonicalUri == null) {
-            canonicalUri = getCanonicalUri(request, options);
+            canonicalUri = getCanonicalUri();
         }
         return canonicalUri;
     }
@@ -128,12 +178,16 @@ public final class V4CanonicalRequest {
      * as doing so creates a redundant copy.
      */
     public static List<Pair<String, List<String>>> getCanonicalHeaders(SdkHttpRequest request) {
-        List<Pair<String, List<String>>> result = new ArrayList<>(request.numHeaders());
+        return getCanonicalHeaders((SdkHttpHeaders) request);
+    }
+
+    private static List<Pair<String, List<String>>> getCanonicalHeaders(SdkHttpHeaders headers) {
+        List<Pair<String, List<String>>> result = new ArrayList<>(headers.numHeaders());
 
         // headers retrieved from the request are already sorted case-insensitively
-        request.forEachHeader((key, value) -> {
-            String lowerCaseHeader = lowerCase(key);
-            if (!HEADERS_TO_IGNORE_IN_LOWER_CASE.contains(lowerCaseHeader)) {
+        headers.forEachHeader((key, value) -> {
+            String lowerCaseHeader = canonicalHeaderName(key);
+            if (lowerCaseHeader != null) {
                 result.add(Pair.of(lowerCaseHeader, value));
             }
         });
@@ -144,14 +198,48 @@ public final class V4CanonicalRequest {
     }
 
     /**
+     * Adds the signed headers to the scratch header list, lowercased and sorted by name. This orders and filters headers
+     * exactly as {@link #getCanonicalHeaders(SdkHttpRequest)} does.
+     */
+    private static void collectCanonicalHeaders(SdkHttpHeaders headers, SigningScratch scratch) {
+        scratch.clearHeaders();
+        headers.forEachHeader((key, value) -> {
+            String lowerCaseHeader = canonicalHeaderName(key);
+            if (lowerCaseHeader != null) {
+                scratch.addHeader(lowerCaseHeader, value);
+            }
+        });
+        scratch.sortHeaders();
+    }
+
+    private static String signedHeadersString(SigningScratch scratch) {
+        StringBuilder headersString = scratch.text();
+        for (int i = 0; i < scratch.headerCount(); i++) {
+            if (i > 0) {
+                headersString.append(';');
+            }
+            headersString.append(scratch.headerName(i));
+        }
+        return headersString.toString();
+    }
+
+    /**
+     * Returns the lowercase name of a header that is signed, or null for a header that signing ignores.
+     */
+    private static String canonicalHeaderName(String headerName) {
+        String lowerCaseHeader = lowerCase(headerName);
+        return HEADERS_TO_IGNORE_IN_LOWER_CASE.contains(lowerCaseHeader) ? null : lowerCaseHeader;
+    }
+
+    /**
      * Get the list of headers that are to be signed. The supplied map of headers is expected to be sorted case-insensitively.
      */
     public static List<Pair<String, List<String>>> getCanonicalHeaders(Map<String, List<String>> headers) {
         List<Pair<String, List<String>>> result = new ArrayList<>(headers.size());
 
         headers.forEach((key, value) -> {
-            String lowerCaseHeader = lowerCase(key);
-            if (!HEADERS_TO_IGNORE_IN_LOWER_CASE.contains(lowerCaseHeader)) {
+            String lowerCaseHeader = canonicalHeaderName(key);
+            if (lowerCaseHeader != null) {
                 result.add(Pair.of(lowerCaseHeader, value));
             }
         });
@@ -236,28 +324,6 @@ public final class V4CanonicalRequest {
     }
 
     /**
-     * Get the canonical request string.
-     * <p>
-     * Each {@link String} parameter is separated by a newline character.
-     */
-    private static String getCanonicalRequestString(String httpMethod, String canonicalUri, String canonicalParamsString,
-                                                    List<Pair<String, List<String>>> canonicalHeaders,
-                                                    String signedHeadersString, String contentHash) {
-        int capacity = httpMethod.length() + canonicalUri.length() + canonicalParamsString.length()
-                       + canonicalHeadersMaxLength(canonicalHeaders) + signedHeadersString.length() + contentHash.length()
-                       + 5 * SignerConstant.LINE_SEPARATOR.length();
-        StringBuilder result = new StringBuilder(capacity);
-        result.append(httpMethod).append(SignerConstant.LINE_SEPARATOR)
-              .append(canonicalUri).append(SignerConstant.LINE_SEPARATOR)
-              .append(canonicalParamsString).append(SignerConstant.LINE_SEPARATOR);
-        appendCanonicalHeaders(result, canonicalHeaders);
-        result.append(SignerConstant.LINE_SEPARATOR)
-              .append(signedHeadersString).append(SignerConstant.LINE_SEPARATOR)
-              .append(contentHash);
-        return result.toString();
-    }
-
-    /**
      * "The addAndTrim function removes excess white space before and after values, and converts sequential spaces to a single
      * space."
      * <p>
@@ -317,14 +383,14 @@ public final class V4CanonicalRequest {
      * <p>
      * If the path is empty, a single-forward slash ('/') is returned.
      */
-    private static String getCanonicalUri(SdkHttpRequest request, Options options) {
+    private String getCanonicalUri() {
         String path = request.encodedPath();
         if (StringUtils.isEmpty(path) || "/".equals(path)) {
             return "/";
         }
 
         if (options.normalizePath) {
-            path = request.getUri().normalize().getRawPath();
+            path = uri().normalize().getRawPath();
         }
 
 
@@ -342,7 +408,7 @@ public final class V4CanonicalRequest {
         // Remove the trailing slash if the input path doesn't end with one.
         boolean trimTrailingSlash = options.normalizePath &&
                                     path.length() > 1 &&
-                                    !request.getUri().getPath().endsWith("/") &&
+                                    !uri().getPath().endsWith("/") &&
                                     path.charAt(path.length() - 1) == '/';
 
         if (trimTrailingSlash) {
@@ -354,16 +420,13 @@ public final class V4CanonicalRequest {
     /**
      * Get the sorted map of query parameters that are to be signed.
      */
-    private static SortedMap<String, List<String>> getCanonicalQueryParams(SdkHttpRequest request) {
-        if (request.numRawQueryParameters() == 0) {
-            return Collections.emptySortedMap();
-        }
-
+    private static SortedMap<String, List<String>> getCanonicalQueryParams(
+        Consumer<BiConsumer<? super String, ? super List<String>>> forEachRawQueryParameter) {
         SortedMap<String, List<String>> sorted = new TreeMap<>();
 
         // Signing protocol expects the param values also to be sorted after url
         // encoding in addition to sorted parameter names.
-        request.forEachRawQueryParameter((key, values) -> {
+        forEachRawQueryParameter.accept((key, values) -> {
             if (StringUtils.isEmpty(key)) {
                 // Do not sign empty keys.
                 return;

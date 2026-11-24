@@ -77,6 +77,28 @@ public class V4CanonicalRequestTest {
     }
 
     @Test
+    void getSignedHeadersString_beforeAndAfterCanonicalRequest_isSame() {
+        SdkHttpRequest request = SdkHttpRequest.builder()
+                                               .protocol("https")
+                                               .host("localhost")
+                                               .method(SdkHttpMethod.GET)
+                                               .putHeader("Host", "localhost")
+                                               .putHeader("X-Amz-Date", "20130524T000000Z")
+                                               .putHeader("Content-Type", "text/plain")
+                                               .build();
+        V4CanonicalRequest.Options options = new V4CanonicalRequest.Options(true, true);
+        V4CanonicalRequest signedHeadersFirst = new V4CanonicalRequest(request, "sha-256", options);
+        V4CanonicalRequest canonicalFirst = new V4CanonicalRequest(request, "sha-256", options);
+
+        String signedHeaders = signedHeadersFirst.getSignedHeadersString();
+        canonicalFirst.getCanonicalRequestString();
+
+        assertEquals("content-type;host;x-amz-date", signedHeaders);
+        assertEquals(signedHeaders, canonicalFirst.getSignedHeadersString());
+        assertEquals(canonicalFirst.getCanonicalRequestString(), signedHeadersFirst.getCanonicalRequestString());
+    }
+
+    @Test
     public void canonicalRequest_WithForbiddenHeaders_shouldExcludeForbidden() {
         SdkHttpRequest request = SdkHttpRequest.builder()
                                                .protocol("https")
