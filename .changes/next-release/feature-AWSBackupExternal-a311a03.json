@@ -1,6 +1,0 @@
-{
-    "type": "feature",
-    "category": "AWS Backup External",
-    "contributor": "",
-    "description": "AWS Backup adds support for on-premises and self-managed workloads."
-}

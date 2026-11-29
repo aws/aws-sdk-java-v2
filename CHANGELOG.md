@@ -1,4 +1,105 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.59.12__ __2026-11-29__
+## __AWS App Monetization__
+  - ### Features
+    - Initial release of AWS AppMonetization, a service that helps developers charge for applications built on AWS. Define pricing plans and usage metrics, record usage, check entitlements, manage subscriptions and checkout, and view revenue, usage, and infrastructure cost analytics.
+
+## __AWS AppConfig Cloud Extension__
+  - ### Features
+    - Initial release of SDK for Cloud Extension support
+
+## __AWS Backup__
+  - ### Features
+    - AWS Backup adds support for on-premises and self-managed workloads.
+
+## __AWS Backup External__
+  - ### Features
+    - AWS Backup adds support for on-premises and self-managed workloads.
+
+## __AWS Certificate Manager__
+  - ### Features
+    - AWS Certificate Manager (ACM) now offers ACM plans, Essentials and Pro. With Certificate inventory for organizations and Certificate actions for organizations, you can view and manage certificates across your AWS organization.
+
+## __AWS Cloud Extensions__
+  - ### Features
+    - Initial release of Cloud Extensions. Cloud Extensions extends AWS service capabilities by running logic that AWS builds and maintains directly in your compute environments. See documentation for more information.
+
+## __AWS Glue__
+  - ### Features
+    - This release adds support for data lineage in AWS Glue, support for managing operational system tables for Glue ETL, support for synchronizing federated catalog metadata with AWS Glue Data Catalog using the configured connection and support for the new auto-discovery APIs for the Glue Data Catalog.
+
+## __AWS IAM CredentialBroker__
+  - ### Features
+    - Initial release of AWS IAM CredentialBroker Data Plane API reference, which enables your applications and agents on AWS to securely access external systems through OAuth access tokens and API keys, including on behalf of users, without storing long-lived secrets in code.
+
+## __AWS IAM CredentialBroker Control__
+  - ### Features
+    - Initial release of AWS IAM CredentialBroker API reference, which enables you to create and configure credential broker resources that enable your applications and agents on AWS to securely access external systems through OAuth access tokens and API keys, without storing long-lived secrets in code.
+
+## __AWS Network Manager__
+  - ### Features
+    - This release adds Amazon VPC SSE connect, which connects your AWS Transit Gateway or AWS Cloud WAN network to a Security Service Edge (SSE) provider. Use the new SSE connect operations to create and manage SSE connects and their attachments.
+
+## __AWS S3 Control__
+  - ### Features
+    - DIRECTORY USER and DIRECTORY GROUP grantees in S3 Access Grants now accept usernames and group names in addition to the user and group IDs provided by AWS IAM Identity Center. This release also adds the ATTRIBUTE grantee type, so you can grant access based on identity provider runtime claims.
+
+## __Amazon EMR__
+  - ### Features
+    - Added support for EMR system tables, which automatically capture your usage data in Amazon S3 Tables, making it available for observability, usage analysis, and audit use cases.
+
+## __Amazon EMR Containers__
+  - ### Features
+    - This feature adds more states to the virtual cluster as well as stateDetails and failureReason fields to communicate errors
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - This release adds APIs to support Virtual Edge Network and Transit Gateway SSE connect attachment integration
+
+## __Amazon Elastic File System__
+  - ### Features
+    - Amazon EFS file systems supports mounting from outside your virtual private cloud (VPC).
+
+## __Amazon Redshift__
+  - ### Features
+    - Added support for trusted identity propagation for IAM federation and AWS IAM Identity Center federation access path.
+
+## __Amazon S3__
+  - ### Features
+    - Added support for pre-signing the S3 `GetPart` operation. `S3Presigner` now exposes `presignGetPart`, along with the `GetPartPresignRequest` and `PresignedGetPartRequest` models.
+
+## __Amazon S3 Files__
+  - ### Features
+    - Amazon S3 file systems supports mounting from outside your virtual private cloud (VPC).
+
+## __Amazon S3 Tables__
+  - ### Features
+    - Adds support for S3 Tables metrics in S3 Storage Lens and adds support for direct streaming ingestion with PutRows
+
+## __Amazon Simple Storage Service__
+  - ### Features
+    - Added S3 API GetPart allowing users to retrieve individual parts of in-progress and complete multipart uploads. Also introduced bucket default storage classes for users to change bucket default to intelligent tiering, and apply to all new objects stored in the bucket.
+
+## __Amazon WorkSpaces__
+  - ### Features
+    - Amazon WorkSpaces adds agentic WorkSpaces - WorkSpaces with a built-in AI agent that you configure with models, MCP connectors, contexts, and enforced policies
+
+## __AmazonMWAAServerless__
+  - ### Features
+    - Add support of Onbehalf of scheduling
+
+## __CloudWatch Omni__
+  - ### Features
+    - Amazon CloudWatch Omni adds SLOs, agent and application evaluation experiments, and lookup tables. It also introduces a preview of Observations for anomaly monitoring, in-service feedback, and an operation to create the IAM roles required before setting up a space in an organization member account.
+
+## __Redshift Serverless__
+  - ### Features
+    - Added support for trusted identity propagation for IAM federation and AWS IAM Identity Center federation access path.
+
+## __S3 Event Notification__
+  - ### Features
+    - Add support for MultipartUpload to S3EventNotifications.
+
 # __2.59.11__ __2026-11-27__
 ## __AWS CRT HTTP Client__
   - ### Features
