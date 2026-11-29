@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon Elastic File System",
+    "contributor": "",
+    "description": "Amazon EFS file systems supports mounting from outside your virtual private cloud (VPC)."
+}
