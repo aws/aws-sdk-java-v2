@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon S3",
+    "contributor": "",
+    "description": "Added support for pre-signing the S3 `GetPart` operation. `S3Presigner` now exposes `presignGetPart`, along with the `GetPartPresignRequest` and `PresignedGetPartRequest` models."
+}

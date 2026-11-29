@@ -29,6 +29,7 @@ import software.amazon.awssdk.eventnotifications.s3.model.EventHoldDuration;
 import software.amazon.awssdk.eventnotifications.s3.model.GlacierEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.IntelligentTieringEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.LifecycleEventData;
+import software.amazon.awssdk.eventnotifications.s3.model.MultipartUploadEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.ObjectRetentionEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.ReplicationEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.RequestParameters;
@@ -137,7 +138,23 @@ public final class DefaultS3EventNotificationReader implements S3EventNotificati
             readObjectRetentionEventData(recordNode.get("objectRetentionEventData"));
         eventNotificationRecord.setObjectRetentionEventData(objectRetentionEventData);
 
+        MultipartUploadEventData multipartUploadEventData =
+            readMultipartUploadEventData(recordNode.get("multipartUploadEventData"));
+        eventNotificationRecord.setMultipartUploadEventData(multipartUploadEventData);
+
         return eventNotificationRecord;
+    }
+
+    private MultipartUploadEventData readMultipartUploadEventData(JsonNode jsonNode) {
+        Map<String, JsonNode> multipartUploadNode = expectObjectOrNull(jsonNode, "multipartUploadEventData");
+        if (multipartUploadNode == null) {
+            return null;
+        }
+        String uploadId = expectStringOrNull(multipartUploadNode, "uploadId");
+        Integer partNumber = expectIntegerOrNull(multipartUploadNode.get("partNumber"), "partNumber");
+        Long partSize = expectLong(multipartUploadNode.get("partSize"), "partSize");
+        String partETag = expectStringOrNull(multipartUploadNode, "partETag");
+        return new MultipartUploadEventData(uploadId, partNumber, partSize, partETag);
     }
 
     private ObjectRetentionEventData readObjectRetentionEventData(JsonNode jsonNode) {
@@ -370,6 +387,16 @@ public final class DefaultS3EventNotificationReader implements S3EventNotificati
         }
         Validate.isTrue(node.isNumber(), "expected '%s' to be numeric, but was not", name);
         return Long.parseLong(node.asNumber());
+    }
+
+    private Integer expectIntegerOrNull(JsonNode node, String name) {
+        Long value = expectLong(node, name);
+        if (value == null) {
+            return null;
+        }
+        Validate.isTrue(value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE,
+                        "expected '%s' to fit in an integer, but was: %s", name, value);
+        return value.intValue();
     }
 
     private List<S3ObjectAnnotation> readObjectAnnotations(JsonNode jsonNode) {
