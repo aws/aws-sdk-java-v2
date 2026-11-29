@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS App Monetization",
+    "contributor": "",
+    "description": "Initial release of AWS AppMonetization, a service that helps developers charge for applications built on AWS. Define pricing plans and usage metrics, record usage, check entitlements, manage subscriptions and checkout, and view revenue, usage, and infrastructure cost analytics."
+}
