@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS AppConfig Cloud Extension",
+    "contributor": "",
+    "description": "Initial release of SDK for Cloud Extension support"
+}
