@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon S3 Tables",
+    "contributor": "",
+    "description": "Adds support for S3 Tables metrics in S3 Storage Lens and adds support for direct streaming ingestion with PutRows"
+}
