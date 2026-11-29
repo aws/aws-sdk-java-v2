@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon S3 Files",
+    "contributor": "",
+    "description": "Amazon S3 file systems supports mounting from outside your virtual private cloud (VPC)."
+}
