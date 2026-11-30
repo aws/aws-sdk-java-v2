@@ -1118,9 +1118,8 @@ public class CachedSupplierTest {
     }
 
     /**
-     * Mirrors the {@code invalidate-refresh-returns-rejected-akid-fails} test case of the credential refresh specification. The
-     * values are "access key ID/instance" strings, and the predicate matches on the access key ID, as the credential providers
-     * do, so the source returning a new instance with the rejected access key ID is still a failed refresh.
+     * The values are "access key ID/instance" strings, and the predicate matches on the access key ID, as the credential
+     * providers do, so the source returning a new instance with the rejected access key ID is still a failed refresh.
      */
     @Test
     public void invalidate_whenRefreshReturnsRejectedValue_keepsCachedValueAndAppliesBackoff() {
