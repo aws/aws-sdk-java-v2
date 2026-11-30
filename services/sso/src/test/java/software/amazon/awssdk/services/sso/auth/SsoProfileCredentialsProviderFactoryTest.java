@@ -47,6 +47,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileProviderCredentialsContext;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.auth.token.credentials.SdkTokenProvider;
 import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.profiles.ProfileFile;
@@ -355,6 +356,47 @@ public class SsoProfileCredentialsProviderFactoryTest {
         }
 
         Mockito.verify(sdkTokenProvider, Mockito.atLeast(numberOfRefreshCalls)).resolveToken();
+    }
+
+    /**
+     * On the sso-session path, when the token provider reports that the SSO token expired and could not be refreshed, the
+     * cached role credentials are still valid, so they are returned instead of an error.
+     */
+    @Test
+    public void ssoSessionPath_tokenExpiredWhileRoleCredentialsValid_returnsCachedCredentials() {
+        SsoClient mockSsoClient = mock(SsoClient.class);
+        ProfileFile profileFile = configFile("[profile test]\n" +
+                                             "sso_account_id=accountId\n" +
+                                             "sso_role_name=roleName\n" +
+                                             "sso_region=region\n" +
+                                             "sso_session=foo\n" +
+                                             "[sso-session foo]\n" +
+                                             "sso_region=region\n" +
+                                             "sso_start_url=https//d-abc123.awsapps.com/start");
+        when(sdkTokenProvider.resolveToken())
+            .thenReturn(SsoAccessToken.builder().accessToken("token-1").expiresAt(Instant.now().plusSeconds(3600)).build())
+            .thenThrow(SdkTokenExpiredException.create("Token is expired"));
+        // The role credentials expire in 30 seconds, inside the mandatory refresh window, so each call refreshes them.
+        RoleCredentials roleCredentials = RoleCredentials.builder()
+                                                         .accessKeyId("AKID")
+                                                         .secretAccessKey("secret")
+                                                         .sessionToken("session")
+                                                         .expiration(Instant.now().plusSeconds(30).toEpochMilli())
+                                                         .build();
+        when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
+            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+
+        AwsCredentialsProvider credentialsProvider = new SsoProfileCredentialsProviderFactory().create(
+            ProfileProviderCredentialsContext.builder()
+                                            .profile(profileFile.profile("test").get())
+                                            .profileFile(profileFile)
+                                            .build(),
+            sdkTokenProvider,
+            mockSsoClient);
+
+        assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("AKID");
+        assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("AKID");
+        Mockito.verify(sdkTokenProvider, times(2)).resolveToken();
     }
 
     /**

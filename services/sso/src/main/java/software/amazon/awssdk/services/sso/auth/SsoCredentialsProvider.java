@@ -28,6 +28,7 @@ import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.useragent.BusinessMetricFeatureId;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
@@ -53,6 +54,9 @@ import software.amazon.awssdk.utils.cache.RefreshResult;
  *
  * If the credentials are not successfully updated before expiration, calls to {@link #resolveCredentials()} will block until
  * they are updated successfully.
+ *
+ * <p>If the SSO token has expired and cannot be refreshed, the provider keeps returning the cached role credentials until they
+ * expire, and then throws {@link ExpiredTokenException}. To refresh the SSO session, run {@code aws sso login}.
  *
  * Users of this provider must {@link #close()} it when they are finished using it.
  *
@@ -105,13 +109,32 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
                           .cachedValueName(ToString.create(CLASS_NAME))
                           .staleValueBehavior(ALLOW)
                           .prefetchJitterEnabled(false)
-                          .nonRecoverableErrorPredicate(
-                              e -> e instanceof ExpiredTokenException || e instanceof UnauthorizedException);
+                          .nonRecoverableErrorPredicate(SsoCredentialsProvider::isNonRecoverableError)
+                          .nonRecoverableWhenExpiredErrorPredicate(SsoCredentialsProvider::isExpiredSsoToken);
         if (builder.asyncCredentialUpdateEnabled) {
             cacheBuilder.prefetchStrategy(new NonBlocking(ASYNC_THREAD_NAME));
         }
 
         this.credentialCache = cacheBuilder.build();
+    }
+
+    /**
+     * Returns {@code true} for refresh failures that are non-recoverable whether or not role credentials are cached: SSO
+     * rejected the token ({@link UnauthorizedException}), or the token is missing or malformed (an
+     * {@link ExpiredTokenException} that is not for an expired token, see {@link #isExpiredSsoToken(RuntimeException)}).
+     */
+    private static boolean isNonRecoverableError(RuntimeException e) {
+        return e instanceof UnauthorizedException || (e instanceof ExpiredTokenException && !isExpiredSsoToken(e));
+    }
+
+    /**
+     * Returns {@code true} if the refresh failed because the SSO token has expired and could not be refreshed. The failure is
+     * non-recoverable only once the cached role credentials have expired: until then they still authorize requests, so they
+     * are used, and the refresh backoff applies.
+     */
+    private static boolean isExpiredSsoToken(RuntimeException e) {
+        return e instanceof SdkTokenExpiredException
+               || (e instanceof ExpiredTokenException && e.getCause() instanceof SdkTokenExpiredException);
     }
 
     /**

@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.auth.token.credentials.SdkTokenProvider;
 import software.amazon.awssdk.protocols.jsoncore.JsonNode;
 import software.amazon.awssdk.protocols.jsoncore.JsonNodeParser;
@@ -79,7 +80,11 @@ public final class SsoAccessTokenProvider implements SdkTokenProvider {
         Instant expiration = Instant.parse(expirationStr);
 
         if (Instant.now().isAfter(expiration)) {
-            throw ExpiredTokenException.builder().build();
+            // This token format has no refresh token, so an expired token cannot be refreshed. The cause tells
+            // SsoCredentialsProvider that the token expired, rather than being missing or malformed.
+            throw ExpiredTokenException.builder()
+                                       .cause(SdkTokenExpiredException.create("The cached SSO token expired at " + expiration))
+                                       .build();
         }
 
         return SsoAccessToken.builder()

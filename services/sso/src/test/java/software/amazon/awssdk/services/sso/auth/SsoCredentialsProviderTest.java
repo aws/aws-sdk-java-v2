@@ -22,17 +22,23 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.useragent.BusinessMetricFeatureId;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
@@ -412,6 +418,132 @@ public class SsoCredentialsProviderTest {
     }
 
 
+
+    /**
+     * When the SSO token has expired and could not be refreshed, the cached role credentials still authorize requests, so they
+     * are used, and the refresh failure is logged.
+     */
+    @ParameterizedTest
+    @MethodSource("expiredSsoTokenErrors")
+    public void resolveCredentials_whenSsoTokenExpiredAndRoleCredentialsValid_returnsCachedCredentials(
+        RuntimeException expiredToken) {
+        ssoClient = mock(SsoClient.class);
+        AtomicReference<RuntimeException> tokenFailure = new AtomicReference<>();
+        Supplier<GetRoleCredentialsRequest> supplier = failingAfterFirstRequestSupplier(tokenFailure);
+        when(ssoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
+            .thenReturn(getResponse(roleCredentials("a", Instant.now().plusSeconds(30).toEpochMilli())));
+
+        try (SsoCredentialsProvider credentialsProvider = SsoCredentialsProvider.builder()
+                                                                               .refreshRequest(supplier)
+                                                                               .ssoClient(ssoClient)
+                                                                               .build();
+             LogCaptor logCaptor = LogCaptor.create(Level.WARN)) {
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+
+            // The credentials expire in 30 seconds, inside the mandatory refresh window, so this call refreshes them.
+            tokenFailure.set(expiredToken);
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+            assertThat(logCaptor.loggedEvents())
+                .map(event -> event.getMessage().getFormattedMessage())
+                .filteredOn(message -> message.contains("Credential refresh failed"))
+                .singleElement()
+                .asString()
+                .contains(expiredToken.getMessage());
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("expiredSsoTokenErrors")
+    public void resolveCredentials_whenSsoTokenExpiredAndRoleCredentialsExpired_throws(RuntimeException expiredToken) {
+        ssoClient = mock(SsoClient.class);
+        AtomicReference<RuntimeException> tokenFailure = new AtomicReference<>();
+        Supplier<GetRoleCredentialsRequest> supplier = failingAfterFirstRequestSupplier(tokenFailure);
+        when(ssoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
+            .thenReturn(getResponse(roleCredentials("a", Instant.now().minusSeconds(5).toEpochMilli())));
+
+        try (SsoCredentialsProvider credentialsProvider = SsoCredentialsProvider.builder()
+                                                                               .refreshRequest(supplier)
+                                                                               .ssoClient(ssoClient)
+                                                                               .build()) {
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+
+            tokenFailure.set(expiredToken);
+            assertThatThrownBy(credentialsProvider::resolveCredentials).isSameAs(expiredToken);
+        }
+    }
+
+    /**
+     * Invalidated role credentials were rejected by a service, so they no longer authorize requests, and an expired SSO token
+     * is non-recoverable.
+     */
+    @ParameterizedTest
+    @MethodSource("expiredSsoTokenErrors")
+    public void resolveCredentials_whenSsoTokenExpiredAndRoleCredentialsInvalidated_throws(RuntimeException expiredToken) {
+        ssoClient = mock(SsoClient.class);
+        AtomicReference<RuntimeException> tokenFailure = new AtomicReference<>();
+        Supplier<GetRoleCredentialsRequest> supplier = failingAfterFirstRequestSupplier(tokenFailure);
+        when(ssoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
+            .thenReturn(getResponse(roleCredentials("a", Instant.now().plus(Duration.ofHours(5)).toEpochMilli())));
+
+        try (SsoCredentialsProvider credentialsProvider = SsoCredentialsProvider.builder()
+                                                                               .refreshRequest(supplier)
+                                                                               .ssoClient(ssoClient)
+                                                                               .build()) {
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+
+            credentialsProvider.invalidate(AwsBasicCredentials.create("a", "b")).join();
+            tokenFailure.set(expiredToken);
+            assertThatThrownBy(credentialsProvider::resolveCredentials).isSameAs(expiredToken);
+        }
+    }
+
+    /**
+     * A missing or malformed SSO token is non-recoverable even while the cached role credentials are valid.
+     */
+    @Test
+    public void resolveCredentials_whenSsoTokenMissingAndRoleCredentialsValid_throws() {
+        ssoClient = mock(SsoClient.class);
+        AtomicReference<RuntimeException> tokenFailure = new AtomicReference<>();
+        Supplier<GetRoleCredentialsRequest> supplier = failingAfterFirstRequestSupplier(tokenFailure);
+        when(ssoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
+            .thenReturn(getResponse(roleCredentials("a", Instant.now().plusSeconds(30).toEpochMilli())));
+
+        try (SsoCredentialsProvider credentialsProvider = SsoCredentialsProvider.builder()
+                                                                               .refreshRequest(supplier)
+                                                                               .ssoClient(ssoClient)
+                                                                               .build()) {
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+
+            ExpiredTokenException missingToken =
+                ExpiredTokenException.builder().cause(new UncheckedIOException(new IOException("no token file"))).build();
+            tokenFailure.set(missingToken);
+            assertThatThrownBy(credentialsProvider::resolveCredentials).isSameAs(missingToken);
+        }
+    }
+
+    /**
+     * The errors for an SSO token that expired and could not be refreshed: thrown by a token provider directly, or wrapped in an
+     * {@link ExpiredTokenException} as the SSO token providers do.
+     */
+    private static Stream<RuntimeException> expiredSsoTokenErrors() {
+        return Stream.of(SdkTokenExpiredException.create("Token is expired"),
+                         ExpiredTokenException.builder().cause(SdkTokenExpiredException.create("Token is expired")).build());
+    }
+
+    /**
+     * A request supplier that returns a request on its first call, and on later calls throws the error {@code tokenFailure}
+     * holds, if any, as resolving an SSO token would.
+     */
+    private Supplier<GetRoleCredentialsRequest> failingAfterFirstRequestSupplier(AtomicReference<RuntimeException> tokenFailure) {
+        GetRoleCredentialsRequestSupplier requests = getRequestSupplier();
+        return () -> {
+            RuntimeException failure = tokenFailure.get();
+            if (failure != null) {
+                throw failure;
+            }
+            return (GetRoleCredentialsRequest) requests.get();
+        };
+    }
 
     /**
      * Role credentials without an expiration, or with the model's default of 0, raise an error that names the missing member
