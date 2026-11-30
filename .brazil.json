@@ -120,7 +120,7 @@
         "architecture-tests": {"skipImport":  true},
         "s3-tests": {"skipImport":  true},
         "warmup-tests": { "skipImport": true },
-        "dynamodb-mapper": { "skipImport": true }
+        "dynamodb-mapper": { "packageName": "AwsJavaSdk-DynamoDb-Mapper" }
     },
 
     "dependencies": {
