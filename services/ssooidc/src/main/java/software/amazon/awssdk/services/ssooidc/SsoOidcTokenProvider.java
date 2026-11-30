@@ -23,6 +23,7 @@ import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.auth.token.credentials.SdkTokenProvider;
 import software.amazon.awssdk.awscore.internal.token.CachedTokenRefresher;
 import software.amazon.awssdk.awscore.internal.token.TokenManager;
@@ -92,11 +93,16 @@ public final class SsoOidcTokenProvider implements SdkTokenProvider, SdkAutoClos
         };
     }
 
+    /**
+     * Returns the cached SSO token, refreshing it first if it is within its refresh window.
+     *
+     * @throws SdkTokenExpiredException if the token has expired and could not be refreshed.
+     */
     @Override
     public SdkToken resolveToken() {
         SsoOidcToken ssoOidcToken = tokenRefresher.refreshIfStaleAndFetch();
         if (isExpired(ssoOidcToken)) {
-            throw SdkClientException.create("Token is expired");
+            throw SdkTokenExpiredException.create("Token is expired");
         }
         return ssoOidcToken;
     }
