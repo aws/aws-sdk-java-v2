@@ -32,6 +32,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -67,6 +68,8 @@ import software.amazon.awssdk.utils.StringInputStream;
 public class SsoProfileCredentialsProviderFactoryTest {
 
     @Mock SdkTokenProvider sdkTokenProvider;
+
+    private final AtomicInteger roleCredentialsVended = new AtomicInteger();
 
     @Test
     public void createSsoCredentialsProviderWithFactorySucceed() throws IOException {
@@ -334,9 +337,8 @@ public class SsoProfileCredentialsProviderFactoryTest {
             SsoAccessToken.builder().accessToken("token-4").expiresAt(Instant.now().plusSeconds(3600)).build()
         );
 
-        RoleCredentials roleCredentials = roleCredentials();
         when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
-            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+            .thenAnswer(invocation -> GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials()).build());
 
         SsoProfileCredentialsProviderFactory factory = new SsoProfileCredentialsProviderFactory();
         AwsCredentialsProvider credentialsProvider = factory.create(
@@ -356,13 +358,14 @@ public class SsoProfileCredentialsProviderFactoryTest {
     }
 
     /**
-     * Credentials vended by the mock SSO client. The lifetime is long enough that the advisory refresh window never opens
-     * during a test, so refreshes only happen when a test asks for one through {@link
+     * Credentials vended by the mock SSO client, with a new access key ID on each call, as SSO vends. A refresh after an
+     * invalidation that returned the rejected access key ID would be a failed refresh. The lifetime is long enough that the
+     * advisory refresh window never opens during a test, so refreshes only happen when a test asks for one through {@link
      * #forceRefreshOnNextResolve(AwsCredentialsProvider)}.
      */
     private RoleCredentials roleCredentials() {
         return RoleCredentials.builder()
-                              .accessKeyId("AKID")
+                              .accessKeyId("AKID-" + roleCredentialsVended.incrementAndGet())
                               .secretAccessKey("secret")
                               .sessionToken("session")
                               .expiration(Instant.now().plusSeconds(3600).toEpochMilli())
@@ -376,7 +379,8 @@ public class SsoProfileCredentialsProviderFactoryTest {
      * credential is always in the future.
      */
     private void forceRefreshOnNextResolve(AwsCredentialsProvider credentialsProvider) {
-        credentialsProvider.invalidate(AwsBasicCredentials.create("AKID", "secret")).join();
+        String cachedAccessKeyId = credentialsProvider.resolveCredentials().accessKeyId();
+        credentialsProvider.invalidate(AwsBasicCredentials.create(cachedAccessKeyId, "secret")).join();
     }
 
     @Test
@@ -399,9 +403,8 @@ public class SsoProfileCredentialsProviderFactoryTest {
             SsoAccessToken.builder().accessToken("token-C").expiresAt(Instant.now().plusSeconds(3600)).build()
         );
 
-        RoleCredentials roleCredentials = roleCredentials();
         when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
-            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+            .thenAnswer(invocation -> GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials()).build());
 
         SsoProfileCredentialsProviderFactory factory = new SsoProfileCredentialsProviderFactory();
         AwsCredentialsProvider credentialsProvider = factory.create(
@@ -627,9 +630,8 @@ public class SsoProfileCredentialsProviderFactoryTest {
             SsoAccessToken.builder().accessToken("token-5").expiresAt(Instant.now().plusSeconds(3600)).build()
         );
 
-        RoleCredentials roleCredentials = roleCredentials();
         when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
-            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+            .thenAnswer(invocation -> GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials()).build());
 
         SsoProfileCredentialsProviderFactory factory = new SsoProfileCredentialsProviderFactory();
         AwsCredentialsProvider credentialsProvider = factory.create(

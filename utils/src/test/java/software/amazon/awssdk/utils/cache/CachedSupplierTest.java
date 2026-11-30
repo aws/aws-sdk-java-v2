@@ -1106,6 +1106,85 @@ public class CachedSupplierTest {
         }
     }
 
+    /**
+     * Mirrors the {@code invalidate-refresh-returns-rejected-akid-fails} test case of the credential refresh specification. The
+     * values are "access key ID/instance" strings, and the predicate matches on the access key ID, as the credential providers
+     * do, so the source returning a new instance with the rejected access key ID is still a failed refresh.
+     */
+    @Test
+    public void invalidate_whenRefreshReturnsRejectedValue_keepsCachedValueAndAppliesBackoff() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        AtomicInteger sourceCalls = new AtomicInteger();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "rejectedValueReturned";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = countingAllowModeSupplier(supplier, sourceCalls, clock, name)) {
+            supplier.set(expiringValue("AKID-1/first", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+            supplier.set(expiringValue("AKID-1/second", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+            assertThat(sourceCalls.get()).isEqualTo(2);
+
+            List<LogEvent> warnings = logs.warnEventsFor(name);
+            assertThat(warnings).hasSize(1);
+            assertRefreshFailureWarning(warnings.get(0), "the same credentials that a service rejected",
+                                        EXPIRED_BACKOFF_MIN_SECONDS, EXPIRED_BACKOFF_MAX_SECONDS);
+
+            // The refresh backoff is in effect, so the source is not contacted.
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+            assertThat(sourceCalls.get()).isEqualTo(2);
+
+            clock.time = now.plusSeconds(retryAfterSeconds(warnings.get(0)));
+            supplier.set(expiringValue("AKID-2/first", now, 7200));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-2/first");
+            assertThat(sourceCalls.get()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    public void invalidate_whenRefreshReturnsDifferentValue_rejectionNoLongerApplies() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "rejectionCleared";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = allowModeSupplier(supplier, clock, name)) {
+            supplier.set(expiringValue("AKID-1/first", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+            supplier.set(expiringValue("AKID-2/first", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-2/first");
+
+            // The successful refresh cleared the rejection, so a later refresh that returns AKID-1 succeeds.
+            clock.time = now.plusSeconds(3600);
+            supplier.set(expiringValue("AKID-1/second", clock.time, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/second");
+            assertThat(logs.warnEventsFor(name)).isEmpty();
+        }
+    }
+
+    @Test
+    public void invalidate_whenStrictModeRefreshReturnsRejectedValue_usesReturnedValue() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        try (CachedSupplier<String> cachedSupplier = supplierWithoutJitter(supplier, clock, "strictRejected", STRICT)) {
+            supplier.set(expiringValue("AKID-1/first", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+            supplier.set(expiringValue("AKID-1/second", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/second");
+        }
+    }
+
     // --- stale credentials from source tests ---
 
     @Test
@@ -2956,6 +3035,35 @@ public class CachedSupplierTest {
                             .staleTime(expiration.minusSeconds(60))
                             .prefetchTime(expiration.minusSeconds(900))
                             .build();
+    }
+
+    /**
+     * A value that expires {@code lifetimeSeconds} after {@code now}, with a mandatory refresh window of 60 seconds and an
+     * advisory refresh window of 300 seconds, shaped like the credentials a credential provider would cache.
+     */
+    private static RefreshResult<String> expiringValue(String value, Instant now, long lifetimeSeconds) {
+        Instant expiration = now.plusSeconds(lifetimeSeconds);
+        return RefreshResult.builder(value)
+                            .expiration(expiration)
+                            .staleTime(expiration.minusSeconds(60))
+                            .prefetchTime(expiration.minusSeconds(LONG_PREFETCH_SECONDS))
+                            .build();
+    }
+
+    /**
+     * An {@link StaleValueBehavior#ALLOW} mode supplier without prefetch jitter that counts the calls to {@code supplier}.
+     */
+    private static CachedSupplier<String> countingAllowModeSupplier(MutableSupplier supplier, AtomicInteger calls,
+                                                                    AdjustableClock clock, String name) {
+        return CachedSupplier.builder(() -> {
+                                 calls.incrementAndGet();
+                                 return supplier.get();
+                             })
+                             .cachedValueName(name)
+                             .staleValueBehavior(ALLOW)
+                             .clock(clock)
+                             .prefetchJitterEnabled(false)
+                             .build();
     }
 
     private static Instant offsetOrNull(Instant time, Long offsetSeconds) {
