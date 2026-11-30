@@ -1155,6 +1155,44 @@ public class CachedSupplierTest {
         }
     }
 
+    /**
+     * A failed refresh keeps the rejection, so a source that keeps returning the rejected access key ID after the backoff
+     * fails again, until it returns a different one.
+     */
+    @Test
+    public void invalidate_whenRefreshReturnsRejectedValueAgainAfterBackoff_failsAgain() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        AtomicInteger sourceCalls = new AtomicInteger();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "rejectedValueReturnedAgain";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = countingAllowModeSupplier(supplier, sourceCalls, clock, name)) {
+            supplier.set(expiringValue("AKID-1/first", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+            supplier.set(expiringValue("AKID-1/second", now, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            clock.time = now.plusSeconds(retryAfterSeconds(logs.warnEventsFor(name).get(0)));
+            supplier.set(expiringValue("AKID-1/third", clock.time, 3600));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+            assertThat(sourceCalls.get()).isEqualTo(3);
+
+            List<LogEvent> warnings = logs.warnEventsFor(name);
+            assertThat(warnings).hasSize(2);
+            assertRefreshFailureWarning(warnings.get(1), "the same credentials that a service rejected",
+                                        EXPIRED_BACKOFF_MIN_SECONDS, EXPIRED_BACKOFF_MAX_SECONDS);
+
+            clock.time = clock.time.plusSeconds(retryAfterSeconds(warnings.get(1)));
+            supplier.set(expiringValue("AKID-2/first", clock.time, 7200));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-2/first");
+            assertThat(sourceCalls.get()).isEqualTo(4);
+        }
+    }
+
     @Test
     public void invalidate_whenRefreshReturnsDifferentValue_rejectionNoLongerApplies() {
         AdjustableClock clock = new AdjustableClock();
