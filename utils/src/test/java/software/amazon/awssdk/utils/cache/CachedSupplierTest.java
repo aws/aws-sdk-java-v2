@@ -1315,6 +1315,54 @@ public class CachedSupplierTest {
     }
 
     /**
+     * The error is classified before a rejection recorded during the refresh invalidates the cached value. The cached value
+     * was unexpired, so the failure is recoverable and the backoff is the one for expired values. The next refresh after the
+     * backoff finds the value invalidated, so the same error is non-recoverable.
+     */
+    @Test
+    public void get_whenNonRecoverableWhenExpiredErrorAndRejectedDuringRefresh_recoverableUntilNextRefresh()
+        throws Exception {
+        AdjustableClock clock = new AdjustableClock();
+        BlockingSupplier source = new BlockingSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "whenExpiredErrorRejectedDuringRefresh";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier =
+                 CachedSupplier.builder(source)
+                               .cachedValueName(name)
+                               .staleValueBehavior(ALLOW)
+                               .clock(clock)
+                               .prefetchJitterEnabled(false)
+                               .nonRecoverableWhenExpiredErrorPredicate(e -> e instanceof CacheInvalidatingRuntimeException)
+                               .build()) {
+            source.delegate.set(RefreshResult.builder("AKID-1/first")
+                                             .expiration(now.plusSeconds(7200))
+                                             .staleTime(now.plusSeconds(7140))
+                                             .prefetchTime(now.plusSeconds(10))
+                                             .build());
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            clock.time = now.plusSeconds(20);
+            source.delegate.set(new CacheInvalidatingRuntimeException("token expired"));
+            source.blockNextCall();
+            Future<String> inFlightGet = executorService.submit(cachedSupplier::get);
+            source.awaitBlocked();
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+            source.release();
+            assertThat(inFlightGet.get(10, TimeUnit.SECONDS)).isEqualTo("AKID-1/first");
+
+            List<LogEvent> warnings = logs.warnEventsFor(name);
+            assertThat(warnings).hasSize(1);
+            assertRefreshFailureWarning(warnings.get(0), "token expired",
+                                        EXPIRED_BACKOFF_MIN_SECONDS, EXPIRED_BACKOFF_MAX_SECONDS);
+
+            clock.time = clock.time.plusSeconds(retryAfterSeconds(warnings.get(0)));
+            assertThatThrownBy(cachedSupplier::get).isInstanceOf(CacheInvalidatingRuntimeException.class);
+        }
+    }
+
+    /**
      * An ALLOW mode supplier that counts the calls to {@code supplier}, and treats
      * {@link CacheInvalidatingRuntimeException} as non-recoverable only when no unexpired value is cached.
      */
