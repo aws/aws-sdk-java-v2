@@ -65,6 +65,7 @@ import software.amazon.awssdk.http.async.SdkHttpContentPublisher;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
 import software.amazon.awssdk.utils.Logger;
+import software.amazon.awssdk.utils.ToString;
 
 /**
  * Delegate to the HTTP implementation to make an HTTP request and receive the response.
@@ -74,7 +75,6 @@ public final class MakeAsyncHttpRequestStage<OutputT>
         implements RequestPipeline<CompletableFuture<SdkHttpFullRequest>, CompletableFuture<Response<OutputT>>> {
 
     private static final Logger log = Logger.loggerFor(MakeAsyncHttpRequestStage.class);
-    private static final int NO_CURRENT_ATTEMPT = 0;
 
     private final SdkAsyncHttpClient sdkAsyncHttpClient;
     private final TransformingAsyncResponseHandler<Response<OutputT>> responseHandler;
@@ -83,7 +83,6 @@ public final class MakeAsyncHttpRequestStage<OutputT>
     private final Duration apiCallAttemptTimeout;
     private final CompletableFuture<Void> abortSignal;
     private final AtomicInteger attemptCount = new AtomicInteger();
-    private final AtomicInteger currentAttempt = new AtomicInteger(NO_CURRENT_ATTEMPT);
 
     public MakeAsyncHttpRequestStage(TransformingAsyncResponseHandler<Response<OutputT>> responseHandler,
                                      HttpClientDependencies dependencies,
@@ -111,8 +110,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
         CompletableFutureUtils.forwardExceptionTo(toReturn, requestFuture);
 
         requestFuture.thenAccept(request -> {
-            int attempt = attemptCount.incrementAndGet();
-            currentAttempt.set(attempt);
+            Attempt attempt = new Attempt(attemptCount.incrementAndGet(), attemptCount);
 
             // At this point, we have a request that we're ready to execute; we do everything in a try-catch in case the
             // method call to executeHttpRequest throws directly
@@ -121,7 +119,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
 
                 executeFuture.whenComplete((r, t) -> {
                     if (t != null) {
-                        currentAttempt.compareAndSet(attempt, NO_CURRENT_ATTEMPT);
+                        attempt.markFailed();
                         toReturn.completeExceptionally(t);
                     } else {
                         toReturn.complete(r);
@@ -132,7 +130,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
                 // returned future gets an exception, forward to the HTTP execution future
                 CompletableFutureUtils.forwardExceptionTo(toReturn, executeFuture);
             } catch (Throwable t) {
-                currentAttempt.compareAndSet(attempt, NO_CURRENT_ATTEMPT);
+                attempt.markFailed();
                 toReturn.completeExceptionally(t);
             }
         });
@@ -142,7 +140,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
 
     private CompletableFuture<Response<OutputT>> executeHttpRequest(SdkHttpFullRequest request,
                                                                     RequestExecutionContext context,
-                                                                    int attempt) {
+                                                                    Attempt attempt) {
 
         CompletableFuture<Response<OutputT>> responseFuture = new CompletableFuture<>();
 
@@ -212,14 +210,13 @@ public final class MakeAsyncHttpRequestStage<OutputT>
 
     private CompletableFuture<Void> doExecuteHttpRequest(RequestExecutionContext context,
                                                          AsyncExecuteRequest.Builder executeRequestBuilder,
-                                                         int attempt) {
+                                                         Attempt attempt) {
         MetricCollector metricCollector = context.attemptMetricCollector();
         AtomicBoolean responseBodyComplete = new AtomicBoolean(false);
         CurrentAttemptResponseHandler<Response<OutputT>> wrappedResponseHandler =
             new CurrentAttemptResponseHandler<>(
                 new ReadMetricsTrackingResponseHandler<>(
                     new BodyCompletionTrackingResponseHandler<>(responseHandler, responseBodyComplete), context),
-                currentAttempt,
                 attempt);
 
         AsyncExecuteRequest executeRequest = executeRequestBuilder.responseHandler(wrappedResponseHandler)
@@ -351,51 +348,93 @@ public final class MakeAsyncHttpRequestStage<OutputT>
     }
 
     /**
-     * Decorator response handler that drops events the HTTP client delivers for an attempt the SDK has already failed or
-     * replaced, so they cannot act on response handler state shared with the newer attempt.
+     * One request attempt, tracked so that events the HTTP client delivers for it after the SDK has moved on can be dropped.
+     */
+    private static final class Attempt {
+        private final int number;
+        private final AtomicInteger newestAttempt;
+        private volatile boolean failed;
+
+        private Attempt(int number, AtomicInteger newestAttempt) {
+            this.number = number;
+            this.newestAttempt = newestAttempt;
+        }
+
+        private void markFailed() {
+            failed = true;
+        }
+
+        /**
+         * Headers and body are accepted only while the attempt is live: it has not failed and no newer attempt has started.
+         */
+        private boolean acceptsResponse() {
+            return !failed && isNewest();
+        }
+
+        /**
+         * Errors are accepted until a newer attempt starts, so the failure of the last attempt still reaches the response
+         * handler.
+         */
+        private boolean acceptsError() {
+            return isNewest();
+        }
+
+        private boolean isNewest() {
+            return newestAttempt.get() == number;
+        }
+
+        @Override
+        public String toString() {
+            return ToString.builder("Attempt")
+                           .add("number", number)
+                           .add("newestAttempt", newestAttempt.get())
+                           .add("failed", failed)
+                           .build();
+        }
+    }
+
+    /**
+     * Decorator response handler that drops events the HTTP client delivers for an attempt the SDK no longer waits on, so they
+     * cannot act on response handler state shared with a newer attempt.
      */
     private static final class CurrentAttemptResponseHandler<ResultT>
         extends FilterTransformingAsyncHttpResponseHandler<ResultT> {
-        private final AtomicInteger currentAttempt;
-        private final int attempt;
+        private final Attempt attempt;
 
-        private CurrentAttemptResponseHandler(TransformingAsyncResponseHandler<ResultT> delegate,
-                                              AtomicInteger currentAttempt,
-                                              int attempt) {
+        private CurrentAttemptResponseHandler(TransformingAsyncResponseHandler<ResultT> delegate, Attempt attempt) {
             super(delegate);
-            this.currentAttempt = currentAttempt;
             this.attempt = attempt;
         }
 
         @Override
         public void onHeaders(SdkHttpResponse headers) {
-            if (isCurrentAttempt("response headers")) {
+            if (attempt.acceptsResponse()) {
                 super.onHeaders(headers);
+            } else {
+                logDropped("response headers");
             }
         }
 
         @Override
         public void onStream(Publisher<ByteBuffer> stream) {
-            if (isCurrentAttempt("response body")) {
+            if (attempt.acceptsResponse()) {
                 super.onStream(stream);
+            } else {
+                logDropped("response body");
             }
         }
 
         @Override
         public void onError(Throwable error) {
-            if (isCurrentAttempt("error")) {
+            if (attempt.acceptsError()) {
                 super.onError(error);
+            } else {
+                logDropped("error");
             }
         }
 
-        private boolean isCurrentAttempt(String event) {
-            int current = currentAttempt.get();
-            if (current == attempt) {
-                return true;
-            }
-            log.debug(() -> "Ignoring the " + event + " of a request attempt that has already failed or been retried "
-                            + "[attempt=" + attempt + ", currentAttempt=" + current + "]");
-            return false;
+        private void logDropped(String event) {
+            log.debug(() -> "Ignoring the " + event + " of a request attempt that has failed or been retried: " + attempt);
         }
     }
 
