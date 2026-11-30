@@ -1,4 +1,45 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.59.13__ __2026-11-29__
+## __AWS CloudFormation__
+  - ### Features
+    - AWS CloudFormation ListHookResults adds a HookCategory filter. MANAGED for results from Hooks managed by AWS, CUSTOM for all other Hooks. ListTypes adds the AWS MANAGED category to list Hooks managed by Amazon (Type HOOK, Visibility PUBLIC).
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Amazon Bedrock AgentCore payments now supports traditional commerce. Your shopping agent or app can take buyer-approved payments through your own Payment Service Provider, with AgentCore handling credentials, buyer approval, and the audit trail.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Amazon Bedrock AgentCore payments now supports traditional commerce. Your shopping agent or app can take buyer-approved payments through your own Payment Service Provider, with AgentCore handling credentials, buyer approval, and the audit trail. The CPU configurations for Runtime now have x86
+
+## __Amazon Connect Customer Profiles__
+  - ### Features
+    - Amazon Connect Customer Profiles now supports PredictiveIntent, AI-powered model delivering four real-time customer intent Web Session Summary, Price Sensitivity, Upgrade,Upsell Propensity, and Last Search Intent enabling personalized customer interactions.
+
+## __Amazon Connect Service__
+  - ### Features
+    - This is the combined reInvent release for Amazon Connect.
+
+## __Amazon Elastic Container Registry__
+  - ### Features
+    - ECR Pull Through Cache Support for ECR Public release
+
+## __Amazon Elastic Container Registry Public__
+  - ### Features
+    - ECR Public now supports premium content.
+
+## __Amazon Q Connect__
+  - ### Features
+    - Adding support for Context reuse
+
+## __Amazon QuickSight__
+  - ### Features
+    - This release adds Kiro identity propagation support for AWS Quick customers using IAM Identity Center
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Amazon SageMaker Studio - UI-based, evaluation-driven model optimization platform
+
 # __2.59.12__ __2026-11-29__
 ## __AWS App Monetization__
   - ### Features
