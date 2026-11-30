@@ -43,6 +43,7 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.MultipartUpload;
+import software.amazon.awssdk.services.s3.model.NoSuchUploadException;
 import software.amazon.awssdk.services.s3.model.RequestPayer;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartResponse;
@@ -52,6 +53,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedCompleteMulti
 import software.amazon.awssdk.services.s3.presigner.model.PresignedCreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedDeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetPartRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedHeadBucketRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedHeadObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
@@ -320,6 +322,37 @@ public class S3PresignerIntegrationTest {
     }
 
     @Test
+    public void getPart_CanBePresigned() throws IOException {
+        String objectKey = generateRandomObjectKey();
+        CreateMultipartUploadResponse create = client.createMultipartUpload(createMultipartUploadRequest(objectKey));
+        S3TestUtils.addCleanupTask(S3PresignerIntegrationTest.class,
+                                   () -> abortMultipartUploadIfExists(objectKey, create.uploadId()));
+
+        try {
+            client.uploadPart(uploadPartRequest(objectKey, create), RequestBody.fromString(testObjectContent));
+
+            PresignedGetPartRequest presigned =
+                presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                              .getPartRequest(g -> g.bucket(testBucket)
+                                                                    .key(objectKey)
+                                                                    .uploadId(create.uploadId())
+                                                                    .partNumber(1)));
+
+            HttpExecuteResponse response = execute(presigned, null);
+
+            assertThat(response.httpResponse().isSuccessful()).isTrue();
+            assertThat(response.httpResponse().firstMatchingHeader("x-amz-multipart-upload-status"))
+                .contains("IN_PROGRESS");
+            assertThat(response.responseBody()).isPresent();
+            try (InputStream responseStream = response.responseBody().get()) {
+                assertThat(IoUtils.toUtf8String(responseStream)).isEqualTo(testObjectContent);
+            }
+        } finally {
+            abortMultipartUploadIfExists(objectKey, create.uploadId());
+        }
+    }
+
+    @Test
     public void completeMultipartUpload_CanBePresigned() throws IOException {
         String objectKey = generateRandomObjectKey();
         S3TestUtils.addCleanupTask(S3PresignerIntegrationTest.class,
@@ -431,6 +464,13 @@ public class S3PresignerIntegrationTest {
         return r -> r.bucket(testBucket)
                      .key(objectKey)
                      .uploadId(uploadId);
+    }
+
+    private static void abortMultipartUploadIfExists(String objectKey, String uploadId) {
+        try {
+            client.abortMultipartUpload(r -> r.bucket(testBucket).key(objectKey).uploadId(uploadId));
+        } catch (NoSuchUploadException ignored) {
+        }
     }
 
     private Optional<MultipartUpload> getMultipartUpload(String objectKey) {
