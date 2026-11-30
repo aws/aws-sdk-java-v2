@@ -1188,6 +1188,79 @@ public class CachedSupplierTest {
     }
 
     /**
+     * A backoff applied while the cached value had two hours left can last up to 600 seconds. Invalidating the value shortens
+     * it to 60 to 90 seconds from the invalidation. Sampled because the original backoff can itself be 90 seconds or less.
+     */
+    @Test
+    public void invalidate_whenLongRefreshBackoffActive_shortensBackoffToExpiredRange() {
+        for (int i = 0; i < BACKOFF_SAMPLES; i++) {
+            AdjustableClock clock = new AdjustableClock();
+            MutableSupplier supplier = new MutableSupplier();
+            AtomicInteger sourceCalls = new AtomicInteger();
+            Instant now = Instant.parse("2024-01-01T00:00:00Z");
+            clock.time = now;
+            try (CachedSupplier<String> cachedSupplier = countingAllowModeSupplier(supplier, sourceCalls, clock,
+                                                                                   "shortenedBackoff")) {
+                supplier.set(RefreshResult.builder("AKID-1/first")
+                                          .expiration(now.plusSeconds(7200))
+                                          .staleTime(now.plusSeconds(7140))
+                                          .prefetchTime(now.plusSeconds(10))
+                                          .build());
+                cachedSupplier.get();
+
+                Instant failureTime = now.plusSeconds(20);
+                clock.time = failureTime;
+                supplier.set(new RuntimeException("source down"));
+                assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+                assertThat(sourceCalls.get()).isEqualTo(2);
+
+                cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+                supplier.set(expiringValue("AKID-2/first", failureTime, 7200));
+
+                clock.time = failureTime.plusSeconds(EXPIRED_BACKOFF_MIN_SECONDS - 1);
+                assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+                assertThat(sourceCalls.get()).isEqualTo(2);
+
+                clock.time = failureTime.plusSeconds(EXPIRED_BACKOFF_MAX_SECONDS);
+                assertThat(cachedSupplier.get()).isEqualTo("AKID-2/first");
+                assertThat(sourceCalls.get()).isEqualTo(3);
+            }
+        }
+    }
+
+    /**
+     * A backoff with 90 seconds or less left is not redrawn by an invalidation, so the invalidation never lengthens it.
+     */
+    @Test
+    public void invalidate_whenShortRefreshBackoffActive_keepsBackoff() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "shortBackoffKept";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = allowModeSupplier(supplier, clock, name)) {
+            supplier.set(expiringValue("AKID-1/first", now, 3600));
+            cachedSupplier.get();
+
+            // The cached value is invalidated and the refresh fails, so the backoff is 60 to 90 seconds.
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+            supplier.set(new RuntimeException("source down"));
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+            long backoffSeconds = singleRetryAfterSeconds(logs, name);
+
+            clock.time = now.plusSeconds(1);
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
+            supplier.set(expiringValue("AKID-2/first", now, 7200));
+
+            clock.time = now.plusSeconds(backoffSeconds - 1);
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+            clock.time = now.plusSeconds(backoffSeconds);
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-2/first");
+        }
+    }
+
+    /**
      * A rejection that arrives while a refresh holds the lock is recorded. When that refresh returns the rejected value, it
      * fails, and the cached value is invalidated, so the backoff is the one for expired values even though the cached value
      * had two hours left. Sampled because a backoff drawn from the two hours left could also fall in the expired range.

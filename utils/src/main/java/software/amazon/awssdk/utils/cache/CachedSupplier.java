@@ -146,7 +146,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      * and read without the lock (volatile). When non-null and in the future, {@link #get()} returns the cached
      * value without contacting the source.
      *
-     * <p>This field is NEVER modified by {@code invalidate()} — backoff remains independently tracked.
+     * <p>{@code invalidate()} never clears this field. It only shortens a backoff that has more than 90 seconds left.
      */
     private volatile Instant nextAllowedRefreshTime;
 
@@ -239,8 +239,8 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      * predicate should therefore match on a stable identifier of the value, such as the access key ID of credentials, rather
      * than on the instance.
      *
-     * <p>This method MUST NOT discard the cached value.
-     * This method MUST NOT clear or modify {@code nextAllowedRefreshTime}.
+     * <p>This method MUST NOT discard the cached value, and MUST NOT clear or bypass the refresh backoff. If more than 90
+     * seconds of the backoff remain, it shortens the backoff to the one for an expired value, 60 to 90 seconds from now.
      *
      * <p>If there is no cached value, this method is a no-op — the predicate will not be called.
      *
@@ -271,15 +271,34 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
             // (subject to nextAllowedRefreshTime gate). Set expiration = now so a failed refresh of the
             // invalidated value uses the refresh backoff for expired values.
             Instant now = clock.instant();
-            this.cachedValue = expiredAt(currentCachedValue, now);
+            RefreshResult<T> invalidatedValue = expiredAt(currentCachedValue, now);
+            this.cachedValue = invalidatedValue;
             if (staleValueBehavior == StaleValueBehavior.ALLOW) {
                 recordRejectedValue(matchesCachedValue, currentCachedValue.value());
             }
+            shortenRefreshBackoff(invalidatedValue, now);
             log.debug(() -> "(" + cachedValueName + ") Cached value invalidated. "
                            + "Next get() will attempt mandatory refresh.");
         } finally {
             refreshLock.unlock();
         }
+    }
+
+    /**
+     * Shortens a refresh backoff that has more than {@link #BACKOFF_UPPER_BOUND_FLOOR_SECONDS} left when the cached value is
+     * invalidated. A backoff applied while the value had lifetime left can last up to
+     * {@link #BACKOFF_UPPER_BOUND_CAP_SECONDS}. It is redrawn for the invalidated value, which has no remaining lifetime, so it
+     * ends 60 to 90 seconds from now. This limits how long the rejected value is used, and never lengthens the backoff.
+     */
+    private void shortenRefreshBackoff(RefreshResult<T> invalidatedValue, Instant now) {
+        Instant nextAllowed = this.nextAllowedRefreshTime;
+        if (nextAllowed == null || !nextAllowed.isAfter(now.plusSeconds(BACKOFF_UPPER_BOUND_FLOOR_SECONDS))) {
+            return;
+        }
+        long backoffSeconds = refreshBackoffSeconds(invalidatedValue, now);
+        this.nextAllowedRefreshTime = now.plusSeconds(backoffSeconds);
+        log.debug(() -> "(" + cachedValueName + ") Shortened the refresh backoff for the invalidated value. A refresh will be "
+                       + "attempted again after " + backoffSeconds + " seconds.");
     }
 
     /**
