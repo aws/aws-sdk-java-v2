@@ -19,11 +19,11 @@ import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.core.exception.SdkClientException;
 
 /**
- * Thrown by an {@link SdkTokenProvider} when its cached token has expired and could not be refreshed, either because the token
- * lacks the information needed to refresh it or because the refresh attempt failed.
+ * Thrown on the client side by an {@link SdkTokenProvider} when its cached token has expired and could not be refreshed,
+ * either because the token lacks the information needed to refresh it or because the refresh attempt failed. It is not an
+ * error returned by a service.
  *
- * <p>Unlike a token that is missing or malformed, an expired token does not affect credentials already obtained with it. For
- * example, the SSO credentials provider keeps using cached role credentials while they are valid when this is thrown.
+ * <p>Unlike a token that is missing or malformed, an expired token does not affect credentials already obtained with it.
  */
 @SdkPublicApi
 public final class SdkTokenExpiredException extends SdkClientException {
