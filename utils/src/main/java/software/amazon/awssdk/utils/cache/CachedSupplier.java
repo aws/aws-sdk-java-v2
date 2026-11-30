@@ -244,10 +244,11 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      *
      * <p>If there is no cached value, this method is a no-op — the predicate will not be called.
      *
-     * <p>If the lock is not immediately available, this method returns without invalidating.
-     * A held lock means either a refresh or another invalidation is already in progress.
-     * In either case it is safe to skip: a refresh will replace the cached value shortly,
-     * and a concurrent invalidation will mark it stale.
+     * <p>If the lock is not immediately available, because a refresh or another invalidation is in progress, this method
+     * does not wait for it. In {@link StaleValueBehavior#ALLOW} mode, if the predicate matches the cached value, it records
+     * the predicate without invalidating the cached value, so that the refresh holding the lock checks the value it fetched
+     * against it. If that refresh fails, the cached value is invalidated before the refresh backoff is applied. A rejection
+     * recorded after the refresh has checked the fetched value has no effect on that refresh.
      *
      * @param matchesCachedValue A predicate that returns true if the cached value
      *                           is the one that should be invalidated. The value passed
@@ -255,8 +256,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      */
     public void invalidate(Predicate<T> matchesCachedValue) {
         if (!refreshLock.tryLock()) {
-            log.debug(() -> "(" + cachedValueName + ") Refresh lock held by another thread during invalidation; "
-                           + "skipping because either a refresh or another invalidation is already in progress.");
+            recordRejectedValueWithoutLock(matchesCachedValue);
             return;
         }
         try {
@@ -292,6 +292,46 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
                     .prefetchTime(now)
                     .expiration(now)
                     .build();
+    }
+
+    /**
+     * Records a rejection that arrived while another thread holds the {@link #refreshLock}, so that the refresh holding the
+     * lock treats a fetched value the predicate matches as a failed refresh. Nothing is recorded if the cached value does
+     * not match the predicate: a refresh has already replaced the rejected value, so the rejection no longer applies.
+     */
+    private void recordRejectedValueWithoutLock(Predicate<T> matchesCachedValue) {
+        if (staleValueBehavior != StaleValueBehavior.ALLOW) {
+            log.debug(() -> "(" + cachedValueName + ") Refresh lock held by another thread during invalidation; "
+                           + "skipping because either a refresh or another invalidation is already in progress.");
+            return;
+        }
+        RefreshResult<T> currentCachedValue = this.cachedValue;
+        if (currentCachedValue == null || currentCachedValue.value() == null
+            || !matchesCachedValue.test(currentCachedValue.value())) {
+            return;
+        }
+        recordRejectedValue(matchesCachedValue, currentCachedValue.value());
+        log.debug(() -> "(" + cachedValueName + ") Refresh lock held by another thread during invalidation. Recorded the "
+                       + "rejection, so that the in-progress refresh fails if it returns the rejected value.");
+    }
+
+    /**
+     * Returns the given cached value invalidated (see {@link #expiredAt(RefreshResult, Instant)}) if a service rejected it and
+     * it has not already expired, or the given value otherwise. Called before the refresh backoff is applied after a failed
+     * refresh, so that a rejection recorded while the refresh held the {@link #refreshLock} takes effect, and the backoff is
+     * the one for expired values.
+     */
+    private RefreshResult<T> expireIfRejected(RefreshResult<T> cachedValue, Instant now) {
+        if (!isRejected(cachedValue.value())) {
+            return cachedValue;
+        }
+        Instant expiration = cachedValue.expiration() != null ? cachedValue.expiration() : cachedValue.staleTime();
+        if (expiration != null && !expiration.isAfter(now)) {
+            return cachedValue;
+        }
+        log.debug(() -> "(" + cachedValueName + ") Cached value was rejected while the failed refresh was in progress. "
+                       + "Invalidating it.");
+        return expiredAt(cachedValue, now);
     }
 
     /**
@@ -504,11 +544,8 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
 
         RefreshResult<T> previousCachedValue = this.cachedValue;
         if (staleValueBehavior == StaleValueBehavior.ALLOW && previousCachedValue != null && isRejected(fetch.value())) {
-            applyRefreshBackoff(previousCachedValue,
-                                now,
-                                "the credential source returned the same credentials that a service rejected",
-                                null);
-            return previousCachedValue;
+            return failedRefresh(previousCachedValue, now,
+                                 "the credential source returned the same credentials that a service rejected", null);
         }
 
         if (now.isBefore(fetch.staleTime()) || isUnexpiredInAllowMode(fetch, now)) {
@@ -533,11 +570,9 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
                 // the same as a failed refresh. Retain previously cached credentials and apply the refresh backoff.
                 Instant reportedExpiration = fetch.expiration() != null ? fetch.expiration() : fetch.staleTime();
                 if (previousCachedValue != null) {
-                    applyRefreshBackoff(previousCachedValue,
-                                        now,
-                                        "the credential source returned credentials that expired at " + reportedExpiration,
-                                        null);
-                    return previousCachedValue;
+                    return failedRefresh(previousCachedValue, now,
+                                         "the credential source returned credentials that expired at " + reportedExpiration,
+                                         null);
                 }
                 // Initial fetch: this is not a failure. Cache the expired credentials as-is and use them (static stability).
                 // No refresh backoff is applied: the cached value is stale, so the next call refreshes it. If that refresh
@@ -579,41 +614,32 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         }
 
         Instant now = clock.instant();
-        if (!now.isBefore(currentCachedValue.staleTime())) {
-            switch (staleValueBehavior) {
-                case STRICT:
-                    throw e;
-                case ALLOW:
-                    // Non-recoverable errors bypass static stability but are cached briefly
-                    // to protect the credential source from tight retry loops.
-                    if (nonRecoverableErrorPredicate != null && nonRecoverableErrorPredicate.test(e)) {
-                        cacheNonRecoverableError(e, now);
-                        throw e;
-                    }
-
-                    // Set backoff gate — do NOT modify staleTime/prefetchTime
-                    applyRefreshBackoff(currentCachedValue, now, e.getMessage(), e);
-
-                    return currentCachedValue; // Return unchanged — staleTime/prefetchTime untouched
-                default:
-                    throw new IllegalStateException("Unknown stale-value-behavior: " + staleValueBehavior);
-            }
-        }
-
-        // Not yet stale — we're in the prefetch window. Handle failure based on mode.
         if (staleValueBehavior == StaleValueBehavior.ALLOW) {
+            // Non-recoverable errors bypass static stability but are cached briefly
+            // to protect the credential source from tight retry loops.
             if (nonRecoverableErrorPredicate != null && nonRecoverableErrorPredicate.test(e)) {
                 cacheNonRecoverableError(e, now);
                 throw e;
             }
-
-            // Set backoff gate — do NOT modify staleTime/prefetchTime
-            applyRefreshBackoff(currentCachedValue, now, e.getMessage(), e);
-
-            return currentCachedValue; // Return unchanged — staleTime/prefetchTime untouched
+            return failedRefresh(currentCachedValue, now, e.getMessage(), e);
         }
 
+        // STRICT: a failure once the cached value is stale is raised. A failure in the prefetch window keeps the cached value.
+        if (!now.isBefore(currentCachedValue.staleTime())) {
+            throw e;
+        }
         return currentCachedValue;
+    }
+
+    /**
+     * Handles a failed refresh in {@link StaleValueBehavior#ALLOW} mode: invalidates the cached value if a service rejected it
+     * while the refresh was in progress (see {@link #expireIfRejected(RefreshResult, Instant)}), applies the refresh backoff,
+     * and returns the value that stays cached. Its stale and prefetch times are otherwise unchanged.
+     */
+    private RefreshResult<T> failedRefresh(RefreshResult<T> cachedValue, Instant now, String failure, Throwable cause) {
+        RefreshResult<T> cachedValueAfterFailure = expireIfRejected(cachedValue, now);
+        applyRefreshBackoff(cachedValueAfterFailure, now, failure, cause);
+        return cachedValueAfterFailure;
     }
 
     /**

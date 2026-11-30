@@ -44,8 +44,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -1182,6 +1184,133 @@ public class CachedSupplierTest {
             cachedSupplier.invalidate(v -> v.startsWith("AKID-1/"));
             supplier.set(expiringValue("AKID-1/second", now, 3600));
             assertThat(cachedSupplier.get()).isEqualTo("AKID-1/second");
+        }
+    }
+
+    /**
+     * A rejection that arrives while a refresh holds the lock is recorded. When that refresh returns the rejected value, it
+     * fails, and the cached value is invalidated, so the backoff is the one for expired values even though the cached value
+     * had two hours left. Sampled because a backoff drawn from the two hours left could also fall in the expired range.
+     */
+    @Test
+    public void invalidate_whenLockHeldAndInFlightRefreshReturnsRejectedValue_refreshFailsWithExpiredBackoff()
+        throws Exception {
+        for (int i = 0; i < BACKOFF_SAMPLES; i++) {
+            List<LogEvent> warnings = warningsAfterRejectionDuringInFlightRefresh(
+                "AKID-1/", s -> s.set(expiringValue("AKID-1/second", Instant.parse("2024-01-01T00:00:00Z"), 7200)),
+                "AKID-1/first");
+            assertThat(warnings).hasSize(1);
+            assertRefreshFailureWarning(warnings.get(0), "the same credentials that a service rejected",
+                                        EXPIRED_BACKOFF_MIN_SECONDS, EXPIRED_BACKOFF_MAX_SECONDS);
+        }
+    }
+
+    /**
+     * When a refresh that a rejection arrived during fails, the cached value is invalidated before the backoff is applied, so
+     * the backoff is the one for expired values even though the cached value had two hours left.
+     */
+    @Test
+    public void invalidate_whenLockHeldAndInFlightRefreshFails_cachedValueExpiredBeforeBackoff() throws Exception {
+        for (int i = 0; i < BACKOFF_SAMPLES; i++) {
+            List<LogEvent> warnings = warningsAfterRejectionDuringInFlightRefresh(
+                "AKID-1/", s -> s.set(new RuntimeException("source down")), "AKID-1/first");
+            assertThat(warnings).hasSize(1);
+            assertRefreshFailureWarning(warnings.get(0), "source down",
+                                        EXPIRED_BACKOFF_MIN_SECONDS, EXPIRED_BACKOFF_MAX_SECONDS);
+        }
+    }
+
+    @Test
+    public void invalidate_whenLockHeldAndInFlightRefreshReturnsDifferentValue_rejectionIgnored() throws Exception {
+        List<LogEvent> warnings = warningsAfterRejectionDuringInFlightRefresh(
+            "AKID-1/", s -> s.set(expiringValue("AKID-2/first", Instant.parse("2024-01-01T00:00:00Z"), 7200)),
+            "AKID-2/first");
+        assertThat(warnings).isEmpty();
+    }
+
+    @Test
+    public void invalidate_whenLockHeldAndRejectedValueNotCached_rejectionNotRecorded() throws Exception {
+        // AKID-0 is not the cached value, so its rejection is stale and the in-flight refresh returning it succeeds.
+        List<LogEvent> warnings = warningsAfterRejectionDuringInFlightRefresh(
+            "AKID-0/", s -> s.set(expiringValue("AKID-0/first", Instant.parse("2024-01-01T00:00:00Z"), 7200)),
+            "AKID-0/first");
+        assertThat(warnings).isEmpty();
+    }
+
+    /**
+     * Caches {@code AKID-1/first}, which expires in two hours and has reached its prefetch time, then starts an advisory
+     * refresh that blocks in the source. While that refresh holds the lock, the values starting with {@code rejectedPrefix}
+     * are rejected. The refresh is then released with the result {@code inFlightResult} sets on the source.
+     *
+     * @return The warnings logged by the cache.
+     */
+    private List<LogEvent> warningsAfterRejectionDuringInFlightRefresh(String rejectedPrefix,
+                                                                       Consumer<MutableSupplier> inFlightResult,
+                                                                       String expectedValue) throws Exception {
+        AdjustableClock clock = new AdjustableClock();
+        BlockingSupplier source = new BlockingSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "rejectedDuringRefresh";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = CachedSupplier.builder(source)
+                                                                   .cachedValueName(name)
+                                                                   .staleValueBehavior(ALLOW)
+                                                                   .clock(clock)
+                                                                   .prefetchJitterEnabled(false)
+                                                                   .build()) {
+            source.delegate.set(RefreshResult.builder("AKID-1/first")
+                                             .expiration(now.plusSeconds(7200))
+                                             .staleTime(now.plusSeconds(7140))
+                                             .prefetchTime(now.plusSeconds(10))
+                                             .build());
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            clock.time = now.plusSeconds(20);
+            inFlightResult.accept(source.delegate);
+            source.blockNextCall();
+            Future<String> inFlightGet = executorService.submit(cachedSupplier::get);
+            source.awaitBlocked();
+
+            cachedSupplier.invalidate(v -> v.startsWith(rejectedPrefix));
+            source.release();
+
+            inFlightGet.get(10, TimeUnit.SECONDS);
+            assertThat(cachedSupplier.get()).isEqualTo(expectedValue);
+            return logs.warnEventsFor(name);
+        }
+    }
+
+    /**
+     * A supplier that returns what its {@link MutableSupplier} delegate returns, and can block its next call until released.
+     */
+    private static final class BlockingSupplier implements Supplier<RefreshResult<String>> {
+        private final MutableSupplier delegate = new MutableSupplier();
+        private final AtomicBoolean blockNextCall = new AtomicBoolean();
+        private volatile CountDownLatch entered;
+        private volatile CountDownLatch release;
+
+        private void blockNextCall() {
+            entered = new CountDownLatch(1);
+            release = new CountDownLatch(1);
+            blockNextCall.set(true);
+        }
+
+        private void awaitBlocked() {
+            assertTrue(invokeSafely(() -> entered.await(10, TimeUnit.SECONDS)));
+        }
+
+        private void release() {
+            release.countDown();
+        }
+
+        @Override
+        public RefreshResult<String> get() {
+            if (blockNextCall.compareAndSet(true, false)) {
+                entered.countDown();
+                assertTrue(invokeSafely(() -> release.await(10, TimeUnit.SECONDS)));
+            }
+            return delegate.get();
         }
     }
 
