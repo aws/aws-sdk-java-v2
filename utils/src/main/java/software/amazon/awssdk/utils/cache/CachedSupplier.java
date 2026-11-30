@@ -176,7 +176,8 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
     /**
      * Predicates passed to {@link #invalidate(Predicate)} that matched the cached value, so they match the values a service
      * rejected. In {@link StaleValueBehavior#ALLOW} mode, a refresh that returns a value one of them matches is a failed
-     * refresh, so that a credential source that keeps returning the rejected value is rate limited by the refresh backoff.
+     * refresh. Some sources, such as IMDS, keep returning the same value until it rotates. If that refresh succeeded, it
+     * would clear the refresh backoff, and every rejection would cause another call to the source.
      *
      * <p>Only recorded in {@link StaleValueBehavior#ALLOW} mode. Cleared when a refresh succeeds.
      */
@@ -251,10 +252,8 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      *
      * <p>In {@link StaleValueBehavior#ALLOW} mode, the predicate is also kept until a refresh succeeds, and a refresh that
      * returns a value the predicate matches is a failed refresh: the cached value is kept and the refresh backoff applies.
-     * Some sources, such as IMDS, keep returning the same value until it rotates. Without this, the refresh would succeed
-     * with the rejected value and clear the refresh backoff, so every rejection would cause another call to the source. The
-     * predicate should therefore match on a stable identifier of the value, such as the access key ID of credentials, rather
-     * than on the instance.
+     * The predicate should therefore match on a stable identifier of the value, such as the access key ID of credentials,
+     * rather than on the instance.
      *
      * <p>This method MUST NOT discard the cached value, and MUST NOT clear or bypass the refresh backoff. If more than 90
      * seconds of the backoff remain, it shortens the backoff to the one for an expired value, 60 to 90 seconds from now.
