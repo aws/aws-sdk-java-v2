@@ -56,7 +56,8 @@ import software.amazon.awssdk.utils.cache.RefreshResult;
  * they are updated successfully.
  *
  * <p>If the SSO token has expired and cannot be refreshed, the provider keeps returning the cached role credentials until they
- * expire, and then throws {@link ExpiredTokenException}. To refresh the SSO session, run {@code aws sso login}.
+ * expire, and then throws the error from the request supplier. See {@link Builder#refreshRequest(Supplier)}. To refresh the
+ * SSO session, run {@code aws sso login}.
  *
  * Users of this provider must {@link #close()} it when they are finished using it.
  *
@@ -309,6 +310,10 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
         /**
          * Similar to {@link #refreshRequest(GetRoleCredentialsRequest)}, but takes a {@link Supplier} to supply the request to
          * SSO.
+         *
+         * <p>If the supplier throws {@link SdkTokenExpiredException}, or an {@link ExpiredTokenException} caused by one, because
+         * the SSO token has expired and cannot be refreshed, the provider keeps returning the cached role credentials until
+         * they expire, and then throws that exception.
          */
         Builder refreshRequest(Supplier<GetRoleCredentialsRequest> getRoleCredentialsRequestSupplier);
 
