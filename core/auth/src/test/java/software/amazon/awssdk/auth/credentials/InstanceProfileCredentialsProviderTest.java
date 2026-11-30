@@ -849,11 +849,12 @@ public class InstanceProfileCredentialsProviderTest {
     }
 
     /**
-     * When a refresh of credentials that have an expiration returns credentials without one, the new credentials are used.
-     * They are kept past the expiration of the previous credentials, and refreshed 60 minutes after they were fetched.
+     * When a refresh of credentials that have an expiration returns credentials without one, the refresh fails: the cached
+     * credentials are kept and the refresh backoff applies. With 35 minutes left, the backoff is at most 600 seconds, after
+     * which a refresh that returns credentials with an expiration succeeds.
      */
     @Test
-    void resolveCredentials_refreshReturnsCredentialsWithoutExpiration_usesThem() {
+    void resolveCredentials_refreshReturnsCredentialsWithoutExpiration_keepsCachedCredentials() {
         AdjustableClock clock = new AdjustableClock();
         AwsCredentialsProvider credentialsProvider = credentialsProviderWithPrefetchJitter(clock, () -> 0);
         Instant now = Instant.now().truncatedTo(SECONDS);
@@ -868,15 +869,18 @@ public class InstanceProfileCredentialsProviderTest {
 
         stubSecureCredentialsResponse(aResponse().withBody(credentialsResponseWithoutExpiration("SECRET_ACCESS_KEY2")));
         clock.time = refreshTime;
-        AwsCredentials refreshed = credentialsProvider.resolveCredentials();
-        assertThat(refreshed.secretAccessKey()).isEqualTo("SECRET_ACCESS_KEY2");
-        assertThat(refreshed.expirationTime()).isEmpty();
+        assertThat(credentialsProvider.resolveCredentials().secretAccessKey()).isEqualTo("SECRET_ACCESS_KEY");
+        long requestCountAfterFailedRefresh = wireMockServer.countRequestsMatching(RequestPattern.everything()).getCount();
 
-        stubSecureCredentialsResponse(aResponse().withBody(credentialsResponseWithoutExpiration("SECRET_ACCESS_KEY3")));
-        clock.time = expiration.plusSeconds(1);
-        assertThat(credentialsProvider.resolveCredentials().secretAccessKey()).isEqualTo("SECRET_ACCESS_KEY2");
+        // The refresh backoff is at least 60 seconds, so IMDS is not called again before then.
+        clock.time = refreshTime.plusSeconds(59);
+        assertThat(credentialsProvider.resolveCredentials().secretAccessKey()).isEqualTo("SECRET_ACCESS_KEY");
+        assertThat(wireMockServer.countRequestsMatching(RequestPattern.everything()).getCount())
+            .isEqualTo(requestCountAfterFailedRefresh);
 
-        clock.time = refreshTime.plus(60, MINUTES);
+        clock.time = refreshTime.plusSeconds(601);
+        stubSecureCredentialsResponse(aResponse().withBody(credentialsResponse("SECRET_ACCESS_KEY3",
+                                                                               clock.time.plus(6, HOURS))));
         assertThat(credentialsProvider.resolveCredentials().secretAccessKey()).isEqualTo("SECRET_ACCESS_KEY3");
     }
 

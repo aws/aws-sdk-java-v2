@@ -176,6 +176,16 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      */
     private final List<Predicate<T>> rejectedValuePredicates = new CopyOnWriteArrayList<>();
 
+    /**
+     * Whether the cached value had an expiration when it was fetched (see {@link #hasExpiration(RefreshResult)}).
+     * {@link #invalidate(Predicate)} gives the cached value an expiration, so this records the value as the source returned
+     * it. In {@link StaleValueBehavior#ALLOW} mode, a refresh that returns a value without an expiration is a failed refresh
+     * when this is {@code true}. A value fetched without an expiration keeps being refreshed as before.
+     *
+     * <p>Set under {@link #refreshLock} when a fetched value is cached.
+     */
+    private volatile boolean cachedValueHasExpiration;
+
     private CachedSupplier(Builder<T> builder) {
         Validate.notNull(builder.supplier, "builder.supplier");
         Validate.notNull(builder.prefetchJitterEnabled, "builder.prefetchJitterEnabled");
@@ -555,16 +565,24 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      * applied. The next call finds the cached value stale and refreshes it; if that refresh fails or returns expired
      * credentials again, it is a failed refresh and the refresh backoff applies.
      *
-     * <p>In ALLOW mode, a fetched value that a service rejected (see {@link #invalidate(Predicate)}) is also a failed refresh
-     * when a value is cached, whatever its expiration.
+     * <p>In ALLOW mode, when a value is cached, a fetched value is also a failed refresh, whatever its expiration, if a service
+     * rejected it (see {@link #invalidate(Predicate)}), or if it has no expiration but the cached value had one when it was
+     * fetched. A value fetched without an expiration cannot follow the refresh lifecycle, because the refresh windows and the
+     * refresh backoff are computed from the expiration. Values fetched without an expiration keep being refreshed as before.
      */
     private RefreshResult<T> handleFetchedSuccess(RefreshResult<T> fetch) {
         Instant now = clock.instant();
 
         RefreshResult<T> previousCachedValue = this.cachedValue;
-        if (staleValueBehavior == StaleValueBehavior.ALLOW && previousCachedValue != null && isRejected(fetch.value())) {
-            return failedRefresh(previousCachedValue, now,
-                                 "the credential source returned the same credentials that a service rejected", null);
+        if (staleValueBehavior == StaleValueBehavior.ALLOW && previousCachedValue != null) {
+            if (isRejected(fetch.value())) {
+                return failedRefresh(previousCachedValue, now,
+                                     "the credential source returned the same credentials that a service rejected", null);
+            }
+            if (cachedValueHasExpiration && !hasExpiration(fetch)) {
+                return failedRefresh(previousCachedValue, now,
+                                     "the credential source returned credentials without an expiration", null);
+            }
         }
 
         if (now.isBefore(fetch.staleTime()) || isUnexpiredInAllowMode(fetch, now)) {
@@ -573,8 +591,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
                                + "not expired (expiration " + fetch.expiration() + "). Using it; the next call will refresh "
                                + "again.");
             }
-            clearRefreshFailureState();
-            return fetch;
+            return useFetchedValue(fetch);
         }
 
         switch (staleValueBehavior) {
@@ -596,25 +613,36 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
                 // Initial fetch: this is not a failure. Cache the expired credentials as-is and use them (static stability).
                 // No refresh backoff is applied: the cached value is stale, so the next call refreshes it. If that refresh
                 // fails or returns expired credentials again, a value is cached and it is a failed refresh with backoff.
-                clearRefreshFailureState();
                 log.warn(() -> "(" + cachedValueName + ") The credential source returned credentials that expired at "
                                + reportedExpiration + ". No other credentials are cached, so the SDK will use them. The next "
                                + "call will attempt to refresh these credentials.");
-                return fetch;
+                return useFetchedValue(fetch);
             default:
                 throw new IllegalStateException("Unknown stale-value-behavior: " + staleValueBehavior);
         }
     }
 
     /**
-     * Clears the state left by failed refreshes and rejections after a refresh succeeds: the refresh backoff, the cached
-     * non-recoverable error and the recorded rejected values.
+     * Accepts a fetched value as the result of a successful refresh, and returns it. Clears the state left by failed refreshes
+     * and rejections: the refresh backoff, the cached non-recoverable error and the recorded rejected values.
      */
-    private void clearRefreshFailureState() {
+    private RefreshResult<T> useFetchedValue(RefreshResult<T> fetch) {
         this.nextAllowedRefreshTime = null;
         this.cachedNonRecoverableError = null;
         this.cachedNonRecoverableErrorExpiresAt = null;
         this.rejectedValuePredicates.clear();
+        this.cachedValueHasExpiration = hasExpiration(fetch);
+        return fetch;
+    }
+
+    /**
+     * Returns {@code true} if the fetched value has an expiration: an {@link RefreshResult#expiration()}, or else a
+     * {@link RefreshResult#staleTime()} other than {@link Instant#MAX}. Credential providers return credentials without an
+     * expiration with a {@code null} stale time, which is replaced with {@link Instant#MAX} when they are fetched (see
+     * {@link #nullStaleTimeAsNeverStaleValueSupplier(Supplier)}).
+     */
+    private static boolean hasExpiration(RefreshResult<?> fetch) {
+        return fetch.expiration() != null || !Instant.MAX.equals(fetch.staleTime());
     }
 
     /**

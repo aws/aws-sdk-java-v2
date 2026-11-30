@@ -115,6 +115,12 @@ public class CachedSupplierTest {
     /** Long prefetch time (seconds) used in tests where credentials have a 1-hour stale time and 5-minute advisory window. */
     private static final long LONG_PREFETCH_SECONDS = 300;
 
+    /**
+     * An expiration, stale time and prefetch time far after every time the tests use, for a fetched value that stays valid.
+     * Unlike {@link Instant#MAX}, a value with this expiration has one, so ALLOW mode accepts it as a refresh of a value with
+     * an expiration.
+     */
+    private static final Instant FAR_FUTURE = Instant.parse("2100-01-01T00:00:00Z");
     /** Number of threads that call {@link CachedSupplier#get()} at once in the concurrent mandatory refresh tests. */
     private static final int CONCURRENT_CALLERS = 5;
 
@@ -534,8 +540,9 @@ public class CachedSupplierTest {
                 // Advance just before the minimum backoff end - should still be rate limited
                 clock.time = minBackoffEnd.minusSeconds(1);
                 supplier.set(RefreshResult.builder("new-creds")
-                                          .staleTime(Instant.MAX)
-                                          .prefetchTime(Instant.MAX)
+                                          .expiration(FAR_FUTURE)
+                                          .staleTime(FAR_FUTURE)
+                                          .prefetchTime(FAR_FUTURE)
                                           .build());
                 // Rate limited: returns cached value without contacting source
                 assertThat(cachedSupplier.get()).isEqualTo("cached-creds");
@@ -616,8 +623,9 @@ public class CachedSupplierTest {
             // The nextAllowedRefreshTime backoff will have elapsed, so a prefetch refresh will be attempted.
             clock.time = now.plusSeconds(61 + PAST_MAX_BACKOFF);
             supplier.set(RefreshResult.builder("refreshed-creds")
-                                      .staleTime(Instant.MAX)
-                                      .prefetchTime(Instant.MAX)
+                                      .expiration(FAR_FUTURE)
+                                      .staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE)
                                       .build());
             // Backoff elapsed, prefetchTime (60s) is in the past, so prefetch is triggered and succeeds
             assertThat(cachedSupplier.get()).isEqualTo("refreshed-creds");
@@ -1053,7 +1061,8 @@ public class CachedSupplierTest {
             // Invalidate — marks stale but doesn't clear backoff
             clock.time = now.plusSeconds(62);
             cache.invalidate(v -> v.equals("old"));
-            supplier.set(RefreshResult.builder("new").staleTime(Instant.MAX).prefetchTime(Instant.MAX).build());
+            supplier.set(RefreshResult.builder("new").expiration(FAR_FUTURE).staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE).build());
 
             // Still within backoff — returns stale
             assertThat(cache.get()).isEqualTo("old");
@@ -1423,8 +1432,9 @@ public class CachedSupplierTest {
             // Verify backoff was applied: a subsequent call should still return cached without contacting source
             clock.time = now.plusSeconds(LONG_PREFETCH_SECONDS + 2);
             supplier.set(RefreshResult.builder("should-not-reach")
-                                      .staleTime(Instant.MAX)
-                                      .prefetchTime(Instant.MAX)
+                                      .expiration(FAR_FUTURE)
+                                      .staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE)
                                       .build());
             assertThat(cachedSupplier.get()).isEqualTo("original-creds");
 
@@ -1468,8 +1478,9 @@ public class CachedSupplierTest {
             // Verify backoff was applied: a subsequent call should still be rate limited
             clock.time = now.plusSeconds(62);
             supplier.set(RefreshResult.builder("fresh-creds")
-                                      .staleTime(Instant.MAX)
-                                      .prefetchTime(Instant.MAX)
+                                      .expiration(FAR_FUTURE)
+                                      .staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE)
                                       .build());
             assertThat(cachedSupplier.get()).isEqualTo("original-creds");
 
@@ -1970,8 +1981,9 @@ public class CachedSupplierTest {
     @Test
     public void allowMode_concurrentMandatoryRefreshSucceeds_sourceCalledOnce() throws InterruptedException {
         List<String> results = runConcurrentMandatoryRefresh(() -> RefreshResult.builder("fresh")
-                                                                                .staleTime(Instant.MAX)
-                                                                                .prefetchTime(Instant.MAX)
+                                                                                .expiration(FAR_FUTURE)
+                                                                                .staleTime(FAR_FUTURE)
+                                                                                .prefetchTime(FAR_FUTURE)
                                                                                 .build());
 
         assertThat(results).hasSize(CONCURRENT_CALLERS).containsOnly("fresh");
@@ -2176,8 +2188,9 @@ public class CachedSupplierTest {
 
             // No backoff was applied: the next call contacts the source again.
             supplier.set(RefreshResult.builder("next")
-                                      .staleTime(Instant.MAX)
-                                      .prefetchTime(Instant.MAX)
+                                      .expiration(FAR_FUTURE)
+                                      .staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE)
                                       .build());
             assertThat(cachedSupplier.get()).isEqualTo("next");
         }
@@ -2212,8 +2225,9 @@ public class CachedSupplierTest {
 
             // The backoff was applied: the source is not contacted until it has elapsed.
             supplier.set(RefreshResult.builder("fresh")
-                                      .staleTime(Instant.MAX)
-                                      .prefetchTime(Instant.MAX)
+                                      .expiration(FAR_FUTURE)
+                                      .staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE)
                                       .build());
             clock.time = refreshTime.plusSeconds(1);
             assertThat(cachedSupplier.get()).isEqualTo("original");
@@ -2612,8 +2626,9 @@ public class CachedSupplierTest {
                         throw new RuntimeException("source down after a slow call");
                     default:
                         return RefreshResult.builder("fresh")
-                                            .staleTime(Instant.MAX)
-                                            .prefetchTime(Instant.MAX)
+                                            .expiration(FAR_FUTURE)
+                                            .staleTime(FAR_FUTURE)
+                                            .prefetchTime(FAR_FUTURE)
                                             .build();
                 }
             };
@@ -2853,8 +2868,9 @@ public class CachedSupplierTest {
 
             // The initial fetch did not arm the refresh backoff: the very next call, at the same instant, refreshes.
             supplier.set(RefreshResult.builder("fresh")
-                                      .staleTime(Instant.MAX)
-                                      .prefetchTime(Instant.MAX)
+                                      .expiration(FAR_FUTURE)
+                                      .staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE)
                                       .build());
             assertThat(cachedSupplier.get()).isEqualTo("fresh");
         }
@@ -2975,8 +2991,9 @@ public class CachedSupplierTest {
 
             // The fresh value is used until its prefetch time, then refreshed without any backoff.
             supplier.set(RefreshResult.builder("next")
-                                      .staleTime(Instant.MAX)
-                                      .prefetchTime(Instant.MAX)
+                                      .expiration(FAR_FUTURE)
+                                      .staleTime(FAR_FUTURE)
+                                      .prefetchTime(FAR_FUTURE)
                                       .build());
             clock.time = refreshTime.plusSeconds(2699);
             assertThat(cachedSupplier.get()).isEqualTo("fresh");
@@ -3120,20 +3137,19 @@ public class CachedSupplierTest {
     }
 
     /**
-     * A refresh that returns a value with a null stale time is a successful refresh, whether it happens in the prefetch window
-     * (1800 seconds) or once the cached value is stale (3600 seconds). The value is used, no refresh backoff is applied, and
-     * nothing is logged at WARN. The value does not become stale when the previous value would have, and is refreshed at its
-     * own prefetch time.
+     * In STRICT mode, a refresh that returns a value with a null stale time is a successful refresh, whether it happens in the
+     * prefetch window (1800 seconds) or once the cached value is stale (3600 seconds). The value is used, no refresh backoff
+     * is applied, and nothing is logged at WARN. The value does not become stale when the previous value would have, and is
+     * refreshed at its own prefetch time. ALLOW mode treats this as a failed refresh; see
+     * {@link #get_whenRefreshReturnsNoExpirationForValueWithExpiration_failsRefreshWithBackoff(long)}.
      */
     @ParameterizedTest(name = "{0}, refresh at {1}s")
     @CsvSource({
         "STRICT, 1800",
-        "STRICT, 3600",
-        "ALLOW,  1800",
-        "ALLOW,  3600"
+        "STRICT, 3600"
     })
-    public void get_whenRefreshReturnsNullStaleTime_usesNewValueWithoutBackoff(StaleValueBehavior behavior,
-                                                                                long refreshOffsetSeconds) {
+    public void get_whenStrictRefreshReturnsNullStaleTime_usesNewValueWithoutBackoff(StaleValueBehavior behavior,
+                                                                                      long refreshOffsetSeconds) {
         AdjustableClock clock = new AdjustableClock();
         MutableSupplier supplier = new MutableSupplier();
         Instant now = Instant.parse("2024-01-01T00:00:00Z");
@@ -3170,6 +3186,82 @@ public class CachedSupplierTest {
             clock.time = nextPrefetchTime;
             assertThat(cachedSupplier.get()).isEqualTo("next");
 
+            assertThat(logs.warnEventsFor(name)).isEmpty();
+        }
+    }
+
+    /**
+     * In ALLOW mode, when the cached value has an expiration, a refresh that returns a value without one (a null stale time
+     * and no expiration) is a failed refresh, whether it happens in the prefetch window (1800 seconds) or once the cached
+     * value is stale (3600 seconds). The cached value is kept and the refresh backoff applies.
+     */
+    @ParameterizedTest(name = "refresh at {0}s")
+    @CsvSource({"1800", "3600"})
+    public void get_whenRefreshReturnsNoExpirationForValueWithExpiration_failsRefreshWithBackoff(long refreshOffsetSeconds) {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "noExpirationRefresh" + refreshOffsetSeconds;
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = allowModeSupplier(supplier, clock, name)) {
+            supplier.set(RefreshResult.builder("old")
+                                      .expiration(now.plusSeconds(3660))
+                                      .staleTime(now.plusSeconds(3600))
+                                      .prefetchTime(now.plusSeconds(1800))
+                                      .build());
+            assertThat(cachedSupplier.get()).isEqualTo("old");
+
+            Instant refreshTime = now.plusSeconds(refreshOffsetSeconds);
+            clock.time = refreshTime;
+            supplier.set(RefreshResult.builder("no-expiration")
+                                      .staleTime(null)
+                                      .prefetchTime(refreshTime.plusSeconds(3600))
+                                      .build());
+            assertThat(cachedSupplier.get()).isEqualTo("old");
+
+            List<LogEvent> warnings = logs.warnEventsFor(name);
+            assertThat(warnings).hasSize(1);
+            assertRefreshFailureWarning(warnings.get(0), "the credential source returned credentials without an expiration",
+                                        BACKOFF_MIN_SECONDS, LONG_LIVED_BACKOFF_MAX_SECONDS);
+            assertSourceNotContactedUntilBackoffElapses(cachedSupplier, clock, supplier, refreshTime,
+                                                        retryAfterSeconds(warnings.get(0)), "old");
+        }
+    }
+
+    /**
+     * In ALLOW mode, a value that was fetched without an expiration keeps being refreshed as before: a refresh that returns
+     * another value without an expiration succeeds, including after the cached value is invalidated, which gives it an
+     * expiration.
+     */
+    @Test
+    public void get_whenCachedValueFetchedWithoutExpiration_refreshWithoutExpirationSucceeds() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "noExpirationKept";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = allowModeSupplier(supplier, clock, name)) {
+            supplier.set(RefreshResult.builder("AKID-1/first")
+                                      .staleTime(null)
+                                      .prefetchTime(now.plusSeconds(3600))
+                                      .build());
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-1/first");
+
+            clock.time = now.plusSeconds(3600);
+            supplier.set(RefreshResult.builder("AKID-2/first")
+                                      .staleTime(null)
+                                      .prefetchTime(clock.time.plusSeconds(3600))
+                                      .build());
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-2/first");
+
+            cachedSupplier.invalidate(v -> v.startsWith("AKID-2/"));
+            supplier.set(RefreshResult.builder("AKID-3/first")
+                                      .staleTime(null)
+                                      .prefetchTime(clock.time.plusSeconds(3600))
+                                      .build());
+            assertThat(cachedSupplier.get()).isEqualTo("AKID-3/first");
             assertThat(logs.warnEventsFor(name)).isEmpty();
         }
     }
@@ -3306,8 +3398,9 @@ public class CachedSupplierTest {
                                                                     long backoffSeconds,
                                                                     String cachedValue) {
         supplier.set(RefreshResult.builder("fresh")
-                                  .staleTime(Instant.MAX)
-                                  .prefetchTime(Instant.MAX)
+                                  .expiration(FAR_FUTURE)
+                                  .staleTime(FAR_FUTURE)
+                                  .prefetchTime(FAR_FUTURE)
                                   .build());
 
         clock.time = failureTime.plusSeconds(backoffSeconds - 1);
