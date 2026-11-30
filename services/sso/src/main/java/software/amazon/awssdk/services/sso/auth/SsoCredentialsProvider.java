@@ -28,6 +28,7 @@ import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.useragent.BusinessMetricFeatureId;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.services.sso.SsoClient;
@@ -136,6 +137,7 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
         notNull(request, "GetRoleCredentialsRequest can't be null.");
 
         RoleCredentials roleCredentials = ssoClient.getRoleCredentials(request).roleCredentials();
+        Instant expiration = roleCredentialsExpiration(roleCredentials);
         AwsSessionCredentials sessionCredentials = AwsSessionCredentials.builder()
                                                                         .accessKeyId(roleCredentials.accessKeyId())
                                                                         .secretAccessKey(roleCredentials.secretAccessKey())
@@ -143,7 +145,25 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
                                                                         .accountId(request.accountId())
                                                                         .providerName(this.providerName)
                                                                         .build();
-        return new SessionCredentialsHolder(sessionCredentials, Instant.ofEpochMilli(roleCredentials.expiration()));
+        return new SessionCredentialsHolder(sessionCredentials, expiration);
+    }
+
+    /**
+     * Returns the expiration of the role credentials, or throws if the response has none. The SSO service model marks the
+     * expiration as optional, and its default value of 0 (1970-01-01) is treated as missing too. The provider cannot cache
+     * credentials without an expiration, so a response without one is a failed fetch or refresh.
+     */
+    private static Instant roleCredentialsExpiration(RoleCredentials roleCredentials) {
+        if (roleCredentials == null) {
+            throw SdkClientException.create("The SSO GetRoleCredentials response did not include role credentials (member "
+                                            + "'roleCredentials').");
+        }
+        Long expiration = roleCredentials.expiration();
+        if (expiration == null || expiration == 0) {
+            throw SdkClientException.create("The SSO GetRoleCredentials response did not include an expiration for the role "
+                                            + "credentials (member 'roleCredentials.expiration').");
+        }
+        return Instant.ofEpochMilli(expiration);
     }
 
     /**

@@ -27,6 +27,9 @@ import java.time.Instant;
 import java.util.function.Supplier;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
@@ -409,6 +412,80 @@ public class SsoCredentialsProviderTest {
     }
 
 
+
+    /**
+     * Role credentials without an expiration, or with the model's default of 0, raise an error that names the missing member
+     * on the initial fetch.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = 0)
+    public void resolveCredentials_whenInitialRoleCredentialsHaveNoExpiration_throwsErrorNamingMember(Long expiration) {
+        ssoClient = mock(SsoClient.class);
+        Supplier<GetRoleCredentialsRequest> supplier = getRequestSupplier();
+        when(ssoClient.getRoleCredentials(supplier.get()))
+            .thenReturn(getResponse(roleCredentials("a", expiration)));
+
+        try (SsoCredentialsProvider credentialsProvider = SsoCredentialsProvider.builder()
+                                                                               .refreshRequest(supplier)
+                                                                               .ssoClient(ssoClient)
+                                                                               .build()) {
+            assertThatThrownBy(credentialsProvider::resolveCredentials)
+                .isInstanceOf(SdkClientException.class)
+                .hasMessageContaining("roleCredentials.expiration");
+        }
+    }
+
+    /**
+     * A refresh that returns role credentials without an expiration is a failed refresh: the cached credentials are kept and
+     * SSO is not called again during the refresh backoff.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = 0)
+    public void resolveCredentials_whenRefreshedRoleCredentialsHaveNoExpiration_keepsCachedCredentials(Long expiration) {
+        ssoClient = mock(SsoClient.class);
+        Supplier<GetRoleCredentialsRequest> supplier = getRequestSupplier();
+        long expiringSoon = Instant.now().plus(Duration.ofSeconds(30)).toEpochMilli();
+        when(ssoClient.getRoleCredentials(supplier.get()))
+            .thenReturn(getResponse(roleCredentials("a", expiringSoon)))
+            .thenReturn(getResponse(roleCredentials("x", expiration)));
+
+        try (SsoCredentialsProvider credentialsProvider = SsoCredentialsProvider.builder()
+                                                                               .refreshRequest(supplier)
+                                                                               .ssoClient(ssoClient)
+                                                                               .build()) {
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+            assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("a");
+            callClient(verify(ssoClient, times(2)), Mockito.any());
+        }
+    }
+
+    @Test
+    public void resolveCredentials_whenResponseHasNoRoleCredentials_throwsErrorNamingMember() {
+        ssoClient = mock(SsoClient.class);
+        Supplier<GetRoleCredentialsRequest> supplier = getRequestSupplier();
+        when(ssoClient.getRoleCredentials(supplier.get())).thenReturn(GetRoleCredentialsResponse.builder().build());
+
+        try (SsoCredentialsProvider credentialsProvider = SsoCredentialsProvider.builder()
+                                                                               .refreshRequest(supplier)
+                                                                               .ssoClient(ssoClient)
+                                                                               .build()) {
+            assertThatThrownBy(credentialsProvider::resolveCredentials)
+                .isInstanceOf(SdkClientException.class)
+                .hasMessageContaining("'roleCredentials'");
+        }
+    }
+
+    private static RoleCredentials roleCredentials(String accessKeyId, Long expiration) {
+        return RoleCredentials.builder()
+                              .accessKeyId(accessKeyId)
+                              .secretAccessKey("b")
+                              .sessionToken("c")
+                              .expiration(expiration)
+                              .build();
+    }
 
     private GetRoleCredentialsRequestSupplier getRequestSupplier() {
         return new GetRoleCredentialsRequestSupplier(GetRoleCredentialsRequest.builder()
