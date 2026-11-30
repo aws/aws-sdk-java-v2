@@ -142,6 +142,12 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
     private final Predicate<RuntimeException> nonRecoverableErrorPredicate;
 
     /**
+     * Predicate that determines whether an exception represents a refresh failure that is non-recoverable only when no
+     * unexpired value is cached. See {@link Builder#nonRecoverableWhenExpiredErrorPredicate(Predicate)}.
+     */
+    private final Predicate<RuntimeException> nonRecoverableWhenExpiredErrorPredicate;
+
+    /**
      * Tracks when the next refresh attempt is allowed after a failure. This is set under {@link #refreshLock}
      * and read without the lock (volatile). When non-null and in the future, {@link #get()} returns the cached
      * value without contacting the source.
@@ -197,6 +203,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         this.clock = Validate.notNull(builder.clock, "builder.clock");
         this.cachedValueName = Validate.notNull(builder.cachedValueName, "builder.cachedValueName");
         this.nonRecoverableErrorPredicate = builder.nonRecoverableErrorPredicate;
+        this.nonRecoverableWhenExpiredErrorPredicate = builder.nonRecoverableWhenExpiredErrorPredicate;
     }
 
     /**
@@ -351,11 +358,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      * the one for expired values.
      */
     private RefreshResult<T> expireIfRejected(RefreshResult<T> cachedValue, Instant now) {
-        if (!isRejected(cachedValue.value())) {
-            return cachedValue;
-        }
-        Instant expiration = cachedValue.expiration() != null ? cachedValue.expiration() : cachedValue.staleTime();
-        if (expiration != null && !expiration.isAfter(now)) {
+        if (!isRejected(cachedValue.value()) || isExpired(cachedValue, now)) {
             return cachedValue;
         }
         log.debug(() -> "(" + cachedValueName + ") Cached value was rejected while the failed refresh was in progress. "
@@ -652,19 +655,19 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         log.debug(() -> "(" + cachedValueName + ") Failed to refresh cached value.", e);
 
         RefreshResult<T> currentCachedValue = cachedValue;
+        Instant now = clock.instant();
         if (currentCachedValue == null) {
             // No cached value. Cache the error if it's non-recoverable (protects the source on initial fetch loops).
-            if (nonRecoverableErrorPredicate != null && nonRecoverableErrorPredicate.test(e)) {
-                cacheNonRecoverableError(e, clock.instant());
+            if (isNonRecoverable(e, null, now)) {
+                cacheNonRecoverableError(e, now);
             }
             throw e;
         }
 
-        Instant now = clock.instant();
         if (staleValueBehavior == StaleValueBehavior.ALLOW) {
             // Non-recoverable errors bypass static stability but are cached briefly
             // to protect the credential source from tight retry loops.
-            if (nonRecoverableErrorPredicate != null && nonRecoverableErrorPredicate.test(e)) {
+            if (isNonRecoverable(e, currentCachedValue, now)) {
                 cacheNonRecoverableError(e, now);
                 throw e;
             }
@@ -676,6 +679,31 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
             throw e;
         }
         return currentCachedValue;
+    }
+
+    /**
+     * Returns {@code true} if the refresh failure is non-recoverable: the {@link #nonRecoverableErrorPredicate} matches it, or
+     * the {@link #nonRecoverableWhenExpiredErrorPredicate} matches it and no unexpired value is cached.
+     *
+     * @param cachedValue The cached value, or {@code null} if there is none.
+     */
+    private boolean isNonRecoverable(RuntimeException e, RefreshResult<T> cachedValue, Instant now) {
+        if (nonRecoverableErrorPredicate != null && nonRecoverableErrorPredicate.test(e)) {
+            return true;
+        }
+        return nonRecoverableWhenExpiredErrorPredicate != null
+               && nonRecoverableWhenExpiredErrorPredicate.test(e)
+               && (cachedValue == null || isExpired(cachedValue, now));
+    }
+
+    /**
+     * Returns {@code true} if the value's {@link RefreshResult#expiration()}, or its {@link RefreshResult#staleTime()} if no
+     * expiration is specified, is at or before {@code now}. An invalidated value has expired (see
+     * {@link #invalidate(Predicate)}).
+     */
+    private static boolean isExpired(RefreshResult<?> value, Instant now) {
+        Instant expiration = value.expiration() != null ? value.expiration() : value.staleTime();
+        return expiration != null && !expiration.isAfter(now);
     }
 
     /**
@@ -899,6 +927,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         private Clock clock = Clock.systemUTC();
         private String cachedValueName = "unknown";
         private Predicate<RuntimeException> nonRecoverableErrorPredicate;
+        private Predicate<RuntimeException> nonRecoverableWhenExpiredErrorPredicate;
 
         private Builder(Supplier<RefreshResult<T>> supplier) {
             this.supplier = supplier;
@@ -952,6 +981,28 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
          */
         public Builder<T> nonRecoverableErrorPredicate(Predicate<RuntimeException> nonRecoverableErrorPredicate) {
             this.nonRecoverableErrorPredicate = nonRecoverableErrorPredicate;
+            return this;
+        }
+
+        /**
+         * Configure a predicate that determines whether an exception represents a refresh failure that is non-recoverable only
+         * when no unexpired value is cached. When the predicate returns {@code true} and there is no cached value, or the
+         * cached value has expired, the failure is non-recoverable, as for {@link #nonRecoverableErrorPredicate(Predicate)}.
+         * While an unexpired value is cached, the failure is recoverable: with {@link StaleValueBehavior#ALLOW}, the cached
+         * value is kept and the refresh backoff applies.
+         *
+         * <p>A value expires at its {@link RefreshResult#expiration()}, or its {@link RefreshResult#staleTime()} if no
+         * expiration is specified. A value invalidated by {@link CachedSupplier#invalidate(Predicate)} has expired.
+         *
+         * <p>This is used for failures that prevent obtaining a new value but do not affect the cached one. For example, when
+         * an SSO token has expired and cannot be refreshed, the role credentials obtained with it still authorize requests
+         * until they expire.
+         *
+         * <p>By default, no exceptions are matched.
+         */
+        public Builder<T> nonRecoverableWhenExpiredErrorPredicate(
+            Predicate<RuntimeException> nonRecoverableWhenExpiredErrorPredicate) {
+            this.nonRecoverableWhenExpiredErrorPredicate = nonRecoverableWhenExpiredErrorPredicate;
             return this;
         }
 

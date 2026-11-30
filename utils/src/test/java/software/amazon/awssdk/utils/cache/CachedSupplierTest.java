@@ -1196,6 +1196,105 @@ public class CachedSupplierTest {
         }
     }
 
+    @Test
+    public void get_whenNonRecoverableWhenExpiredErrorAndCachedValueUnexpired_keepsCachedValueWithBackoff() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        AtomicInteger sourceCalls = new AtomicInteger();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "whenExpiredErrorUnexpiredValue";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = whenExpiredErrorSupplier(supplier, sourceCalls, clock, name)) {
+            supplier.set(expiringValue("cached", now, 3600));
+            cachedSupplier.get();
+
+            clock.time = now.plusSeconds(3600 - LONG_PREFETCH_SECONDS);
+            supplier.set(new CacheInvalidatingRuntimeException("token expired"));
+            assertThat(cachedSupplier.get()).isEqualTo("cached");
+
+            List<LogEvent> warnings = logs.warnEventsFor(name);
+            assertThat(warnings).hasSize(1);
+            assertThat(warnings.get(0).getMessage().getFormattedMessage()).contains("Credential refresh failed");
+            assertThat(cachedSupplier.get()).isEqualTo("cached");
+            assertThat(sourceCalls.get()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    public void get_whenNonRecoverableWhenExpiredErrorAndCachedValueExpired_throwsAndCachesError() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        AtomicInteger sourceCalls = new AtomicInteger();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        try (CachedSupplier<String> cachedSupplier = whenExpiredErrorSupplier(supplier, sourceCalls, clock,
+                                                                              "whenExpiredErrorExpiredValue")) {
+            supplier.set(expiringValue("cached", now, 3600));
+            cachedSupplier.get();
+
+            clock.time = now.plusSeconds(3600);
+            supplier.set(new CacheInvalidatingRuntimeException("token expired"));
+            assertThatThrownBy(cachedSupplier::get).isInstanceOf(CacheInvalidatingRuntimeException.class);
+            assertThatThrownBy(cachedSupplier::get).isInstanceOf(CacheInvalidatingRuntimeException.class);
+            assertThat(sourceCalls.get()).isEqualTo(2);
+        }
+    }
+
+    /**
+     * An invalidated value has expired, so the error is non-recoverable even though the value had an hour left.
+     */
+    @Test
+    public void get_whenNonRecoverableWhenExpiredErrorAndCachedValueInvalidated_throws() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        AtomicInteger sourceCalls = new AtomicInteger();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        try (CachedSupplier<String> cachedSupplier = whenExpiredErrorSupplier(supplier, sourceCalls, clock,
+                                                                              "whenExpiredErrorInvalidatedValue")) {
+            supplier.set(expiringValue("cached", now, 3600));
+            cachedSupplier.get();
+
+            cachedSupplier.invalidate("cached"::equals);
+            supplier.set(new CacheInvalidatingRuntimeException("token expired"));
+            assertThatThrownBy(cachedSupplier::get).isInstanceOf(CacheInvalidatingRuntimeException.class);
+        }
+    }
+
+    @Test
+    public void get_whenNonRecoverableWhenExpiredErrorOnInitialFetch_throwsAndCachesError() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        AtomicInteger sourceCalls = new AtomicInteger();
+        clock.time = Instant.parse("2024-01-01T00:00:00Z");
+        try (CachedSupplier<String> cachedSupplier = whenExpiredErrorSupplier(supplier, sourceCalls, clock,
+                                                                              "whenExpiredErrorInitialFetch")) {
+            supplier.set(new CacheInvalidatingRuntimeException("token expired"));
+            assertThatThrownBy(cachedSupplier::get).isInstanceOf(CacheInvalidatingRuntimeException.class);
+            assertThatThrownBy(cachedSupplier::get).isInstanceOf(CacheInvalidatingRuntimeException.class);
+            assertThat(sourceCalls.get()).isEqualTo(1);
+        }
+    }
+
+    /**
+     * An ALLOW mode supplier that counts the calls to {@code supplier}, and treats
+     * {@link CacheInvalidatingRuntimeException} as non-recoverable only when no unexpired value is cached.
+     */
+    private static CachedSupplier<String> whenExpiredErrorSupplier(MutableSupplier supplier, AtomicInteger calls,
+                                                                   AdjustableClock clock, String name) {
+        return CachedSupplier.builder(() -> {
+                                 calls.incrementAndGet();
+                                 return supplier.get();
+                             })
+                             .cachedValueName(name)
+                             .staleValueBehavior(ALLOW)
+                             .clock(clock)
+                             .prefetchJitterEnabled(false)
+                             .nonRecoverableWhenExpiredErrorPredicate(e -> e instanceof CacheInvalidatingRuntimeException)
+                             .build();
+    }
+
     /**
      * A backoff applied while the cached value had two hours left can last up to 600 seconds. Invalidating the value shortens
      * it to 60 to 90 seconds from the invalidation. Sampled because the original backoff can itself be 90 seconds or less.
