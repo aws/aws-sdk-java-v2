@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS Security Token Service",
+    "contributor": "",
+    "description": "Adds support for agent and workload identity (preview). AWS services can attest workloads and obtain verified identities for them from AWS STS. These identities are carried into role sessions, can be used to request JWT-SVIDs and X.509-SVIDs, and can be referenced in IAM policy conditions."
+}
