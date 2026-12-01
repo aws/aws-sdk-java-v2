@@ -1,6 +1,0 @@
-{
-    "type": "bugfix",
-    "category": "S3 Transfer Manager",
-    "contributor": "",
-    "description": "Updated resumed file downloads to write the remaining bytes starting at the position recorded in the resume token."
-}
