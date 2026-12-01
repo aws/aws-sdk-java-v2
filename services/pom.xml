@@ -473,6 +473,7 @@
         <module>credentialbroker</module>
         <module>appmonetization</module>
         <module>appconfigcloudextension</module>
+        <module>amplifygen3</module>
     </modules>
     <description>The AWS Java SDK services</description>
     <url>https://aws.amazon.com/sdkforjava</url>
