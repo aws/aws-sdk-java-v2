@@ -59,6 +59,10 @@ import software.amazon.awssdk.services.ssooidc.model.UnauthorizedClientException
 import software.amazon.awssdk.utils.BinaryUtils;
 
 public class SsoOidcTokenProviderTest {
+    private static final String EXPIRED_TOKEN_MESSAGE =
+        "The SSO token has expired and could not be refreshed. To refresh the SSO session, run aws sso login with the "
+        + "corresponding profile.";
+
     public static final String START_URL = "https://d-123.awsapps.com/start";
     public static final String REGION = "region";
     private TokenManager<SsoOidcToken> mockTokenManager;
@@ -226,7 +230,7 @@ public class SsoOidcTokenProviderTest {
 
         assertThatThrownBy(tokenProvider::resolveToken)
             .isInstanceOf(SdkTokenExpiredException.class)
-            .hasMessage("Token is expired");
+            .hasMessage(EXPIRED_TOKEN_MESSAGE);
     }
 
     //        {

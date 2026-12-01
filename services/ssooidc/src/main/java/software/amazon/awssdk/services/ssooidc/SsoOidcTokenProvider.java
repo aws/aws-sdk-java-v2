@@ -102,7 +102,9 @@ public final class SsoOidcTokenProvider implements SdkTokenProvider, SdkAutoClos
     public SdkToken resolveToken() {
         SsoOidcToken ssoOidcToken = tokenRefresher.refreshIfStaleAndFetch();
         if (isExpired(ssoOidcToken)) {
-            throw SdkTokenExpiredException.create("Token is expired");
+            throw SdkTokenExpiredException.create("The SSO token has expired and could not be refreshed. To refresh "
+                                                  + "the SSO session, run aws sso login with the corresponding "
+                                                  + "profile.");
         }
         return ssoOidcToken;
     }
