@@ -367,7 +367,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
 
     /**
      * Records a predicate that matches a value a service rejected, unless a predicate that matches the same cached value is
-     * already recorded. Repeated rejections of the cached value therefore record one predicate, however many there are.
+     * already recorded.
      */
     private void recordRejectedValue(Predicate<T> matchesRejectedValue, T rejectedValue) {
         if (!isRejected(rejectedValue)) {

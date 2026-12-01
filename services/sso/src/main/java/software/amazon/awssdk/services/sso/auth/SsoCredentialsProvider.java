@@ -311,9 +311,10 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
          * Similar to {@link #refreshRequest(GetRoleCredentialsRequest)}, but takes a {@link Supplier} to supply the request to
          * SSO.
          *
-         * <p>If the supplier throws {@link SdkTokenExpiredException}, or an {@link ExpiredTokenException} caused by one, because
-         * the SSO token has expired and cannot be refreshed, the provider keeps returning the cached role credentials until
-         * they expire or a service rejects them, and then throws that exception.
+         * <p>If the supplier throws the error that the SDK's SSO token providers, such as {@code SsoOidcTokenProvider}, throw
+         * when the SSO token has expired and cannot be refreshed, either directly or as the cause of an
+         * {@link ExpiredTokenException}, the provider keeps returning the cached role credentials until they expire or a
+         * service rejects them, and then throws that error.
          */
         Builder refreshRequest(Supplier<GetRoleCredentialsRequest> getRoleCredentialsRequestSupplier);
 

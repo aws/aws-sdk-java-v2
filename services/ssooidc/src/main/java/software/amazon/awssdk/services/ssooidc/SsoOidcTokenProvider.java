@@ -96,7 +96,7 @@ public final class SsoOidcTokenProvider implements SdkTokenProvider, SdkAutoClos
     /**
      * Returns the cached SSO token, refreshing it first if it is within its refresh window.
      *
-     * @throws SdkTokenExpiredException if the token has expired and could not be refreshed.
+     * @throws SdkClientException if the token has expired and could not be refreshed.
      */
     @Override
     public SdkToken resolveToken() {

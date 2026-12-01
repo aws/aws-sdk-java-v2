@@ -15,7 +15,7 @@
 
 package software.amazon.awssdk.auth.token.credentials;
 
-import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.core.exception.SdkClientException;
 
 /**
@@ -25,7 +25,7 @@ import software.amazon.awssdk.core.exception.SdkClientException;
  *
  * <p>Unlike a token that is missing or malformed, an expired token does not affect credentials already obtained with it.
  */
-@SdkPublicApi
+@SdkProtectedApi
 public final class SdkTokenExpiredException extends SdkClientException {
     private SdkTokenExpiredException(Builder b) {
         super(b);

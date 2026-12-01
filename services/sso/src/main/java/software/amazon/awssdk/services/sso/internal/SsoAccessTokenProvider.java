@@ -80,8 +80,8 @@ public final class SsoAccessTokenProvider implements SdkTokenProvider {
         Instant expiration = Instant.parse(expirationStr);
 
         if (Instant.now().isAfter(expiration)) {
-            // This token format has no refresh token, so an expired token cannot be refreshed. The cause tells
-            // SsoCredentialsProvider that the token expired, rather than being missing or malformed.
+            // This token format has no refresh token, so an expired token cannot be refreshed. The cause marks the token as
+            // expired, rather than missing or malformed.
             throw ExpiredTokenException.builder()
                                        .cause(SdkTokenExpiredException.create("The cached SSO token expired at " + expiration))
                                        .build();
