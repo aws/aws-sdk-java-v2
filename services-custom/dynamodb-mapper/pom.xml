@@ -32,8 +32,6 @@
         <awsjavasdk.version>${project.parent.version}</awsjavasdk.version>
         <jre.version>1.8</jre.version>
         <sdk-v1.version>1.12.797</sdk-v1.version>
-        <!-- Empty default so the @{argLine} reference below resolves when JaCoCo is skipped. -->
-        <argLine></argLine>
     </properties>
 
     <build>
