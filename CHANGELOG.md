@@ -1,4 +1,57 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.59.15__ __2026-12-01__
+## __AWS Assurance__
+  - ### Features
+    - Released on December 1, 2026, this SDK introduces AWS Assurance, a new continuous compliance and audit readiness service
+
+## __AWS Budgets__
+  - ### Features
+    - AI Cost Governance - Account-level and user-based cost budgets
+
+## __AWS Certificate Manager Private Certificate Authority__
+  - ### Features
+    - AWS Private CA adds a service-affiliated usage mode for CAs that only issues certificates to an affiliated AWS service. Today, we support AWS IAM for agents and workloads (in preview), which includes APIs to replicate a CA to multiple Regions and list CA replicas.
+
+## __AWS Context__
+  - ### Features
+    - Initial release of AWS Context. AWS Context helps agents understand how your business works. It connects to your data where it lives, maps what it means, and gets smarter every time agents and experts use it.
+
+## __AWS Continuum__
+  - ### Features
+    - Adds Continuum for Software Supply Chain APIs to check open source packages against known malicious packages and your own policies, and to manage those policies and their exceptions.
+
+## __AWS Cost Explorer Service__
+  - ### Features
+    - Cost Explorer adds dimensions for, IAM center user, IAM principal and IAM Identity Center group, and an estimated contracted cost metric.
+
+## __AWS Identity and Access Management__
+  - ### Features
+    - Adds support for agent and workload identity (preview). New APIs let you create and manage workload identity providers, workload identity templates and their attestation policies, outbound signers, and tags, and turn on organization-level resources.
+
+## __AWS Security Token Service__
+  - ### Features
+    - Adds support for agent and workload identity (preview). AWS services can attest workloads and obtain verified identities for them from AWS STS. These identities are carried into role sessions, can be used to request JWT-SVIDs and X.509-SVIDs, and can be referenced in IAM policy conditions.
+
+## __Agent Registry Control__
+  - ### Features
+    - Adds QuarantineRegisteredWorkload and UnquarantineRegisteredWorkload, registry record visibility, account-scoped auto-detection, auto-detection of Amazon Quick agents, AWS DevOps Agent agent spaces and Amazon EKS deployments with workload identity template ARN, and publisher associations on records.
+
+## __Amazon Athena__
+  - ### Features
+    - Amazon Athena, powered by DuckDB, is now in preview. Applications can submit DuckDB queries to new or existing workgroups and get results in Apache Arrow format with the new GetQueryResultStream API. The AWS SDKs for Athena now use the REST-JSON format.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Amazon Bedrock AgentCore adds IAM for agents support in Gateway and Runtime, third-party guardrail providers in Policy, and a quarantineStatus field in Runtime.
+
+## __Amazon Elastic Kubernetes Service__
+  - ### Features
+    - Adds workload identity support for EKS Pod Identity associations. Use the new workloadIdentityConfig field to give each workload a SPIFFE ID in addition to its IAM role permissions. The SPIFFE ID is delivered in the workload's AWS credentials, or as an X.509 certificate or JWT.
+
+## __Redshift Serverless__
+  - ### Features
+    - Added support for Amazon Redshift Serverless with express configuration. Use GetExpressConfiguration and UpdateExpressConfiguration to manage its settings, and CreateRoleAssociation, DeleteRoleAssociation, and ListRoleAssociations to grant system-defined roles.
+
 # __2.59.14__ __2026-11-30__
 ## __AWS Amplify Gen 3__
   - ### Features
