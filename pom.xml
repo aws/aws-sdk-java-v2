@@ -20,7 +20,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>software.amazon.awssdk</groupId>
     <artifactId>aws-sdk-java-pom</artifactId>
-    <version>2.56.1-SNAPSHOT</version>
+    <version>2.59.16-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>AWS Java SDK :: Parent</name>
     <description>The Amazon Web Services SDK for Java provides Java APIs
@@ -104,11 +104,11 @@
     </scm>
     <properties>
         <awsjavasdk.version>${project.version}</awsjavasdk.version>
-        <awsjavasdk.previous.version>2.56.0</awsjavasdk.previous.version>
-        <awsjavasdk.previous-previous.version>2.55.16</awsjavasdk.previous-previous.version>
-        <jackson.version>2.21.7</jackson.version>
-        <jackson.databind.version>2.21.7</jackson.databind.version>
-        <jacksonjr.version>2.21.7</jacksonjr.version>
+        <awsjavasdk.previous.version>2.59.15</awsjavasdk.previous.version>
+        <awsjavasdk.previous-previous.version>2.59.14</awsjavasdk.previous-previous.version>
+        <jackson.version>2.21.8</jackson.version>
+        <jackson.databind.version>2.21.8</jackson.databind.version>
+        <jacksonjr.version>2.21.8</jacksonjr.version>
         <jackson.annotations.version>2.21</jackson.annotations.version>
         <commons.lang.version>3.14.0</commons.lang.version>
         <wiremock.version>2.32.0</wiremock.version>
@@ -130,7 +130,7 @@
         <rxjava3.version>3.1.5</rxjava3.version>
         <commons-codec.verion>1.17.1</commons-codec.verion>
         <jmh.version>1.37</jmh.version>
-        <awscrt.version>0.48.5</awscrt.version>
+        <awscrt.version>0.50.1</awscrt.version>
 
         <!--Test dependencies -->
         <junit5.version>5.10.3</junit5.version>
@@ -153,6 +153,9 @@
         <archunit.version>1.3.0</archunit.version>
         <json-schema-validator.version>1.5.4</json-schema-validator.version>
         <kerby.version>2.0.3</kerby.version>
+        <bouncycastle-bcpkix.version>1.80</bouncycastle-bcpkix.version>
+        <!-- bcpkix 1.80 resolves bcutil 1.80.2, which requires bcprov 1.80.2 -->
+        <bouncycastle-bcprov.version>1.80.2</bouncycastle-bcprov.version>
 
         <!-- build plugin dependencies-->
         <maven.surefire.version>3.5.6</maven.surefire.version>
@@ -161,6 +164,7 @@
         <maven-failsafe-plugin.version>3.0.0-M5</maven-failsafe-plugin.version>
         <maven-jar-plugin.version>3.3.0</maven-jar-plugin.version>
         <maven-javadoc-plugin.version>3.4.1</maven-javadoc-plugin.version>
+        <maven-shade-plugin.version>3.6.2</maven-shade-plugin.version>
         <maven.build.timestamp.format>yyyy</maven.build.timestamp.format>
         <maven-dependency-plugin.version>3.1.1</maven-dependency-plugin.version>
         <maven-gpg-plugin.version>1.6</maven-gpg-plugin.version>
@@ -197,7 +201,7 @@
         <reactive-streams.version>1.0.4</reactive-streams.version>
 
         <!-- S3 Access Grants plugin version -->
-        <s3accessgrants.version>2.4.1</s3accessgrants.version>
+        <s3accessgrants.version>2.5.0</s3accessgrants.version>
 
         <lakeformations3accessgrants.version>1.4.3</lakeformations3accessgrants.version>
 
@@ -419,8 +423,11 @@
                      tooling reads the SDK minor version (for example 2.56.x) from this output directory and from the jar,
                      so do not change the output directory, resource path, key, or value format without coordinating with
                      that tooling. The parse-sdk-version, generate-version-properties, and require-version-properties
-                     executions are unbound (phase none) here; core/pom.xml and services/pom.xml bind them in profiles so
-                     that only those module families produce the file. -->
+                     executions are unbound (phase none) here so that only the modules that bind them produce the file:
+                     core, services, http-clients and metric-publishers bind them in their aggregator poms, and codegen,
+                     utils, utils-lite, http-client-spi and the services-custom modules bind them in their own poms. A new
+                     module outside those aggregators must bind the three executions itself (copy the block in
+                     utils/pom.xml) and add its artifactId to VersionPropertiesTest in test/architecture-tests. -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-resources-plugin</artifactId>
@@ -470,7 +477,7 @@
                                     </requireFilesExist>
                                     <requireProperty>
                                         <property>parsedVersion.minorVersion</property>
-                                        <message>The SDK minor version could not be parsed from ${awsjavasdk.version}, so version.properties would contain an unresolved placeholder. Check that the parse-sdk-version execution is bound in the same profile as generate-version-properties.</message>
+                                        <message>The SDK minor version could not be parsed from ${awsjavasdk.version}, so version.properties would contain an unresolved placeholder. Check that the parse-sdk-version execution is bound in the same profile or build section as generate-version-properties.</message>
                                         <regex>\d+</regex>
                                         <regexMessage>The SDK minor version parsed from ${awsjavasdk.version} is "${parsedVersion.minorVersion}", not a number, so version.properties would contain an invalid version.</regexMessage>
                                     </requireProperty>

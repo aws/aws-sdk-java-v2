@@ -590,6 +590,7 @@
         {"shape":"AccessDeniedException"},
         {"shape":"ConflictException"},
         {"shape":"ValidationException"},
+        {"shape":"ResourceNotFoundException"},
         {"shape":"ThrottlingException"},
         {"shape":"InternalServerException"}
       ],
@@ -649,6 +650,7 @@
         {"shape":"UnauthorizedException"},
         {"shape":"ValidationException"},
         {"shape":"AccessDeniedException"},
+        {"shape":"ConflictException"},
         {"shape":"ResourceNotFoundException"},
         {"shape":"ThrottlingException"},
         {"shape":"InternalServerException"}
@@ -1254,6 +1256,25 @@
       ],
       "documentation":"<p>Deletes a workload identity.</p>",
       "idempotent":true
+    },
+    "GetAgentInsightStore":{
+      "name":"GetAgentInsightStore",
+      "http":{
+        "method":"GET",
+        "requestUri":"/agent-insight-stores/{agentInsightStoreId}",
+        "responseCode":200
+      },
+      "input":{"shape":"GetAgentInsightStoreRequest"},
+      "output":{"shape":"GetAgentInsightStoreResponse"},
+      "errors":[
+        {"shape":"ValidationException"},
+        {"shape":"AccessDeniedException"},
+        {"shape":"ResourceNotFoundException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"InternalServerException"}
+      ],
+      "documentation":"<p>Returns the account's service-defined default Agent Insight Store. The logical default exists for every enrolled account; its backing state may be initialized on first access.</p>",
+      "readonly":true
     },
     "GetAgentRuntime":{
       "name":"GetAgentRuntime",
@@ -1931,6 +1952,24 @@
       "documentation":"<p>Retrieves information about a workload identity.</p>",
       "readonly":true
     },
+    "ListAgentInsightStores":{
+      "name":"ListAgentInsightStores",
+      "http":{
+        "method":"POST",
+        "requestUri":"/agent-insight-stores",
+        "responseCode":200
+      },
+      "input":{"shape":"ListAgentInsightStoresRequest"},
+      "output":{"shape":"ListAgentInsightStoresResponse"},
+      "errors":[
+        {"shape":"ValidationException"},
+        {"shape":"AccessDeniedException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"InternalServerException"}
+      ],
+      "documentation":"<p>Lists the account's service-defined default Agent Insight Store. The singleton backing state may be initialized on first access.</p>",
+      "readonly":true
+    },
     "ListAgentRuntimeEndpoints":{
       "name":"ListAgentRuntimeEndpoints",
       "http":{
@@ -2155,8 +2194,8 @@
     "ListDatasetExamples":{
       "name":"ListDatasetExamples",
       "http":{
-        "method":"GET",
-        "requestUri":"/datasets/{datasetId}/examples",
+        "method":"POST",
+        "requestUri":"/datasets/{datasetId}/examples/list",
         "responseCode":200
       },
       "input":{"shape":"ListDatasetExamplesRequest"},
@@ -2169,14 +2208,14 @@
         {"shape":"ThrottlingException"},
         {"shape":"InternalServerException"}
       ],
-      "documentation":"<p> Returns paginated examples from the dataset. The server embeds the resolved version in the pagination token. Once pagination begins, all subsequent pages are pinned to that version regardless of concurrent mutations. </p>",
+      "documentation":"<p> Returns paginated examples from the dataset. The server embeds the resolved version in the pagination token. Once pagination begins, all subsequent pages are pinned to that version regardless of concurrent mutations. A request with a pagination token can omit <code>datasetVersion</code>. If it sets a version that differs from the token's version, the request fails with a <code>ValidationException</code>. </p>",
       "readonly":true
     },
     "ListDatasetVersions":{
       "name":"ListDatasetVersions",
       "http":{
-        "method":"GET",
-        "requestUri":"/datasets/{datasetId}/versions",
+        "method":"POST",
+        "requestUri":"/datasets/{datasetId}/versions/list",
         "responseCode":200
       },
       "input":{"shape":"ListDatasetVersionsRequest"},
@@ -2194,8 +2233,8 @@
     "ListDatasets":{
       "name":"ListDatasets",
       "http":{
-        "method":"GET",
-        "requestUri":"/datasets",
+        "method":"POST",
+        "requestUri":"/datasets/list",
         "responseCode":200
       },
       "input":{"shape":"ListDatasetsRequest"},
@@ -2698,6 +2737,26 @@
       "documentation":"<p>Creates or updates a resource-based policy for a resource with the specified resourceArn.</p> <note> <p>This feature is currently available only for AgentCore Runtime and Gateway.</p> </note>",
       "idempotent":true
     },
+    "ResetTokenVaultKeyMaterial":{
+      "name":"ResetTokenVaultKeyMaterial",
+      "http":{
+        "method":"POST",
+        "requestUri":"/identities/reset-token-vault-key-material",
+        "responseCode":200
+      },
+      "input":{"shape":"ResetTokenVaultKeyMaterialRequest"},
+      "output":{"shape":"ResetTokenVaultKeyMaterialResponse"},
+      "errors":[
+        {"shape":"UnauthorizedException"},
+        {"shape":"ValidationException"},
+        {"shape":"AccessDeniedException"},
+        {"shape":"ConflictException"},
+        {"shape":"ResourceNotFoundException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"InternalServerException"}
+      ],
+      "documentation":"<p>Resets the key material for a token vault whose customer managed KMS key has been deleted, and re-encrypts the token vault with an Amazon Web Services managed key so that you can use the token vault again.</p> <important> <p>This operation can't be undone. The reset permanently deletes the OAuth2 access tokens and refresh tokens stored in the token vault, including tokens obtained through all supported flows. After the reset, your agents must complete these flows again to get new tokens, and for user-delegated flows your users must authorize access again. The reset doesn't delete your credential providers or their configuration.</p> </important> <p>You can reset a token vault only if its customer managed key has been deleted. If the key still exists, including when it's disabled or scheduled for deletion, this operation returns a <code>ValidationException</code>. To use the token vault again, enable the key or cancel its scheduled deletion in KMS. To switch to a different key, use <code>SetTokenVaultCMK</code>.</p>"
+    },
     "RotatePaymentConnectorCredentials":{
       "name":"RotatePaymentConnectorCredentials",
       "http":{
@@ -2732,6 +2791,7 @@
         {"shape":"ConcurrentModificationException"},
         {"shape":"ValidationException"},
         {"shape":"AccessDeniedException"},
+        {"shape":"ConflictException"},
         {"shape":"ResourceNotFoundException"},
         {"shape":"ThrottlingException"},
         {"shape":"InternalServerException"}
@@ -2834,6 +2894,27 @@
         {"shape":"InternalServerException"}
       ],
       "documentation":"<p>Removes the specified tags from the specified resource.</p> <note> <p>This feature is currently available only for AgentCore Runtime, Browser, Browser Profile, Code Interpreter tool, and Gateway.</p> </note>",
+      "idempotent":true
+    },
+    "UpdateAgentInsightStore":{
+      "name":"UpdateAgentInsightStore",
+      "http":{
+        "method":"PUT",
+        "requestUri":"/agent-insight-stores/{agentInsightStoreId}",
+        "responseCode":202
+      },
+      "input":{"shape":"UpdateAgentInsightStoreRequest"},
+      "output":{"shape":"UpdateAgentInsightStoreResponse"},
+      "errors":[
+        {"shape":"ServiceQuotaExceededException"},
+        {"shape":"ValidationException"},
+        {"shape":"AccessDeniedException"},
+        {"shape":"ConflictException"},
+        {"shape":"ResourceNotFoundException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"InternalServerException"}
+      ],
+      "documentation":"<p>Updates the enablement status or encryption configuration of an Agent Insight Store.</p>",
       "idempotent":true
     },
     "UpdateAgentRuntime":{
@@ -3042,7 +3123,7 @@
         {"shape":"ResourceNotFoundException"},
         {"shape":"InternalServerException"}
       ],
-      "documentation":"<p>Updates an existing gateway.</p>",
+      "documentation":"<p>Updates an existing gateway.</p> <p>Replaces the entire gateway configuration. Any optional field that you omit, including fields in <code>protocolConfiguration</code>, is reset. For information about retrieving the current configuration, see <a href=\"https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_GetGateway.html\">GetGateway</a>.</p>",
       "idempotent":true
     },
     "UpdateGatewayRateLimit":{
@@ -3309,6 +3390,7 @@
       "input":{"shape":"UpdatePolicyEngineRequest"},
       "output":{"shape":"UpdatePolicyEngineResponse"},
       "errors":[
+        {"shape":"ServiceQuotaExceededException"},
         {"shape":"AccessDeniedException"},
         {"shape":"ValidationException"},
         {"shape":"ConflictException"},
@@ -3389,6 +3471,7 @@
       "errors":[
         {"shape":"UnauthorizedException"},
         {"shape":"ValidationException"},
+        {"shape":"ConflictException"},
         {"shape":"AccessDeniedException"},
         {"shape":"ResourceNotFoundException"},
         {"shape":"ThrottlingException"},
@@ -3562,6 +3645,109 @@
       "max":256,
       "min":1
     },
+    "AgentInsightStoreArn":{
+      "type":"string",
+      "pattern":"arn:aws(-[a-z]+)*:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:agent-insight-store\\/[a-z0-9-]{1,64}"
+    },
+    "AgentInsightStoreEnablementStatus":{
+      "type":"string",
+      "enum":[
+        "ENABLED",
+        "DISABLED"
+      ]
+    },
+    "AgentInsightStoreEncryptionConfiguration":{
+      "type":"structure",
+      "required":["mode"],
+      "members":{
+        "mode":{
+          "shape":"AgentInsightStoreEncryptionMode",
+          "documentation":"<p>Specifies the encryption mode used to protect new Agent Insights.</p>"
+        },
+        "kmsKeyArn":{
+          "shape":"KmsKeyArn",
+          "documentation":"<p>Specifies the Amazon Resource Name (ARN) of the customer managed Amazon Web Services KMS key that you use to encrypt new Agent Insights. This field is required when <code>mode</code> is <code>CUSTOMER_MANAGED_KMS</code> and cannot be specified when <code>mode</code> is <code>AWS_OWNED_KMS_KEY</code>.</p>"
+        }
+      },
+      "documentation":"<p>Contains the encryption mode and key configuration used to encrypt new Agent Insights in an Agent Insight Store.</p>"
+    },
+    "AgentInsightStoreEncryptionMode":{
+      "type":"string",
+      "documentation":"<p>Specifies the encryption mode used to protect new Agent Insights. Valid values:</p> <dl> <dt>AWS_OWNED_KMS_KEY</dt> <dd> <p>Uses an Amazon Web Services owned key.</p> </dd> <dt>CUSTOMER_MANAGED_KMS</dt> <dd> <p>Uses a customer managed Amazon Web Services Key Management Service (Amazon Web Services KMS) key.</p> </dd> </dl>",
+      "enum":[
+        "AWS_OWNED_KMS_KEY",
+        "CUSTOMER_MANAGED_KMS"
+      ]
+    },
+    "AgentInsightStoreFailureReason":{
+      "type":"string",
+      "max":2048,
+      "min":0,
+      "sensitive":true
+    },
+    "AgentInsightStoreId":{
+      "type":"string",
+      "documentation":"<p>Service-defined identifier for an Agent Insight Store.</p>",
+      "max":64,
+      "min":1,
+      "pattern":"[a-z0-9-]+"
+    },
+    "AgentInsightStoreStatus":{
+      "type":"string",
+      "enum":[
+        "ACTIVE",
+        "UPDATING",
+        "INACTIVE",
+        "ERROR"
+      ]
+    },
+    "AgentInsightStoreSummary":{
+      "type":"structure",
+      "required":[
+        "agentInsightStoreArn",
+        "agentInsightStoreId",
+        "status",
+        "enablementStatus",
+        "encryptionConfiguration",
+        "createdAt",
+        "updatedAt"
+      ],
+      "members":{
+        "agentInsightStoreArn":{
+          "shape":"AgentInsightStoreArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the Agent Insight Store.</p>"
+        },
+        "agentInsightStoreId":{
+          "shape":"AgentInsightStoreId",
+          "documentation":"<p>The unique identifier of the Agent Insight Store.</p>"
+        },
+        "status":{
+          "shape":"AgentInsightStoreStatus",
+          "documentation":"<p>The current lifecycle status of the Agent Insight Store. Valid values:</p> <dl> <dt>ACTIVE</dt> <dd> <p>The store is available.</p> </dd> <dt>UPDATING</dt> <dd> <p>The service is applying a requested change.</p> </dd> <dt>INACTIVE</dt> <dd> <p>The store does not accept new Agent Insights.</p> </dd> <dt>ERROR</dt> <dd> <p>The store requires intervention.</p> </dd> </dl>"
+        },
+        "enablementStatus":{
+          "shape":"AgentInsightStoreEnablementStatus",
+          "documentation":"<p>Specifies whether the Agent Insight Store accepts new Agent Insights. The default value is enabled.</p>"
+        },
+        "encryptionConfiguration":{
+          "shape":"AgentInsightStoreEncryptionConfiguration",
+          "documentation":"<p>Specifies the encryption mode and key configuration that encrypts new Agent Insights and protects the data at rest.</p>"
+        },
+        "createdAt":{
+          "shape":"Timestamp",
+          "documentation":"<p>The date and time when the Agent Insight Store was created.</p>"
+        },
+        "updatedAt":{
+          "shape":"Timestamp",
+          "documentation":"<p>The date and time when the Agent Insight Store was last updated.</p>"
+        }
+      },
+      "documentation":"<p>Contains summary information about an Agent Insight Store.</p>"
+    },
+    "AgentInsightStoreSummaryList":{
+      "type":"list",
+      "member":{"shape":"AgentInsightStoreSummary"}
+    },
     "AgentManagedRuntimeType":{
       "type":"string",
       "enum":[
@@ -3615,6 +3801,14 @@
         }
       },
       "documentation":"<p>Contains information about an agent runtime. An agent runtime is the execution environment for a Amazon Bedrock AgentCore Agent.</p>"
+    },
+    "AgentRuntimeArchitecture":{
+      "type":"string",
+      "documentation":"<p>The CPU architecture the AgentCore Runtime runs on. Immutable after creation. The X86_64 architecture is supported only with Runtime platform version V2.</p>",
+      "enum":[
+        "ARM64",
+        "X86_64"
+      ]
     },
     "AgentRuntimeArn":{
       "type":"string",
@@ -3722,6 +3916,15 @@
       "type":"string",
       "pattern":"[a-zA-Z][a-zA-Z0-9_]{0,47}"
     },
+    "AgentRuntimeQuarantineStatus":{
+      "type":"string",
+      "documentation":"<p>The quarantine status of an AgentCore Runtime or endpoint.</p>",
+      "enum":[
+        "QUARANTINING",
+        "QUARANTINED",
+        "UNQUARANTINING"
+      ]
+    },
     "AgentRuntimeStatus":{
       "type":"string",
       "enum":[
@@ -3798,6 +4001,28 @@
       "member":{"shape":"AllowedClient"},
       "min":1
     },
+    "AllowedPort":{
+      "type":"structure",
+      "members":{
+        "port":{
+          "shape":"Port",
+          "documentation":"<p>A single port that is reachable through the runtime's session URL.</p>"
+        },
+        "portRange":{
+          "shape":"PortRange",
+          "documentation":"<p>An inclusive range of ports that are reachable through the runtime's session URL.</p>"
+        }
+      },
+      "documentation":"<p>A port or port range that is reachable through the runtime's session URL. Specify exactly one of <code>port</code> or <code>portRange</code>.</p>",
+      "union":true
+    },
+    "AllowedPorts":{
+      "type":"list",
+      "member":{"shape":"AllowedPort"},
+      "documentation":"<p>Additional ports on the AgentCore Runtime that are reachable through the runtime's session URL. The list can contain up to five non-overlapping entries.</p>",
+      "max":5,
+      "min":1
+    },
     "AllowedQueryParameters":{
       "type":"list",
       "member":{"shape":"HttpQueryParameterName"},
@@ -3864,6 +4089,116 @@
         }
       },
       "documentation":"<p>The configuration that restricts which workloads in the request's identity chain are allowed to invoke the target, identified by their hosting environments and workload identities. At launch, this is supported only for AgentCore Runtime targets, and the allowed workloads are AgentCore Gateways.</p>"
+    },
+    "AmazonPayConfigurationInput":{
+      "type":"structure",
+      "required":[
+        "merchantId",
+        "storeId",
+        "environment",
+        "amazonPayRegion"
+      ],
+      "members":{
+        "merchantId":{
+          "shape":"AmazonPayMerchantIdType",
+          "documentation":"<p>Amazon Pay merchant ID (Seller ID) of the merchant account.</p>"
+        },
+        "storeId":{
+          "shape":"AmazonPayStoreIdType",
+          "documentation":"<p>Amazon Pay client store ID of the merchant's store.</p>"
+        },
+        "authorizationToken":{
+          "shape":"DefaultAmazonPayAuthorizationTokenType",
+          "documentation":"<p>Inline MWSAuthToken or delegated authorization token (MANAGED). Mutually exclusive with authorizationTokenConfig. AgentCore stores it as given and exchanges an MWSAuthToken at vend.</p>"
+        },
+        "authorizationTokenSource":{
+          "shape":"SecretSourceType",
+          "documentation":"<p>Where the authorization token is stored: MANAGED by AgentCore or EXTERNAL in your Secrets Manager secret.</p>"
+        },
+        "authorizationTokenConfig":{
+          "shape":"SecretReference",
+          "documentation":"<p>Reference to your Secrets Manager secret that holds the authorization token (EXTERNAL). Mutually exclusive with authorizationToken.</p>"
+        },
+        "environment":{
+          "shape":"AmazonPayEnvironmentType",
+          "documentation":"<p>Amazon Pay environment: LIVE or SANDBOX.</p>"
+        },
+        "amazonPayRegion":{
+          "shape":"AmazonPayRegionType",
+          "documentation":"<p>The Amazon Pay region the merchant's authorization token belongs to (NA or EU). AgentCore uses it to pick the Amazon Pay API host and the x-amz-pay-region value.</p>"
+        }
+      },
+      "documentation":"<p>Amazon Pay configuration - AgentCore is a hosted Solution Provider (SP). The merchant grants SP access in Seller Central out of band, then shares merchantId, storeId, and authorizationToken: either the MWSAuthToken (amzn.mws.) from the grant, or the delegated token from the V2 authorization-token exchange. The vend exchanges an MWSAuthToken with the AgentCore Payments live SP key, signs each call (AMZN-PAY-RSASSA-PSS-V2) with the SP KMS key named on the vend request, and sends the delegated token in the X-Amz-Pay-AuthToken header. https://developer.amazon.com/docs/amazon-pay-registration/token-exchange.html</p>"
+    },
+    "AmazonPayConfigurationOutput":{
+      "type":"structure",
+      "required":[
+        "merchantId",
+        "storeId",
+        "authorizationTokenArn",
+        "environment"
+      ],
+      "members":{
+        "merchantId":{
+          "shape":"AmazonPayMerchantIdType",
+          "documentation":"<p>Amazon Pay merchant ID (Seller ID) of the merchant account.</p>"
+        },
+        "storeId":{
+          "shape":"AmazonPayStoreIdType",
+          "documentation":"<p>Amazon Pay client store ID of the merchant's store.</p>"
+        },
+        "authorizationTokenArn":{
+          "shape":"Secret",
+          "documentation":"<p>ARN of the secret that holds the authorization token.</p>"
+        },
+        "authorizationTokenJsonKey":{
+          "shape":"SecretJsonKeyType",
+          "documentation":"<p>JSON key of the authorization token inside the secret value, for an EXTERNAL secret.</p>"
+        },
+        "authorizationTokenSource":{
+          "shape":"SecretSourceType",
+          "documentation":"<p>Where the authorization token is stored: MANAGED by AgentCore or EXTERNAL in your Secrets Manager secret.</p>"
+        },
+        "environment":{
+          "shape":"AmazonPayEnvironmentType",
+          "documentation":"<p>Amazon Pay environment: LIVE or SANDBOX.</p>"
+        },
+        "amazonPayRegion":{
+          "shape":"AmazonPayRegionType",
+          "documentation":"<p>The Amazon Pay region the merchant's authorization token belongs to (NA or EU).</p>"
+        }
+      },
+      "documentation":"<p>Amazon Pay configuration output with secret ARNs. No SP key pair (service-owned) and no raw token value.</p>"
+    },
+    "AmazonPayEnvironmentType":{
+      "type":"string",
+      "documentation":"<p>Amazon Pay API environment. LIVE for production (pay-api.amazon.com) and SANDBOX for test (pay-api.amazon.com/sandbox). The mode is not encoded in the delegated token, so the merchant declares it.</p>",
+      "enum":[
+        "LIVE",
+        "SANDBOX"
+      ]
+    },
+    "AmazonPayMerchantIdType":{
+      "type":"string",
+      "documentation":"<p>Amazon Pay Seller ID (merchant id), e.g. A2CS37CHRBZC8W. Non-sensitive, stored as a plain attribute on the provider record.</p>",
+      "max":64,
+      "min":1,
+      "pattern":"[A-Z0-9]+"
+    },
+    "AmazonPayRegionType":{
+      "type":"string",
+      "documentation":"<p>Amazon Pay region. Picks the API host and the x-amz-pay-region value.</p>",
+      "enum":[
+        "NA",
+        "EU"
+      ]
+    },
+    "AmazonPayStoreIdType":{
+      "type":"string",
+      "documentation":"<p>Amazon Pay client store id, e.g. amzn1.application-oa2-client.<hex>. Non-sensitive, stored as a plain attribute. The merchant shares this as the &quot;client store Id&quot;; the model keeps a single storeId field for it.</p>",
+      "max":128,
+      "min":1,
+      "pattern":"[a-zA-Z0-9._-]+"
     },
     "ApiGatewayTargetConfiguration":{
       "type":"structure",
@@ -4154,6 +4489,17 @@
     "AwsAccountId":{
       "type":"string",
       "pattern":"[0-9]{12}"
+    },
+    "AwsBillingConnectorConfiguration":{
+      "type":"structure",
+      "required":["iamRoleArn"],
+      "members":{
+        "iamRoleArn":{
+          "shape":"RoleArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the Amazon Web Services Marketplace service-linked role in the account that owns the payment manager. The service sets this value when it creates the connector.</p>"
+        }
+      },
+      "documentation":"<p>The configuration for an Amazon Web Services Billing payment connector. Payments made through an Amazon Web Services Billing payment connector are charged to the Amazon Web Services account that owns the payment manager, and appear on that account's Amazon Web Services bill as Amazon Web Services Marketplace charges.</p>"
     },
     "BatchPutGatewayRateLimitsRequest":{
       "type":"structure",
@@ -4474,6 +4820,16 @@
       },
       "documentation":"<p>Contains summary information about a browser. A browser enables Amazon Bedrock AgentCore Agent to interact with web content.</p>"
     },
+    "BuildLifecycleHooks":{
+      "type":"structure",
+      "members":{
+        "warmup":{
+          "shape":"LifecycleHook",
+          "documentation":"<p>The hook that warms up your agent before any sessions are created. Use this hook to load the resources that your sessions need, such as models, libraries, or caches. Your hook must complete within 120 seconds.</p>"
+        }
+      },
+      "documentation":"<p>The lifecycle hooks that run when you create or update the AgentCore Runtime, before any sessions are created.</p>"
+    },
     "CapacityProviderArn":{
       "type":"string",
       "pattern":"arn:aws(-[^:]+)?:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:capacity-provider/[a-zA-Z][a-zA-Z0-9_]{0,47}-[a-zA-Z0-9]{10}"
@@ -4485,6 +4841,10 @@
         "capacityProviderArn":{
           "shape":"CapacityProviderArn",
           "documentation":"<p>The Amazon Resource Name (ARN) of the capacity provider to use for the AgentCore Runtime.</p>"
+        },
+        "operatingSystemConfiguration":{
+          "shape":"OperatingSystemConfiguration",
+          "documentation":"<p>The operating system configuration of the agents that Amazon Bedrock AgentCore Runtime runs on the capacity provider.</p>"
         }
       },
       "documentation":"<p>Configuration for customer-managed compute capacity for the AgentCore Runtime. A capacity provider runs the AgentCore Runtime on the Instances compute type, using Amazon Web Services managed compute in your account.</p>"
@@ -4699,7 +5059,7 @@
           "documentation":"<p>The Amazon Web Services Secrets Manager location of the PEM-encoded private CA certificate.</p>"
         }
       },
-      "documentation":"<p>A reference to a private certificate authority (CA) certificate that the gateway uses to verify TLS connections to the target endpoint. Use this when the target presents a certificate issued by a private CA that is not trusted by default. Specify exactly one certificate source. The configuration is a reference only and never contains the certificate content.</p>",
+      "documentation":"<p>A reference to a private certificate authority (CA) certificate that AgentCore uses to verify TLS connections to an endpoint, such as a gateway target or an identity provider, that presents a certificate issued by a private CA that is not trusted by default. Specify exactly one certificate source. The configuration is a reference only and never contains the certificate content.</p>",
       "union":true
     },
     "CertificateConfigurationList":{
@@ -4732,6 +5092,23 @@
       "member":{"shape":"Certificate"},
       "max":200,
       "min":1
+    },
+    "CircuitBreakerConfiguration":{
+      "type":"structure",
+      "members":{
+        "mode":{
+          "shape":"CircuitBreakerMode",
+          "documentation":"<p>Specifies whether you want the circuit breaker turned on. To turn it off, set this value to <code>DISABLED</code>. The default is <code>ENABLED</code>.</p>"
+        }
+      },
+      "documentation":"<p>Specifies whether the circuit breaker monitors failures for the targets in a fallback chain.</p>"
+    },
+    "CircuitBreakerMode":{
+      "type":"string",
+      "enum":[
+        "ENABLED",
+        "DISABLED"
+      ]
     },
     "ClaimMatchOperatorType":{
       "type":"string",
@@ -5136,6 +5513,12 @@
       "documentation":"<p>The compute configuration for a capacity provider. This structure defines the type and settings of the compute resources used to launch instances.</p>",
       "union":true
     },
+    "ConcreteModelId":{
+      "type":"string",
+      "max":2048,
+      "min":1,
+      "pattern":"[a-zA-Z0-9][a-zA-Z0-9\\-._/@:]*"
+    },
     "ConcurrentModificationException":{
       "type":"structure",
       "required":["message"],
@@ -5159,15 +5542,19 @@
         "matchPaths":{
           "shape":"MatchPaths",
           "documentation":"<p>A condition that matches on the request path.</p>"
+        },
+        "matchModels":{
+          "shape":"MatchModels",
+          "documentation":"<p>A condition that matches on the model requested in an inference request.</p>"
         }
       },
-      "documentation":"<p>A condition that determines when a gateway rule applies. Conditions can match on principals or request paths.</p>",
+      "documentation":"<p>A condition that determines when a gateway rule applies. Conditions can match on principals, request paths, or the requested model.</p>",
       "union":true
     },
     "Conditions":{
       "type":"list",
       "member":{"shape":"Condition"},
-      "max":2,
+      "max":3,
       "min":0
     },
     "ConfigurationBundleAction":{
@@ -5654,6 +6041,34 @@
       "type":"string",
       "enum":["MEMORY_RECORDS"]
     },
+    "CpuConfiguration":{
+      "type":"structure",
+      "required":["architecture"],
+      "members":{
+        "architecture":{
+          "shape":"AgentRuntimeArchitecture",
+          "documentation":"<p>The CPU architecture for the AgentCore Runtime.</p>"
+        }
+      },
+      "documentation":"<p>The CPU configuration for an AgentCore Runtime.</p>"
+    },
+    "CpuConfigurations":{
+      "type":"list",
+      "member":{"shape":"CpuConfiguration"},
+      "documentation":"<p>A list of CPU configurations for the AgentCore Runtime. The list can contain at most one entry. Supported only with Runtime platform version V2.</p>",
+      "max":1,
+      "min":0
+    },
+    "CpuOptions":{
+      "type":"structure",
+      "members":{
+        "nestedVirtualization":{
+          "shape":"NestedVirtualization",
+          "documentation":"<p>Specifies whether your agents can use hardware virtualization on their instances. The following values are possible:</p> <ul> <li> <p> <code>ENABLED</code> – Your agents can use hardware virtualization on their instances. To use this value, choose the <code>LINUX_X86_64</code> operating system and instance types that support nested virtualization.</p> </li> <li> <p> <code>DISABLED</code> – Your agents can't use hardware virtualization on their instances. This is the default.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>The CPU configuration for capacity provider instances, including nested virtualization.</p>"
+    },
     "CreateAgentRuntimeEndpointRequest":{
       "type":"structure",
       "required":[
@@ -5771,10 +6186,17 @@
           "shape":"RequestHeaderConfiguration",
           "documentation":"<p>Configuration for HTTP request headers that will be passed through to the runtime.</p>"
         },
-        "protocolConfiguration":{"shape":"ProtocolConfiguration"},
+        "protocolConfiguration":{
+          "shape":"ProtocolConfiguration",
+          "documentation":"<p>The protocol configuration for the AgentCore Runtime, including the protocol, port, and path on which the agent server is available.</p>"
+        },
         "lifecycleConfiguration":{
           "shape":"LifecycleConfiguration",
           "documentation":"<p>The life cycle configuration for the AgentCore Runtime.</p>"
+        },
+        "hooksConfiguration":{
+          "shape":"RuntimeHooksConfiguration",
+          "documentation":"<p>The lifecycle hooks configuration for the AgentCore Runtime. Use lifecycle hooks to run actions in the agent's container at fixed points in the runtime's lifecycle, such as warming up the agent before sessions are created.</p>"
         },
         "environmentVariables":{
           "shape":"EnvironmentVariablesMap",
@@ -5788,6 +6210,10 @@
           "shape":"CapacityProviderConfiguration",
           "documentation":"<p>The capacity provider configuration for the AgentCore Runtime. Use a capacity provider to run the AgentCore Runtime on the Instances compute type, which provisions Amazon Web Services managed compute in your account.</p>"
         },
+        "cpuConfigurations":{
+          "shape":"CpuConfigurations",
+          "documentation":"<p>The CPU configurations for the AgentCore Runtime. Defaults to a single ARM64 configuration when omitted. At most one entry is permitted. Immutable after creation. Supported only with Runtime platform version V2.</p>"
+        },
         "tags":{
           "shape":"TagsMap",
           "documentation":"<p>A map of tag keys and values to assign to the agent runtime. Tags enable you to categorize your resources in different ways, for example, by purpose, owner, or environment.</p>"
@@ -5795,6 +6221,18 @@
         "platformVersion":{
           "shape":"PlatformVersion",
           "documentation":"<p>The version of the runtime platform to use for the AgentCore Runtime.</p>"
+        },
+        "allowedPorts":{
+          "shape":"AllowedPorts",
+          "documentation":"<p>The additional ports on the AgentCore Runtime that are reachable through the runtime's session URL. Specify one to five non-overlapping entries, each containing either a single port or an inclusive port range. Ports must be between <code>8000</code> and <code>12000</code>, excluding the reserved port <code>8443</code>.</p>"
+        },
+        "resourceConfigurations":{
+          "shape":"ResourceConfigurations",
+          "documentation":"<p>The resource configurations for the AgentCore Runtime, such as the minimum amount of memory to allocate to the runtime. You can specify at most one resource configuration.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of a workload identity template that gives the AgentCore Runtime an identity, so that the agent's AWS calls carry that identity. The template must be in your own account or owned by your organization, and you need the <code>iam:PassWorkloadIdentityTemplate</code> permission to pass it. Supported only on a runtime that uses platform version V2 or the Instances compute type. Agent and workload identity is in preview.</p>"
         }
       }
     },
@@ -5815,6 +6253,10 @@
         "workloadIdentityDetails":{
           "shape":"WorkloadIdentityDetails",
           "documentation":"<p>The workload identity details for the AgentCore Runtime.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the workload identity template that the AgentCore Runtime uses.</p>"
         },
         "agentRuntimeId":{
           "shape":"AgentRuntimeId",
@@ -6331,11 +6773,7 @@
     },
     "CreateDatasetRequest":{
       "type":"structure",
-      "required":[
-        "datasetName",
-        "source",
-        "schemaType"
-      ],
+      "required":["datasetName"],
       "members":{
         "clientToken":{
           "shape":"ClientToken",
@@ -6659,6 +7097,14 @@
         "tags":{
           "shape":"TagsMap",
           "documentation":"<p>A map of key-value pairs to associate with the gateway as metadata tags.</p>"
+        },
+        "domainOverride":{
+          "shape":"DomainOverride",
+          "documentation":"<p>The public domain names that the gateway advertises in its OAuth discovery URLs instead of the inbound Host header. Specify this when clients reach the gateway through your own proxy or custom domain.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the IAM workload identity template for the gateway. The template defines the workload identity format of the gateway and grants permission for the gateway to render the workload identity.</p>"
         }
       }
     },
@@ -6761,6 +7207,14 @@
         "wafConfiguration":{
           "shape":"WafConfiguration",
           "documentation":"<p>The Amazon Web Services WAF configuration for the gateway.</p>"
+        },
+        "domainOverride":{
+          "shape":"DomainOverride",
+          "documentation":"<p>The public domain names that the gateway advertises in its OAuth discovery URLs instead of the inbound Host header.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the IAM workload identity template for the gateway. The template defines the workload identity format of the gateway and grants permission for the gateway to render the workload identity.</p>"
         }
       }
     },
@@ -7150,7 +7604,7 @@
         },
         "eventExpiryDuration":{
           "shape":"CreateMemoryInputEventExpiryDurationInteger",
-          "documentation":"<p>The duration after which memory events expire. Specified as an ISO 8601 duration.</p>"
+          "documentation":"<p>The number of days after which memory events expire, between 7 and 3650 days.</p>"
         },
         "memoryStrategies":{
           "shape":"MemoryStrategyInputList",
@@ -7182,7 +7636,7 @@
     "CreateMemoryInputEventExpiryDurationInteger":{
       "type":"integer",
       "box":true,
-      "max":365,
+      "max":3650,
       "min":3
     },
     "CreateMemoryOutput":{
@@ -7359,8 +7813,7 @@
       "required":[
         "paymentManagerId",
         "name",
-        "type",
-        "credentialProviderConfigurations"
+        "type"
       ],
       "members":{
         "paymentManagerId":{
@@ -7383,7 +7836,7 @@
         },
         "credentialProviderConfigurations":{
           "shape":"CredentialsProviderConfigurations",
-          "documentation":"<p>The credential provider configurations for the payment connector. These configurations specify how the connector authenticates with the payment provider.</p>"
+          "documentation":"<p>The credential provider configurations for the payment connector. These configurations specify how the connector authenticates with the payment provider.</p> <p>For an <code>AwsBilling</code> payment connector, omit this parameter or specify an empty list. The service uses the Amazon Web Services Marketplace service-linked role in your account, which must exist before you create the connector, and you must have permission to call <code>iam:GetRole</code> on it.</p>"
         },
         "provisionMode":{
           "shape":"PaymentConnectorProvisionMode",
@@ -7614,6 +8067,10 @@
         "tags":{
           "shape":"TagsMap",
           "documentation":"<p>A map of tag keys and values to assign to an AgentCore Policy. Tags enable you to categorize your resources in different ways, for example, by purpose, owner, or environment.</p>"
+        },
+        "policyInformationProviderConfiguration":{
+          "shape":"CreatePolicyInformationProviderConfigurations",
+          "documentation":"<p>The third-party guardrail providers to register on the policy engine, keyed by provider ID. After you register a provider, the policies in the policy engine can call its checks in a guardrails condition block (<code>when guardrails</code> or <code>unless guardrails</code>). Valid provider IDs:</p> <dl> <dt>CheckPoint</dt> <dd> <p>Check Point AI Guardrails</p> </dd> <dt>Netskope</dt> <dd> <p>Netskope AI Guardrails</p> </dd> <dt>PromptSecurity</dt> <dd> <p>Prompt Security</p> </dd> <dt>Rubrik</dt> <dd> <p>Rubrik Agent Cloud</p> </dd> <dt>Zscaler</dt> <dd> <p>Zscaler AI Guard</p> </dd> </dl> <p>For more information about each provider, see <a href=\"https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-third-party-guardrails.html#policy-3p-supported-providers\">Supported providers</a>. Amazon Bedrock Guardrails (<code>BedrockGuardrails</code>) is a built-in provider on every policy engine. You can't include it in this map.</p>"
         }
       }
     },
@@ -7664,8 +8121,34 @@
         "statusReasons":{
           "shape":"PolicyStatusReasons",
           "documentation":"<p>Additional information about the policy engine status. This provides details about any failures or the current state of the policy engine creation process.</p>"
+        },
+        "policyInformationProviderConfiguration":{
+          "shape":"PolicyInformationProviderConfigurations",
+          "documentation":"<p>The guardrail providers registered on the new policy engine, keyed by provider ID. They include the third-party providers from the request and the built-in <code>BedrockGuardrails</code> provider.</p>"
         }
       }
+    },
+    "CreatePolicyInformationProviderConfiguration":{
+      "type":"structure",
+      "required":["credentialProvider"],
+      "members":{
+        "credentialProvider":{
+          "shape":"PolicyInformationProviderCredentialProvider",
+          "documentation":"<p>The credential provider that the policy engine uses to call the provider. Specify the API key credential provider in AgentCore Identity that stores your provider API key.</p>"
+        },
+        "url":{
+          "shape":"PolicyInformationProviderUrl",
+          "documentation":"<p>The URL of your provider endpoint. If you omit it, <code>CheckPoint</code>, <code>PromptSecurity</code>, and <code>Zscaler</code> use their default URL. Netskope and Rubrik have no default URL, so you must specify it. The URL must use HTTPS and must not include a port. Its host name must match the provider:</p> <dl> <dt>CheckPoint</dt> <dd> <p> <code>https://api.lakera.ai</code>, which is also the default.</p> </dd> <dt>Netskope</dt> <dd> <p>The API URL of your Netskope tenant, <code>https://<i>tenant</i>.goskope.com/api/v2</code>. Required.</p> </dd> <dt>PromptSecurity</dt> <dd> <p>The regional host name of your Prompt Security tenant, <code>https://<i>region</i>.prompt.security</code>. The default is <code>https://useast.prompt.security</code>.</p> </dd> <dt>Rubrik</dt> <dd> <p>The moderation webhook URL of your Rubrik Agent Cloud tenant, on a host name such as <code>webhooks.air-prod.predibase.com</code>. Required.</p> </dd> <dt>Zscaler</dt> <dd> <p> <code>https://api.zseclipse.net</code>, which is the default, or a regional host name such as <code>https://api.us1.zseclipse.net</code>.</p> </dd> </dl>"
+        }
+      },
+      "documentation":"<p>Specifies a third-party guardrail provider to register when you create a policy engine. It includes the API key credential provider that stores your provider API key and, optionally, the URL of your provider endpoint.</p>"
+    },
+    "CreatePolicyInformationProviderConfigurations":{
+      "type":"map",
+      "key":{"shape":"PolicyInformationProviderTemplateId"},
+      "value":{"shape":"CreatePolicyInformationProviderConfiguration"},
+      "max":7,
+      "min":1
     },
     "CreatePolicyRequest":{
       "type":"structure",
@@ -7928,6 +8411,10 @@
         "iamCredentialProvider":{
           "shape":"IamCredentialProvider",
           "documentation":"<p>The IAM credential provider. This provider uses IAM authentication with SigV4 signing to access the target endpoint.</p>"
+        },
+        "svidCredentialProvider":{
+          "shape":"SvidCredentialProvider",
+          "documentation":"<p>The JSON Web Token SVID (JWT-SVID) credential provider. This provider uses a JWT-SVID to authenticate with the target endpoint.</p>"
         }
       },
       "documentation":"<p>A credential provider for gateway authentication. This structure contains the configuration for authenticating with the target endpoint.</p>",
@@ -7977,7 +8464,8 @@
         "OAUTH",
         "API_KEY",
         "CALLER_IAM_CREDENTIALS",
-        "JWT_PASSTHROUGH"
+        "JWT_PASSTHROUGH",
+        "JWT_SVID"
       ]
     },
     "CredentialProviderVendorType":{
@@ -8031,9 +8519,16 @@
         "stripePrivy":{
           "shape":"PaymentCredentialProviderConfiguration",
           "documentation":"<p>The credential provider configuration for a Stripe Privy payment connector.</p>"
+        },
+        "stripe":{"shape":"PaymentCredentialProviderConfiguration"},
+        "payPal":{"shape":"PaymentCredentialProviderConfiguration"},
+        "amazonPay":{"shape":"PaymentCredentialProviderConfiguration"},
+        "awsBilling":{
+          "shape":"AwsBillingConnectorConfiguration",
+          "documentation":"<p>The configuration for an Amazon Web Services Billing payment connector. The service sets this configuration when it creates the connector and returns it in responses. Don't specify it when you create an Amazon Web Services Billing payment connector.</p>"
         }
       },
-      "documentation":"<p>The credential provider configuration for a payment connector. Specifies the payment provider type and its associated credential provider.</p>",
+      "documentation":"<p>The configuration for a payment connector. Specifies the payment provider type and either its associated credential provider or, for an Amazon Web Services Billing payment connector, its billing configuration.</p>",
       "union":true
     },
     "CredentialsProviderConfigurations":{
@@ -8232,6 +8727,10 @@
           "shape":"PrivateEndpointOverrides",
           "documentation":"<p>The private endpoint overrides for the custom JWT authorizer configuration.</p>"
         },
+        "certificateConfigurations":{
+          "shape":"CertificateConfigurationList",
+          "documentation":"<p>The private certificate authority (CA) configurations for the identity provider. Use this to have AgentCore Identity trust a private CA when establishing TLS connections to identity provider endpoints. You can specify only one certificate authority configuration in this list. Provide the certificate by reference to an Amazon S3 object or an Amazon Web Services Secrets Manager secret. You can use this only together with <code>privateEndpoint</code>.</p>"
+        },
         "allowedWorkloadConfiguration":{
           "shape":"AllowedWorkloadConfiguration",
           "documentation":"<p>The configuration that restricts which workloads in the request's identity chain are allowed to invoke the target, identified by their hosting environments and workload identities. At launch, this is supported only for AgentCore Runtime targets, and the allowed workloads are AgentCore Gateways.</p>"
@@ -8320,6 +8819,10 @@
         "privateEndpointOverrides":{
           "shape":"PrivateEndpointOverrides",
           "documentation":"<p>The private endpoint overrides for the custom OAuth2 provider configuration.</p>"
+        },
+        "certificateConfigurations":{
+          "shape":"CertificateConfigurationList",
+          "documentation":"<p>The private certificate authority (CA) configurations for the identity provider. Use this to have AgentCore Identity trust a private CA when establishing TLS connections to identity provider endpoints. You can specify only one certificate authority configuration in this list. Provide the certificate by reference to an Amazon S3 object or an Amazon Web Services Secrets Manager secret. You can use this only together with <code>privateEndpoint</code>.</p>"
         }
       },
       "documentation":"<p>Input configuration for a custom OAuth2 provider.</p>"
@@ -8351,6 +8854,10 @@
         "privateEndpointOverrides":{
           "shape":"PrivateEndpointOverrides",
           "documentation":"<p>The private endpoint overrides for the custom OAuth2 provider configuration.</p>"
+        },
+        "certificateConfigurations":{
+          "shape":"CertificateConfigurationList",
+          "documentation":"<p>The private certificate authority (CA) configurations for the identity provider. Use this to have AgentCore Identity trust a private CA when establishing TLS connections to identity provider endpoints. You can specify only one certificate authority configuration in this list. Provide the certificate by reference to an Amazon S3 object or an Amazon Web Services Secrets Manager secret. You can use this only together with <code>privateEndpoint</code>.</p>"
         },
         "privateKeyJwtConfig":{
           "shape":"PrivateKeyJwtConfig",
@@ -8431,6 +8938,10 @@
       "member":{"shape":"SensitiveJson"},
       "documentation":"<p> A list of dataset examples. Each element is a free-form JSON document whose structure is defined by the dataset's schema type. </p>"
     },
+    "DatasetGenerationId":{
+      "type":"string",
+      "pattern":"[a-zA-Z][a-zA-Z0-9-_]{0,99}-[a-zA-Z0-9]{10}"
+    },
     "DatasetId":{
       "type":"string",
       "pattern":"[a-zA-Z0-9_-]{1,110}"
@@ -8468,7 +8979,6 @@
         "datasetId",
         "datasetName",
         "status",
-        "schemaType",
         "exampleCount",
         "createdAt",
         "updatedAt"
@@ -8506,6 +9016,10 @@
           "shape":"Long",
           "documentation":"<p> The number of examples in the dataset. </p>"
         },
+        "exampleCountByField":{
+          "shape":"ExampleCountByField",
+          "documentation":"<p> The number of examples that have each field, for the DRAFT. Absent when the counts are unknown. </p>"
+        },
         "createdAt":{
           "shape":"Timestamp",
           "documentation":"<p> The timestamp when the dataset was created. </p>"
@@ -8542,6 +9056,10 @@
           "shape":"Long",
           "documentation":"<p> The number of examples in this version. </p>"
         },
+        "exampleCountByField":{
+          "shape":"ExampleCountByField",
+          "documentation":"<p> The number of examples that have each field, for this version. Absent when the counts are unknown. </p>"
+        },
         "createdAt":{
           "shape":"Timestamp",
           "documentation":"<p> The timestamp when this version was published. </p>"
@@ -8569,6 +9087,14 @@
         "senderFault":true
       },
       "exception":true
+    },
+    "DefaultAmazonPayAuthorizationTokenType":{
+      "type":"string",
+      "documentation":"<p>Amazon Pay delegated authorization token, or empty when the token is stored in your own secret.</p>",
+      "max":8192,
+      "min":0,
+      "pattern":"[A-Za-z0-9+/=._\\-]*",
+      "sensitive":true
     },
     "DefaultApiKeyType":{
       "type":"string",
@@ -8601,6 +9127,13 @@
       "pattern":"[a-zA-Z0-9+/=\\-_\\s]*",
       "sensitive":true
     },
+    "DefaultPayPalClientSecretType":{
+      "type":"string",
+      "max":512,
+      "min":0,
+      "pattern":"[A-Za-z0-9+/=\\-_]*",
+      "sensitive":true
+    },
     "DefaultStripePrivyAppSecretType":{
       "type":"string",
       "max":2048,
@@ -8613,6 +9146,13 @@
       "max":2048,
       "min":0,
       "pattern":"(wallet-auth:)?[a-zA-Z0-9+/=\\-_\\s]*",
+      "sensitive":true
+    },
+    "DefaultStripeRestrictedKeyType":{
+      "type":"string",
+      "max":512,
+      "min":0,
+      "pattern":"[a-zA-Z0-9_]*",
       "sensitive":true
     },
     "Definition":{
@@ -9563,6 +10103,10 @@
         "statusReasons":{
           "shape":"PolicyStatusReasons",
           "documentation":"<p>Additional information about the deletion status. This provides details about the deletion process or any issues that may have occurred.</p>"
+        },
+        "policyInformationProviderConfiguration":{
+          "shape":"PolicyInformationProviderConfigurations",
+          "documentation":"<p>The guardrail providers that were registered on the deleted policy engine, keyed by provider ID.</p>"
         }
       }
     },
@@ -9796,6 +10340,22 @@
       "max":10,
       "min":1
     },
+    "DimensionRatingScale":{
+      "type":"structure",
+      "members":{
+        "numerical":{
+          "shape":"NumericalScaleDefinitions",
+          "documentation":"<p> The numerical rating scale with defined score values and descriptions for quantitative evaluation of the dimension. </p>"
+        },
+        "categorical":{
+          "shape":"CategoricalScaleDefinitions",
+          "documentation":"<p> The categorical rating scale with named categories and definitions for qualitative evaluation of the dimension. </p>"
+        }
+      },
+      "documentation":"<p> The rating scale for one dimension of an LLM-as-a-judge evaluator, supporting either a numerical or a categorical scale. </p>",
+      "sensitive":true,
+      "union":true
+    },
     "DimensionValue":{
       "type":"string",
       "documentation":"<p>A dimension value in a rule entry (exact value or <code>*</code> wildcard).</p>",
@@ -9804,11 +10364,11 @@
     },
     "DiscoveryUrl":{
       "type":"string",
-      "pattern":".+/\\.well-known/openid-configuration"
+      "pattern":"[^\\s?#]+/\\.well-known/(openid-configuration|oauth-authorization-server)(/[^\\s?#]+)?"
     },
     "DiscoveryUrlType":{
       "type":"string",
-      "pattern":".+/\\.well-known/(openid-configuration|oauth-authorization-server)"
+      "pattern":"[^\\s?#]+/\\.well-known/(openid-configuration|oauth-authorization-server)(/[^\\s?#]+)?"
     },
     "Document":{
       "type":"structure",
@@ -9816,6 +10376,22 @@
       "document":true
     },
     "DomainName":{"type":"string"},
+    "DomainOverride":{
+      "type":"structure",
+      "required":["defaultDomain"],
+      "members":{
+        "defaultDomain":{
+          "shape":"PublicDomainName",
+          "documentation":"<p>The default public domain name for the gateway. The gateway advertises this domain when a request doesn't select a specific domain.</p>",
+          "locationName":"default"
+        },
+        "alternateDomains":{
+          "shape":"PublicDomainNameList",
+          "documentation":"<p>Additional public domain names for the gateway, up to 10. Don't repeat the default domain or list a domain more than once. A request can select one of these domains, or the default domain, with the <code>x-amzn-bedrock-agentcore-gateway-domain</code> header. The gateway rejects a request that selects a domain that isn't configured.</p>"
+        }
+      },
+      "documentation":"<p>The public domain names for a gateway that clients reach through your own proxy or custom domain. When you configure a domain override, the gateway advertises these domains instead of the inbound Host header in the URLs that it returns for OAuth discovery, such as the protected resource metadata and the <code>WWW-Authenticate</code> challenge.</p>"
+    },
     "Double":{
       "type":"double",
       "box":true
@@ -10355,6 +10931,10 @@
       },
       "documentation":"<p>Contains configurations to override the default reflection step for the episodic memory strategy.</p>"
     },
+    "ErrorStatusCodePattern":{
+      "type":"string",
+      "pattern":"[4-5]([0-9]{2}|XX)"
+    },
     "EvaluationConfigDescription":{
       "type":"string",
       "max":200,
@@ -10365,6 +10945,48 @@
     "EvaluationConfigName":{
       "type":"string",
       "pattern":"[a-zA-Z][a-zA-Z0-9_]{0,47}"
+    },
+    "EvaluationDimension":{
+      "type":"structure",
+      "required":[
+        "dimensionName",
+        "dimensionInstruction",
+        "dimensionRatingScale"
+      ],
+      "members":{
+        "dimensionName":{
+          "shape":"EvaluationDimensionName",
+          "documentation":"<p> The name of the dimension. This name is unique within the evaluator and identifies the dimension's results. </p>"
+        },
+        "dimensionInstruction":{
+          "shape":"EvaluationDimensionInstruction",
+          "documentation":"<p> The instruction to the evaluator model for this dimension, describing what the model should judge when scoring the dimension. </p>"
+        },
+        "dimensionRatingScale":{
+          "shape":"DimensionRatingScale",
+          "documentation":"<p> The rating scale for this dimension, which can be numerical or categorical. A dimension's rating scale cannot itself be multi-dimensional. </p>"
+        }
+      },
+      "documentation":"<p> A single dimension of an LLM-as-a-judge evaluator, defining what the evaluator model should judge for that dimension and how it should be scored. </p>"
+    },
+    "EvaluationDimensionInstruction":{
+      "type":"string",
+      "documentation":"<p> The instruction to the evaluator model for one dimension of an LLM-as-a-judge evaluator, describing what the model should judge for that dimension. </p>",
+      "max":4000,
+      "min":1,
+      "sensitive":true
+    },
+    "EvaluationDimensionName":{
+      "type":"string",
+      "documentation":"<p> The name of a dimension in an LLM-as-a-judge evaluator. </p>",
+      "pattern":"[a-zA-Z][a-zA-Z0-9_]{0,47}"
+    },
+    "EvaluationDimensions":{
+      "type":"list",
+      "member":{"shape":"EvaluationDimension"},
+      "documentation":"<p> The list of dimensions for an LLM-as-a-judge evaluator that uses a multi-dimensional rating scale. An evaluator can have up to 50 dimensions. </p>",
+      "max":50,
+      "min":1
     },
     "EvaluatorArn":{
       "type":"string",
@@ -10539,6 +11161,97 @@
         "CustomDerived"
       ]
     },
+    "ExampleCountByField":{
+      "type":"structure",
+      "required":[
+        "turns",
+        "input",
+        "actorProfile"
+      ],
+      "members":{
+        "turns":{
+          "shape":"Long",
+          "documentation":"<p> The number of examples that have <code>turns</code>. </p>"
+        },
+        "input":{
+          "shape":"Long",
+          "documentation":"<p> The number of examples that have <code>input</code>. </p>"
+        },
+        "actorProfile":{
+          "shape":"Long",
+          "documentation":"<p> The number of examples that have <code>actor_profile</code>. </p>"
+        }
+      },
+      "documentation":"<p> The number of examples that have each field. An example can have more than one of these fields, so the counts can add up to more than <code>exampleCount</code>. </p>"
+    },
+    "ExampleCountByFieldCondition":{
+      "type":"structure",
+      "members":{
+        "anyOf":{
+          "shape":"ExampleFieldList",
+          "documentation":"<p> The fields to count. An example counts if it has at least one of these fields. Required. </p>"
+        },
+        "min":{
+          "shape":"ExampleCountByFieldConditionMinLong",
+          "documentation":"<p> The minimum count, inclusive. </p>"
+        },
+        "max":{
+          "shape":"ExampleCountByFieldConditionMaxLong",
+          "documentation":"<p> The maximum count, inclusive. </p>"
+        }
+      },
+      "documentation":"<p> A condition on the number of examples that have the given fields. The count includes each example that has at least one of the fields in <code>anyOf</code>. </p>"
+    },
+    "ExampleCountByFieldConditionList":{
+      "type":"list",
+      "member":{"shape":"ExampleCountByFieldCondition"},
+      "documentation":"<p> A list of example count conditions. A resource matches if it meets at least one condition. </p>",
+      "max":3,
+      "min":1
+    },
+    "ExampleCountByFieldConditionMaxLong":{
+      "type":"long",
+      "box":true,
+      "min":0
+    },
+    "ExampleCountByFieldConditionMinLong":{
+      "type":"long",
+      "box":true,
+      "min":0
+    },
+    "ExampleField":{
+      "type":"string",
+      "documentation":"<p> A field that a dataset example can have. </p>",
+      "enum":[
+        "TURNS",
+        "INPUT",
+        "ACTOR_PROFILE"
+      ]
+    },
+    "ExampleFieldCondition":{
+      "type":"structure",
+      "members":{
+        "anyOf":{
+          "shape":"ExampleFieldList",
+          "documentation":"<p> Matches examples that have at least one of these fields. Required. </p>"
+        }
+      },
+      "documentation":"<p> A condition on the fields of an example. </p>"
+    },
+    "ExampleFieldConditionList":{
+      "type":"list",
+      "member":{"shape":"ExampleFieldCondition"},
+      "documentation":"<p> A list of example field conditions. An example matches if it meets at least one condition. </p>",
+      "max":3,
+      "min":1
+    },
+    "ExampleFieldList":{
+      "type":"list",
+      "member":{"shape":"ExampleField"},
+      "documentation":"<p> A list of example fields. </p>",
+      "max":3,
+      "min":1
+    },
     "ExampleId":{
       "type":"string",
       "max":256,
@@ -10587,6 +11300,104 @@
         "STRICTLY_CONSISTENT"
       ]
     },
+    "Fallback":{
+      "type":"structure",
+      "required":["targetFallback"],
+      "members":{
+        "triggerOn":{
+          "shape":"FallbackTriggers",
+          "documentation":"<p>The status codes and errors from the route's target that cause the gateway to send the request to the first fallback target. If you omit <code>triggerOn</code>, the gateway falls back on <code>5XX</code> status codes and on the <code>CONNECTION_ERROR</code>, <code>FIRST_BYTE_TIMEOUT</code>, and <code>UNROUTABLE</code> errors. If you specify <code>triggerOn</code>, only the status codes and errors that you list trigger a fallback.</p>"
+        },
+        "firstByteTimeoutMilliseconds":{
+          "shape":"FallbackFirstByteTimeoutMillisecondsInteger",
+          "documentation":"<p>The maximum time, in milliseconds, from sending the request to the route's target until the first byte of the response body arrives. If the time expires, the gateway abandons the request and treats it as a <code>FIRST_BYTE_TIMEOUT</code> error. If you don't specify a value, no timeout is enforced.</p>"
+        },
+        "circuitBreaker":{
+          "shape":"CircuitBreakerConfiguration",
+          "documentation":"<p>Specifies whether the gateway temporarily stops sending your requests to a failing target. The circuit breaker tracks each combination of target and model separately. With the circuit breaker enabled, the gateway skips one or more targets and models that fail repeatedly, and your requests go to the next target in the chain. The gateway always tries the last remaining target in the chain. The gateway enables the circuit breaker by default.</p>"
+        },
+        "targetFallback":{
+          "shape":"FallbackTargetFallbackList",
+          "documentation":"<p>The ordered list of fallback targets. The gateway tries each target in order until a response doesn't match that target's triggers, and returns that response to the caller. If every target fails, the gateway returns the last response. You can specify up to two fallback targets. Each combination of target and model, including the route's target, can appear only once.</p>"
+        }
+      },
+      "documentation":"<p>The fallback configuration for a route to an inference target. Defines an ordered list of fallback targets to try when a request to the route's target fails, and the conditions that trigger a fallback. A fallback can occur only before the gateway sends the first byte of the response to the caller. After a streaming response starts, the gateway doesn't fall back.</p>"
+    },
+    "FallbackError":{
+      "type":"string",
+      "enum":[
+        "CONNECTION_ERROR",
+        "FIRST_BYTE_TIMEOUT",
+        "UNROUTABLE"
+      ]
+    },
+    "FallbackFirstByteTimeoutMillisecondsInteger":{
+      "type":"integer",
+      "box":true,
+      "max":900000,
+      "min":50
+    },
+    "FallbackTarget":{
+      "type":"structure",
+      "required":["targetName"],
+      "members":{
+        "targetName":{
+          "shape":"TargetName",
+          "documentation":"<p>The name of the gateway target to fall back to. The target must be an inference target.</p>"
+        },
+        "model":{
+          "shape":"ConcreteModelId",
+          "documentation":"<p>The model ID to send to this fallback target. If you don't specify a model, the gateway sends the model from the original request.</p>"
+        },
+        "triggerOn":{
+          "shape":"FallbackTriggers",
+          "documentation":"<p>The status codes and errors from this target that cause the gateway to send the request to the next fallback target. This setting isn't inherited from the route. If you omit it, the gateway uses the default triggers: <code>5XX</code> status codes and the <code>CONNECTION_ERROR</code>, <code>FIRST_BYTE_TIMEOUT</code>, and <code>UNROUTABLE</code> errors.</p>"
+        },
+        "firstByteTimeoutMilliseconds":{
+          "shape":"FallbackTargetFirstByteTimeoutMillisecondsInteger",
+          "documentation":"<p>The maximum time, in milliseconds, from sending the request to this target until the first byte of the response body arrives. This setting isn't inherited from the route. If you don't specify a value, no timeout is enforced.</p>"
+        }
+      },
+      "documentation":"<p>Specifies a target to send the request to when the previous target in the fallback chain fails. Includes the target name, the model to send, and the conditions that trigger a fallback from this target to the next one.</p>"
+    },
+    "FallbackTargetFallbackList":{
+      "type":"list",
+      "member":{"shape":"FallbackTarget"},
+      "max":2,
+      "min":1
+    },
+    "FallbackTargetFirstByteTimeoutMillisecondsInteger":{
+      "type":"integer",
+      "box":true,
+      "max":900000,
+      "min":50
+    },
+    "FallbackTriggers":{
+      "type":"structure",
+      "members":{
+        "statusCodes":{
+          "shape":"FallbackTriggersStatusCodesList",
+          "documentation":"<p>The HTTP status codes returned by the target that trigger a fallback. You can specify the following:</p> <ul> <li> <p>An exact status code – A three-digit code, such as <code>429</code>.</p> </li> <li> <p>A class of status codes – The first digit followed by <code>XX</code>, such as <code>5XX</code>, which matches every code from 500 to 599.</p> </li> </ul> <p>Only 4XX and 5XX codes are supported. Throttling by the gateway itself doesn't trigger a fallback.</p>"
+        },
+        "errors":{
+          "shape":"FallbackTriggersErrorsList",
+          "documentation":"<p>The errors that trigger a fallback. You can specify the following:</p> <ul> <li> <p> <code>CONNECTION_ERROR</code> – The gateway couldn't connect to the target because the connection was refused, reset, or timed out. The request didn't reach the target.</p> </li> <li> <p> <code>FIRST_BYTE_TIMEOUT</code> – The target accepted the connection but didn't return the first byte of the response within <code>firstByteTimeoutMilliseconds</code>. The gateway abandons the request before any of the response reaches you.</p> </li> <li> <p> <code>UNROUTABLE</code> – The gateway couldn't route the request to the target, for example because the target doesn't exist or doesn't support the request path. These errors don't count toward the circuit breaker.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>The conditions that trigger a fallback to the next target. A fallback occurs if the response matches any of the specified status codes or errors.</p>"
+    },
+    "FallbackTriggersErrorsList":{
+      "type":"list",
+      "member":{"shape":"FallbackError"},
+      "max":3,
+      "min":1
+    },
+    "FallbackTriggersStatusCodesList":{
+      "type":"list",
+      "member":{"shape":"ErrorStatusCodePattern"},
+      "max":10,
+      "min":1
+    },
     "FilesystemConfiguration":{
       "type":"structure",
       "members":{
@@ -10605,6 +11416,10 @@
         "capacityProviderVolume":{
           "shape":"CapacityProviderVolumeConfiguration",
           "documentation":"<p>Configuration for a capacity provider volume to mount into the AgentCore Runtime. This mounts a persistent volume that is defined on the capacity provider, referenced by its logical name.</p>"
+        },
+        "s3BucketMount":{
+          "shape":"S3BucketMountConfiguration",
+          "documentation":"<p>Mounts an Amazon S3 bucket as a file system in the AgentCore Runtime.</p>"
         }
       },
       "documentation":"<p>Configuration for a filesystem that can be mounted into the AgentCore Runtime.</p>",
@@ -10790,6 +11605,14 @@
         "inputConfiguration":{
           "shape":"InterceptorInputConfiguration",
           "documentation":"<p>The configuration for the input of the interceptor. This field specifies how the input to the interceptor is constructed</p>"
+        },
+        "responseInterceptionMode":{
+          "shape":"ResponseInterceptionMode",
+          "documentation":"<p>Specifies how the interceptor processes streamed target responses. You can set this field only on an interceptor that includes the <code>RESPONSE</code> interception point. Valid values include:</p> <ul> <li> <p> <code>BUFFERED</code> - The gateway collects the complete target response and then invokes the interceptor once. This is the default.</p> </li> <li> <p> <code>STREAM</code> - The gateway sends a streamed target response to the interceptor in batches of events and returns each processed batch to the client as soon as it's ready. Non-streamed responses still use <code>BUFFERED</code> processing. If you specify <code>STREAM</code>, you must also specify <code>responseStreamingConfiguration</code>, and the input configuration can't exclude the response body.</p> </li> </ul>"
+        },
+        "responseStreamingConfiguration":{
+          "shape":"ResponseStreamingConfiguration",
+          "documentation":"<p>Specifies the batching settings for a streamed response. Specify this field only when <code>responseInterceptionMode</code> is <code>STREAM</code>. You must specify it for <code>STREAM</code>.</p>"
         }
       },
       "documentation":"<p>The configuration for an interceptor on a gateway. This structure defines settings for an interceptor that will be invoked during the invocation of the gateway.</p>"
@@ -11101,6 +11924,10 @@
         "protocolType":{
           "shape":"GatewayProtocolType",
           "documentation":"<p>The protocol type used by the gateway.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the IAM workload identity template for the gateway. The template defines the workload identity format of the gateway and grants permission for the gateway to render the workload identity.</p>"
         }
       },
       "documentation":"<p>Contains summary information about a gateway.</p>"
@@ -11192,6 +12019,64 @@
       "max":1024,
       "min":1
     },
+    "GetAgentInsightStoreRequest":{
+      "type":"structure",
+      "required":["agentInsightStoreId"],
+      "members":{
+        "agentInsightStoreId":{
+          "shape":"AgentInsightStoreId",
+          "documentation":"<p>Specifies the unique identifier of the Agent Insight Store to retrieve.</p>",
+          "location":"uri",
+          "locationName":"agentInsightStoreId"
+        }
+      }
+    },
+    "GetAgentInsightStoreResponse":{
+      "type":"structure",
+      "required":[
+        "agentInsightStoreArn",
+        "agentInsightStoreId",
+        "status",
+        "enablementStatus",
+        "encryptionConfiguration",
+        "createdAt",
+        "updatedAt"
+      ],
+      "members":{
+        "agentInsightStoreArn":{
+          "shape":"AgentInsightStoreArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the Agent Insight Store.</p>"
+        },
+        "agentInsightStoreId":{
+          "shape":"AgentInsightStoreId",
+          "documentation":"<p>The unique identifier of the Agent Insight Store.</p>"
+        },
+        "status":{
+          "shape":"AgentInsightStoreStatus",
+          "documentation":"<p>The current lifecycle status of the Agent Insight Store. Valid values:</p> <dl> <dt>ACTIVE</dt> <dd> <p>The store is available.</p> </dd> <dt>UPDATING</dt> <dd> <p>The service is applying a requested change.</p> </dd> <dt>INACTIVE</dt> <dd> <p>The store does not accept new Agent Insights.</p> </dd> <dt>ERROR</dt> <dd> <p>The store requires intervention.</p> </dd> </dl>"
+        },
+        "enablementStatus":{
+          "shape":"AgentInsightStoreEnablementStatus",
+          "documentation":"<p>Specifies whether the Agent Insight Store accepts new Agent Insights. The default value is enabled.</p>"
+        },
+        "encryptionConfiguration":{
+          "shape":"AgentInsightStoreEncryptionConfiguration",
+          "documentation":"<p>Specifies the encryption mode and key configuration that encrypts new Agent Insights and protects the data at rest.</p>"
+        },
+        "createdAt":{
+          "shape":"Timestamp",
+          "documentation":"<p>The date and time when the Agent Insight Store was created.</p>"
+        },
+        "updatedAt":{
+          "shape":"Timestamp",
+          "documentation":"<p>The date and time when the Agent Insight Store was last updated.</p>"
+        },
+        "failureReason":{
+          "shape":"AgentInsightStoreFailureReason",
+          "documentation":"<p>Describes the failure that prevented the Agent Insight Store from reaching its requested lifecycle status.</p>"
+        }
+      }
+    },
     "GetAgentRuntimeEndpointRequest":{
       "type":"structure",
       "required":[
@@ -11268,6 +12153,10 @@
         "id":{
           "shape":"AgentRuntimeEndpointId",
           "documentation":"<p>The unique identifier of the AgentCore Runtime endpoint.</p>"
+        },
+        "quarantineStatus":{
+          "shape":"AgentRuntimeQuarantineStatus",
+          "documentation":"<p>The quarantine status of the AgentCore Runtime endpoint. This field is present only when the endpoint is quarantined or its quarantine is being applied. Use GetAgentRuntime for the runtime's quarantine status.</p>"
         }
       }
     },
@@ -11343,6 +12232,10 @@
           "shape":"LifecycleConfiguration",
           "documentation":"<p>The life cycle configuration for the AgentCore Runtime.</p>"
         },
+        "hooksConfiguration":{
+          "shape":"RuntimeHooksConfiguration",
+          "documentation":"<p>The lifecycle hooks configuration for the AgentCore Runtime.</p>"
+        },
         "failureReason":{
           "shape":"String",
           "documentation":"<p>The reason for failure if the AgentCore Runtime is in a failed state.</p>"
@@ -11355,11 +12248,18 @@
           "shape":"WorkloadIdentityDetails",
           "documentation":"<p>The workload identity details for the AgentCore Runtime.</p>"
         },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the workload identity template that the AgentCore Runtime uses, if any. A runtime that uses a template doesn't have an AgentCore Identity workload identity, so <code>workloadIdentityDetails</code> isn't returned for it.</p>"
+        },
         "agentRuntimeArtifact":{
           "shape":"AgentRuntimeArtifact",
           "documentation":"<p>The artifact of the AgentCore Runtime.</p>"
         },
-        "protocolConfiguration":{"shape":"ProtocolConfiguration"},
+        "protocolConfiguration":{
+          "shape":"ProtocolConfiguration",
+          "documentation":"<p>The protocol configuration for the AgentCore Runtime, including the protocol, port, and path on which the agent server is available.</p>"
+        },
         "environmentVariables":{
           "shape":"EnvironmentVariablesMap",
           "documentation":"<p>Environment variables set in the AgentCore Runtime environment.</p>"
@@ -11387,6 +12287,22 @@
         "platformVersion":{
           "shape":"PlatformVersion",
           "documentation":"<p>The version of the runtime platform used by the AgentCore Runtime.</p>"
+        },
+        "allowedPorts":{
+          "shape":"AllowedPorts",
+          "documentation":"<p>The additional ports on the AgentCore Runtime that are reachable through the runtime's session URL.</p>"
+        },
+        "resourceConfigurations":{
+          "shape":"ResourceConfigurations",
+          "documentation":"<p>The resource configurations for the AgentCore Runtime.</p>"
+        },
+        "cpuConfigurations":{
+          "shape":"CpuConfigurations",
+          "documentation":"<p>The CPU configurations for the AgentCore Runtime.</p>"
+        },
+        "quarantineStatus":{
+          "shape":"AgentRuntimeQuarantineStatus",
+          "documentation":"<p>The quarantine status of the AgentCore Runtime. This field is present only when the runtime is quarantined or its quarantine is being applied or lifted. A quarantined AgentCore Runtime can't be invoked.</p>"
         }
       }
     },
@@ -11974,7 +12890,6 @@
         "datasetVersion",
         "datasetName",
         "status",
-        "schemaType",
         "exampleCount",
         "createdAt",
         "updatedAt"
@@ -12023,6 +12938,10 @@
         "exampleCount":{
           "shape":"Long",
           "documentation":"<p> The number of examples in the DRAFT. </p>"
+        },
+        "exampleCountByField":{
+          "shape":"ExampleCountByField",
+          "documentation":"<p> The number of examples that have each field, for the resolved version. Absent when the counts are unknown. </p>"
         },
         "downloadUrl":{
           "shape":"DownloadUrl",
@@ -12307,6 +13226,14 @@
         "wafConfiguration":{
           "shape":"WafConfiguration",
           "documentation":"<p>The Amazon Web Services WAF configuration for the gateway.</p>"
+        },
+        "domainOverride":{
+          "shape":"DomainOverride",
+          "documentation":"<p>The public domain names that the gateway advertises in its OAuth discovery URLs instead of the inbound Host header.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the IAM workload identity template for the gateway. The template defines the workload identity format of the gateway and grants permission for the gateway to render the workload identity.</p>"
         }
       }
     },
@@ -12999,6 +13926,10 @@
         "statusReasons":{
           "shape":"PolicyStatusReasons",
           "documentation":"<p>Additional information about the policy engine status. This provides details about any failures or the current state of the policy engine.</p>"
+        },
+        "policyInformationProviderConfiguration":{
+          "shape":"PolicyInformationProviderConfigurations",
+          "documentation":"<p>The guardrail providers registered on the policy engine, keyed by provider ID, including the built-in <code>BedrockGuardrails</code> provider. For each provider, the entry shows the credential provider, the URL through which the policy engine calls the provider, the provider settings, and the checks that the provider offers.</p>"
         }
       }
     },
@@ -13937,7 +14868,10 @@
           "shape":"String",
           "documentation":"<p>The ID of the underlying AgentCore Runtime.</p>"
         },
-        "lifecycleConfiguration":{"shape":"LifecycleConfiguration"},
+        "lifecycleConfiguration":{
+          "shape":"LifecycleConfiguration",
+          "documentation":"<p>The lifecycle configuration for the harness's runtime environment. For a harness, <code>idleRuntimeSessionTimeout</code> and <code>maxLifetime</code> each accept a value between 60 and 28800 seconds (8 hours), and <code>idleRuntimeSessionTimeout</code> must be less than or equal to <code>maxLifetime</code>.</p>"
+        },
         "networkConfiguration":{"shape":"NetworkConfiguration"},
         "filesystemConfigurations":{
           "shape":"FilesystemConfigurations",
@@ -13949,7 +14883,10 @@
     "HarnessAgentCoreRuntimeEnvironmentRequest":{
       "type":"structure",
       "members":{
-        "lifecycleConfiguration":{"shape":"LifecycleConfiguration"},
+        "lifecycleConfiguration":{
+          "shape":"LifecycleConfiguration",
+          "documentation":"<p>The lifecycle configuration for the harness's runtime environment. For a harness, <code>idleRuntimeSessionTimeout</code> and <code>maxLifetime</code> each accept a value between 60 and 28800 seconds (8 hours), and <code>idleRuntimeSessionTimeout</code> must be less than or equal to <code>maxLifetime</code>. Values above 28800 seconds are rejected with a <code>ValidationException</code>.</p>"
+        },
         "networkConfiguration":{"shape":"NetworkConfiguration"},
         "filesystemConfigurations":{
           "shape":"FilesystemConfigurations",
@@ -14596,9 +15533,28 @@
         "headers":{
           "shape":"HttpHeadersMap",
           "documentation":"<p>Custom headers to include when connecting to the remote MCP server.</p>"
+        },
+        "outboundAuth":{
+          "shape":"HarnessRemoteMcpOutboundAuth",
+          "documentation":"<p>How the harness authenticates to this MCP server. Defaults to no authentication.</p>"
         }
       },
       "documentation":"<p>Configuration for connecting to a remote MCP server.</p>"
+    },
+    "HarnessRemoteMcpOutboundAuth":{
+      "type":"structure",
+      "members":{
+        "awsIam":{
+          "shape":"IamCredentialProvider",
+          "documentation":"<p>Sign requests to the remote MCP server with Signature Version 4 (SigV4) using the harness execution role. If you don't specify a Region, the harness Region is used.</p>"
+        },
+        "none":{
+          "shape":"Unit",
+          "documentation":"<p>No authentication.</p>"
+        }
+      },
+      "documentation":"<p>Authentication method for calling a remote MCP server.</p>",
+      "union":true
     },
     "HarnessRemoteMcpUrl":{
       "type":"string",
@@ -15063,6 +16019,21 @@
       "documentation":"<p>Map of key/value pairs for HTTP headers.</p>",
       "sensitive":true
     },
+    "HttpPostLifecycleHookAction":{
+      "type":"structure",
+      "required":["path"],
+      "members":{
+        "path":{
+          "shape":"LifecycleHookPath",
+          "documentation":"<p>The path in the agent's container that AgentCore Runtime sends the <code>POST</code> request to.</p>"
+        },
+        "port":{
+          "shape":"ServerPort",
+          "documentation":"<p>The port in the agent's container that AgentCore Runtime sends the <code>POST</code> request to. If you don't specify a port, the default is the runtime's server port: the port in the protocol configuration if one is set, otherwise the protocol's default port.</p>"
+        }
+      },
+      "documentation":"<p>A lifecycle hook action that sends an HTTP <code>POST</code> request to the agent's container. The path and port can't conflict with a path that your agent already serves for AgentCore Runtime, such as the protocol's invocation path or the health check path.</p>"
+    },
     "HttpQueryParameterName":{
       "type":"string",
       "max":40,
@@ -15345,7 +16316,7 @@
       "type":"string",
       "max":256,
       "min":1,
-      "pattern":"/[a-zA-Z0-9\\-\\._/]+"
+      "pattern":"/[a-zA-Z0-9\\-\\._/{}]+"
     },
     "InferenceProviderTargetConfiguration":{
       "type":"structure",
@@ -15592,6 +16563,17 @@
       "pattern":"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]"
     },
     "IssuerUrlType":{"type":"string"},
+    "JWTSvidAudience":{
+      "type":"string",
+      "max":1000,
+      "min":1
+    },
+    "JWTSvidAudienceList":{
+      "type":"list",
+      "member":{"shape":"JWTSvidAudience"},
+      "max":1,
+      "min":1
+    },
     "KeyType":{
       "type":"string",
       "enum":[
@@ -15755,6 +16737,10 @@
         "propagatedTags":{
           "shape":"TagsMap",
           "documentation":"<p>The tags to propagate to all Amazon EC2 resources (instances, volumes, and network interfaces) that the capacity provider creates.</p>"
+        },
+        "cpuOptions":{
+          "shape":"CpuOptions",
+          "documentation":"<p>The central processing unit (CPU) options for the instances that the capacity provider launches.</p>"
         }
       },
       "documentation":"<p>The parameters for launching Amazon EC2 instances in a capacity provider.</p>"
@@ -15824,6 +16810,35 @@
       "box":true,
       "max":1209600,
       "min":60
+    },
+    "LifecycleHook":{
+      "type":"structure",
+      "required":["action"],
+      "members":{
+        "action":{
+          "shape":"LifecycleHookAction",
+          "documentation":"<p>The action that AgentCore Runtime runs for the hook. Specify exactly one action.</p>"
+        }
+      },
+      "documentation":"<p>A lifecycle hook, which defines the action that AgentCore Runtime runs at a point in the runtime's lifecycle.</p>"
+    },
+    "LifecycleHookAction":{
+      "type":"structure",
+      "members":{
+        "httpPost":{
+          "shape":"HttpPostLifecycleHookAction",
+          "documentation":"<p>Sends an HTTP <code>POST</code> request to your agent's container on the specified port and path to run the hook. The hook succeeds if your container returns a <code>2xx</code> response. The hook fails if your container returns any other response or doesn't respond before the hook times out.</p>"
+        }
+      },
+      "documentation":"<p>The action that a lifecycle hook runs. Specify exactly one member. Currently, <code>httpPost</code> is the only supported action.</p>",
+      "union":true
+    },
+    "LifecycleHookPath":{
+      "type":"string",
+      "documentation":"<p>The path for an HTTP <code>POST</code> lifecycle hook action. The path must begin with <code>/</code>, can contain up to 32 characters, and can contain only letters, numbers, and the characters <code>.</code>, <code>_</code>, <code>~</code>, <code>/</code>, and <code>-</code>.</p>",
+      "max":32,
+      "min":1,
+      "pattern":"/[A-Za-z0-9._~/-]*"
     },
     "LimitEntries":{
       "type":"list",
@@ -15897,6 +16912,58 @@
         }
       },
       "documentation":"<p>The configuration details returned for a LinkedIn OAuth2 provider, including the client ID and OAuth2 discovery information.</p>"
+    },
+    "LinuxOperatingSystemConfiguration":{
+      "type":"structure",
+      "members":{
+        "privilegeMode":{
+          "shape":"PrivilegeMode",
+          "documentation":"<p>The privilege mode of the agents. If you omit this field, the agents run in <code>STANDARD</code> privilege mode. The following values are possible:</p> <ul> <li> <p> <code>STANDARD</code> – The agent runs without elevated privileges. This is the default.</p> </li> <li> <p> <code>PRIVILEGED</code> – The agent runs with elevated privileges on its instance. Use this mode for agents that build container images, run containers, or install system packages. A session that runs a <code>PRIVILEGED</code> agent runs only that agent.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>Contains the operating system configuration of agents that run on Linux instances, such as the privilege mode.</p>"
+    },
+    "ListAgentInsightStoresRequest":{
+      "type":"structure",
+      "members":{
+        "nextToken":{
+          "shape":"ListAgentInsightStoresRequestNextTokenString",
+          "documentation":"<p>If the total number of results is greater than the <code>maxResults</code> value provided in the request, enter the token returned in the <code>nextToken</code> field in the response in this field to return the next batch of results.</p>",
+          "location":"querystring",
+          "locationName":"nextToken"
+        },
+        "maxResults":{
+          "shape":"ListAgentInsightStoresRequestMaxResultsInteger",
+          "documentation":"<p>The maximum number of results to return in the response. If the total number of results is greater than this value, use the token returned in the response in the <code>nextToken</code> field when making another request to return the next batch of results.</p>",
+          "location":"querystring",
+          "locationName":"maxResults"
+        }
+      }
+    },
+    "ListAgentInsightStoresRequestMaxResultsInteger":{
+      "type":"integer",
+      "box":true,
+      "max":100,
+      "min":1
+    },
+    "ListAgentInsightStoresRequestNextTokenString":{
+      "type":"string",
+      "max":2048,
+      "min":0
+    },
+    "ListAgentInsightStoresResponse":{
+      "type":"structure",
+      "required":["agentInsightStores"],
+      "members":{
+        "agentInsightStores":{
+          "shape":"AgentInsightStoreSummaryList",
+          "documentation":"<p>The Agent Insight Store summaries.</p>"
+        },
+        "nextToken":{
+          "shape":"String",
+          "documentation":"<p>If the total number of results is greater than the <code>maxResults</code> value provided in the request, use this token when making another request in the <code>nextToken</code> field to return the next batch of results.</p>"
+        }
+      }
     },
     "ListAgentRuntimeEndpointsRequest":{
       "type":"structure",
@@ -16328,6 +17395,27 @@
         }
       }
     },
+    "ListDatasetExamplesFilter":{
+      "type":"structure",
+      "members":{
+        "generationIds":{
+          "shape":"ListDatasetExamplesFilterGenerationIdsList",
+          "documentation":"<p> Returns only examples created by this dataset generation. Specify one ID. </p>"
+        },
+        "exampleFields":{
+          "shape":"ExampleFieldConditionList",
+          "documentation":"<p> Returns only examples that meet at least one of these conditions. Examples last written before example field filtering was available never match. </p>"
+        }
+      },
+      "documentation":"<p> A filter for <code>ListDatasetExamples</code>. </p>"
+    },
+    "ListDatasetExamplesFilterGenerationIdsList":{
+      "type":"list",
+      "member":{"shape":"DatasetGenerationId"},
+      "documentation":"<p> A list of dataset generation IDs. </p>",
+      "max":1,
+      "min":1
+    },
     "ListDatasetExamplesRequest":{
       "type":"structure",
       "required":["datasetId"],
@@ -16340,21 +17428,19 @@
         },
         "datasetVersion":{
           "shape":"DatasetVersion",
-          "documentation":"<p> Version to paginate: \"DRAFT\" or a version number. Defaults to DRAFT if absent. Only used on the first request; for subsequent pages, the version is extracted from the pagination token. </p>",
-          "location":"querystring",
-          "locationName":"datasetVersion"
+          "documentation":"<p> Version to paginate: \"DRAFT\" or a version number. Defaults to DRAFT if absent on the first request. With a pagination token, the version comes from the token: you can omit this member, and a value that differs from the token's version is rejected with a <code>ValidationException</code>. </p>"
+        },
+        "filter":{
+          "shape":"ListDatasetExamplesFilter",
+          "documentation":"<p> A filter to apply to the examples. </p>"
         },
         "maxResults":{
           "shape":"ListDatasetExamplesRequestMaxResultsInteger",
-          "documentation":"<p> Maximum number of examples to return per page. </p>",
-          "location":"querystring",
-          "locationName":"maxResults"
+          "documentation":"<p> Maximum number of examples to return per page. </p>"
         },
         "nextToken":{
           "shape":"ListDatasetExamplesRequestNextTokenString",
-          "documentation":"<p> The token for the next page of results. </p>",
-          "location":"querystring",
-          "locationName":"nextToken"
+          "documentation":"<p> The token for the next page of results. </p>"
         }
       }
     },
@@ -16400,6 +17486,16 @@
         }
       }
     },
+    "ListDatasetVersionsFilter":{
+      "type":"structure",
+      "members":{
+        "exampleCountByField":{
+          "shape":"ExampleCountByFieldConditionList",
+          "documentation":"<p> Returns only versions whose example counts meet at least one of these conditions. </p>"
+        }
+      },
+      "documentation":"<p> A filter for <code>ListDatasetVersions</code>. </p>"
+    },
     "ListDatasetVersionsRequest":{
       "type":"structure",
       "required":["datasetId"],
@@ -16410,17 +17506,17 @@
           "location":"uri",
           "locationName":"datasetId"
         },
+        "filter":{
+          "shape":"ListDatasetVersionsFilter",
+          "documentation":"<p> A filter to apply to the dataset versions. </p>"
+        },
         "nextToken":{
-          "shape":"String",
-          "documentation":"<p> The token for the next page of results. </p>",
-          "location":"querystring",
-          "locationName":"nextToken"
+          "shape":"ListDatasetVersionsRequestNextTokenString",
+          "documentation":"<p> The token for the next page of results. </p>"
         },
         "maxResults":{
           "shape":"ListDatasetVersionsRequestMaxResultsInteger",
-          "documentation":"<p> The maximum number of versions to return per page. </p>",
-          "location":"querystring",
-          "locationName":"maxResults"
+          "documentation":"<p> The maximum number of versions to return per page. </p>"
         }
       }
     },
@@ -16429,6 +17525,11 @@
       "box":true,
       "max":100,
       "min":1
+    },
+    "ListDatasetVersionsRequestNextTokenString":{
+      "type":"string",
+      "max":2048,
+      "min":0
     },
     "ListDatasetVersionsResponse":{
       "type":"structure",
@@ -16444,20 +17545,30 @@
         }
       }
     },
+    "ListDatasetsFilter":{
+      "type":"structure",
+      "members":{
+        "exampleCountByField":{
+          "shape":"ExampleCountByFieldConditionList",
+          "documentation":"<p> Returns only datasets whose DRAFT example counts meet at least one of these conditions. </p>"
+        }
+      },
+      "documentation":"<p> A filter for <code>ListDatasets</code>. </p>"
+    },
     "ListDatasetsRequest":{
       "type":"structure",
       "members":{
+        "filter":{
+          "shape":"ListDatasetsFilter",
+          "documentation":"<p> A filter to apply to the datasets. </p>"
+        },
         "nextToken":{
           "shape":"ListDatasetsRequestNextTokenString",
-          "documentation":"<p> The token for the next page of results. </p>",
-          "location":"querystring",
-          "locationName":"nextToken"
+          "documentation":"<p> The token for the next page of results. </p>"
         },
         "maxResults":{
           "shape":"ListDatasetsRequestMaxResultsInteger",
-          "documentation":"<p> The maximum number of datasets to return per page. </p>",
-          "location":"querystring",
-          "locationName":"maxResults"
+          "documentation":"<p> The maximum number of datasets to return per page. </p>"
         }
       }
     },
@@ -17500,7 +18611,7 @@
         },
         "disableMcpListToolsPagination":{
           "shape":"Boolean",
-          "documentation":"<p>Specifies whether pagination is disabled for the Model Context Protocol (MCP) <code>tools/list</code> operation. When set to <code>true</code>, the gateway returns the complete list of tools in a single response without a pagination cursor. When set to <code>false</code> or omitted, the gateway returns tools in paginated responses.</p>"
+          "documentation":"<p>Specifies whether the gateway disables pagination for the Model Context Protocol (MCP) <code>tools/list</code> operation. When set to <code>true</code>, the gateway returns the complete list of tools in a single response without a pagination cursor. When set to <code>false</code> or omitted, the gateway returns tools in paginated responses. For information about changing this value on an existing gateway, see <a href=\"https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_UpdateGateway.html\">UpdateGateway</a>.</p>"
         }
       },
       "documentation":"<p>The configuration for a Model Context Protocol (MCP) gateway. This structure defines how the gateway implements the MCP protocol.</p>"
@@ -17557,6 +18668,45 @@
         }
       },
       "documentation":"<p>Configuration for a managed VPC Lattice resource. The gateway creates and manages the VPC Lattice resource gateway and resource configuration on your behalf using a service-linked role.</p>"
+    },
+    "MatchModelEntry":{
+      "type":"structure",
+      "required":["value"],
+      "members":{
+        "value":{
+          "shape":"ModelPattern",
+          "documentation":"<p>The model ID or pattern to match. With the <code>StringLike</code> operator, you can use <code>*</code> and <code>?</code> as wildcards, for example <code>anthropic.claude-*</code>.</p>"
+        },
+        "operator":{
+          "shape":"MatchOperator",
+          "documentation":"<p>The operator to use when comparing the requested model to the value:</p> <ul> <li> <p> <code>StringEquals</code> – Requires an exact match.</p> </li> <li> <p> <code>StringLike</code> – Supports wildcard patterns using <code>*</code> and <code>?</code>. This is the default.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>A model ID or pattern to match against the requested model, and the operator to use for the comparison.</p>"
+    },
+    "MatchModels":{
+      "type":"structure",
+      "required":["anyOf"],
+      "members":{
+        "anyOf":{
+          "shape":"MatchModelsAnyOfList",
+          "documentation":"<p>A list of model entries. The condition is met if the requested model matches any of the entries.</p>"
+        }
+      },
+      "documentation":"<p>A condition that matches inference requests based on the requested model.</p>"
+    },
+    "MatchModelsAnyOfList":{
+      "type":"list",
+      "member":{"shape":"MatchModelEntry"},
+      "max":100,
+      "min":1
+    },
+    "MatchOperator":{
+      "type":"string",
+      "enum":[
+        "StringEquals",
+        "StringLike"
+      ]
     },
     "MatchPathPattern":{
       "type":"string",
@@ -17618,6 +18768,12 @@
     "MatchValueStringList":{
       "type":"list",
       "member":{"shape":"MatchValueString"},
+      "min":1
+    },
+    "MaxEventsPerInvocation":{
+      "type":"integer",
+      "box":true,
+      "max":8192,
       "min":1
     },
     "MaxResults":{
@@ -17839,7 +18995,7 @@
     "MemoryEventExpiryDurationInteger":{
       "type":"integer",
       "box":true,
-      "max":365,
+      "max":3650,
       "min":1
     },
     "MemoryId":{
@@ -18201,9 +19357,9 @@
     },
     "ModelPattern":{
       "type":"string",
-      "max":256,
+      "max":2048,
       "min":1,
-      "pattern":"[a-zA-Z0-9\\-\\._\\*\\?@]+(/[a-zA-Z0-9\\-\\._\\*\\?@]+)*"
+      "pattern":"[a-zA-Z0-9\\-\\._\\*\\?@:]+(/[a-zA-Z0-9\\-\\._\\*\\?@:]+)*"
     },
     "ModifyConsolidationConfiguration":{
       "type":"structure",
@@ -18457,6 +19613,13 @@
       "type":"string",
       "max":2000,
       "min":1
+    },
+    "NestedVirtualization":{
+      "type":"string",
+      "enum":[
+        "ENABLED",
+        "DISABLED"
+      ]
     },
     "NetworkConfiguration":{
       "type":"structure",
@@ -18819,6 +19982,21 @@
       "documentation":"<p>Contains the output configuration for an OAuth2 provider.</p>",
       "union":true
     },
+    "OnBehalfOfAuthenticationConfig":{
+      "type":"structure",
+      "required":["clientAuthenticationMethod"],
+      "members":{
+        "clientAuthenticationMethod":{
+          "shape":"OnBehalfOfClientAuthenticationMethod",
+          "documentation":"<p>The client authentication method to use during the on-behalf-of token exchange. The <code>NO_CLIENT</code> option omits the <code>clientId</code> and <code>clientSecret</code> during the on-behalf-of token exchange with the identity provider.</p>"
+        }
+      },
+      "documentation":"<p>Specifies the client authentication method to use for the on-behalf-of token exchange.</p>"
+    },
+    "OnBehalfOfClientAuthenticationMethod":{
+      "type":"string",
+      "enum":["NO_CLIENT"]
+    },
     "OnBehalfOfTokenExchangeConfigType":{
       "type":"structure",
       "required":["grantType"],
@@ -18830,6 +20008,10 @@
         "tokenExchangeGrantTypeConfig":{
           "shape":"TokenExchangeGrantTypeConfigType",
           "documentation":"<p>Configuration specific to the TOKEN_EXCHANGE grant type (RFC 8693).</p>"
+        },
+        "onBehalfOfAuthenticationConfig":{
+          "shape":"OnBehalfOfAuthenticationConfig",
+          "documentation":"<p>Specify the client authentication configuration to use for the on-behalf-of token exchange. With this configuration, you override the provider level client authentication method for the on-behalf-of exchange with the identity provider. If you don't specify this configuration, we use the provider level client authentication method.</p>"
         }
       },
       "documentation":"<p>Configuration for on-behalf-of token exchange.</p>"
@@ -18983,6 +20165,17 @@
         "LINUX_ARM64"
       ]
     },
+    "OperatingSystemConfiguration":{
+      "type":"structure",
+      "members":{
+        "linux":{
+          "shape":"LinuxOperatingSystemConfiguration",
+          "documentation":"<p>The operating system configuration of agents that run on Linux instances.</p>"
+        }
+      },
+      "documentation":"<p>Contains the operating system configuration of the agents that AgentCore Runtime runs on a capacity provider. Specify the member for the operating system of the capacity provider.</p>",
+      "union":true
+    },
     "OptionalLogGroupName":{
       "type":"string",
       "documentation":"<p>A log group name that may also be empty. The empty string is the @default of members that were relaxed from @required, and carries the meaning &quot;no log group&quot; for that member.</p>",
@@ -19057,6 +20250,81 @@
         }
       },
       "documentation":"<p>The configuration for an HTTP passthrough target. A passthrough target forwards requests directly to an external HTTP endpoint.</p>"
+    },
+    "PayPalClientIdType":{
+      "type":"string",
+      "max":128,
+      "min":1,
+      "pattern":"[A-Za-z0-9_-]+"
+    },
+    "PayPalConfigurationInput":{
+      "type":"structure",
+      "required":[
+        "clientId",
+        "environment"
+      ],
+      "members":{
+        "clientId":{
+          "shape":"PayPalClientIdType",
+          "documentation":"<p>PayPal REST app client ID.</p>"
+        },
+        "clientSecret":{
+          "shape":"DefaultPayPalClientSecretType",
+          "documentation":"<p>Inline client secret. AgentCore stores it for you (clientSecretSource MANAGED). Mutually exclusive with clientSecretConfig.</p>"
+        },
+        "clientSecretSource":{
+          "shape":"SecretSourceType",
+          "documentation":"<p>Where the client secret is stored: MANAGED (inline) or EXTERNAL (Secrets Manager reference).</p>"
+        },
+        "clientSecretConfig":{
+          "shape":"SecretReference",
+          "documentation":"<p>Reference to your Secrets Manager secret that holds the client secret (EXTERNAL). Mutually exclusive with clientSecret.</p>"
+        },
+        "environment":{
+          "shape":"PayPalEnvironmentType",
+          "documentation":"<p>PayPal environment: LIVE or SANDBOX.</p>"
+        }
+      },
+      "documentation":"<p>PayPal configuration - the merchant's own PayPal REST app (clientId/clientSecret created in the PayPal Developer Dashboard). AgentCore mints a short-lived OAuth2 access token from these credentials when you request a token. https://developer.paypal.com/api/rest/</p>"
+    },
+    "PayPalConfigurationOutput":{
+      "type":"structure",
+      "required":[
+        "clientId",
+        "clientSecretArn",
+        "environment"
+      ],
+      "members":{
+        "clientId":{
+          "shape":"PayPalClientIdType",
+          "documentation":"<p>PayPal REST app client ID.</p>"
+        },
+        "clientSecretArn":{
+          "shape":"Secret",
+          "documentation":"<p>ARN of the secret that holds the client secret.</p>"
+        },
+        "clientSecretJsonKey":{
+          "shape":"SecretJsonKeyType",
+          "documentation":"<p>The key within the Secrets Manager secret's JSON payload that holds the client secret. Present only when the secret stores the value under a named key rather than as the whole payload.</p>"
+        },
+        "clientSecretSource":{
+          "shape":"SecretSourceType",
+          "documentation":"<p>Where the client secret is stored: MANAGED (inline) or EXTERNAL (Secrets Manager reference).</p>"
+        },
+        "environment":{
+          "shape":"PayPalEnvironmentType",
+          "documentation":"<p>PayPal environment: LIVE or SANDBOX.</p>"
+        }
+      },
+      "documentation":"<p>PayPal configuration output with secret ARNs</p>"
+    },
+    "PayPalEnvironmentType":{
+      "type":"string",
+      "documentation":"<p>PayPal API environment. LIVE for production (api-m.paypal.com), SANDBOX for test (api-m.sandbox.paypal.com).</p>",
+      "enum":[
+        "LIVE",
+        "SANDBOX"
+      ]
     },
     "PaymentConnectorAuthorizationUrl":{
       "type":"string",
@@ -19145,7 +20413,11 @@
       "type":"string",
       "enum":[
         "CoinbaseCDP",
-        "StripePrivy"
+        "StripePrivy",
+        "Stripe",
+        "PayPal",
+        "AmazonPay",
+        "AwsBilling"
       ]
     },
     "PaymentCredentialProviderArn":{
@@ -19156,7 +20428,7 @@
     },
     "PaymentCredentialProviderArnType":{
       "type":"string",
-      "pattern":"arn:(aws|aws-us-gov):acps:[A-Za-z0-9-]{1,64}:[0-9]{12}:token-vault/[a-zA-Z0-9-.]+/paymentcredentialprovider/[a-zA-Z0-9-.]+"
+      "pattern":"arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b|aws-iso-e|aws-iso-f|aws-eusc):acps:[A-Za-z0-9-]{1,64}:[0-9]{12}:token-vault/[a-zA-Z0-9-.]+/paymentcredentialprovider/[a-zA-Z0-9-.]+"
     },
     "PaymentCredentialProviderConfiguration":{
       "type":"structure",
@@ -19207,7 +20479,10 @@
       "documentation":"<p>Supported vendor types for payment providers using non-standard auth protocols.</p>",
       "enum":[
         "CoinbaseCDP",
-        "StripePrivy"
+        "StripePrivy",
+        "Stripe",
+        "PayPal",
+        "AmazonPay"
       ]
     },
     "PaymentCredentialProviders":{
@@ -19313,6 +20588,18 @@
         "stripePrivyConfiguration":{
           "shape":"StripePrivyConfigurationInput",
           "documentation":"<p>The Stripe Privy configuration.</p>"
+        },
+        "stripeConfiguration":{
+          "shape":"StripeConfigurationInput",
+          "documentation":"<p>Configuration for a Stripe payment credential provider.</p>"
+        },
+        "payPalConfiguration":{
+          "shape":"PayPalConfigurationInput",
+          "documentation":"<p>Configuration for a PayPal payment credential provider.</p>"
+        },
+        "amazonPayConfiguration":{
+          "shape":"AmazonPayConfigurationInput",
+          "documentation":"<p>Configuration for an Amazon Pay payment credential provider.</p>"
         }
       },
       "documentation":"<p>Provider configuration input — contains secrets for creation and update. Varies by vendor type.</p>",
@@ -19328,6 +20615,18 @@
         "stripePrivyConfiguration":{
           "shape":"StripePrivyConfigurationOutput",
           "documentation":"<p>The Stripe Privy configuration.</p>"
+        },
+        "stripeConfiguration":{
+          "shape":"StripeConfigurationOutput",
+          "documentation":"<p>Configuration of a Stripe payment credential provider.</p>"
+        },
+        "payPalConfiguration":{
+          "shape":"PayPalConfigurationOutput",
+          "documentation":"<p>Configuration of a PayPal payment credential provider.</p>"
+        },
+        "amazonPayConfiguration":{
+          "shape":"AmazonPayConfigurationOutput",
+          "documentation":"<p>Configuration of an Amazon Pay payment credential provider.</p>"
         }
       },
       "documentation":"<p>Provider configuration output — no raw secrets, only ARNs. Varies by vendor type.</p>",
@@ -19440,8 +20739,8 @@
     },
     "PolicyArn":{
       "type":"string",
-      "max":203,
-      "min":96,
+      "max":202,
+      "min":95,
       "pattern":"arn:aws[-a-z]{0,7}:bedrock-agentcore:[a-z0-9-]{9,15}:[0-9]{12}:policy-engine/[a-zA-Z][a-zA-Z0-9-_]{0,47}-[a-zA-Z0-9_]{10}/policy/[a-zA-Z][a-zA-Z0-9-_]{0,47}-[a-zA-Z0-9_]{10}"
     },
     "PolicyDefinition":{
@@ -19510,14 +20809,18 @@
         "statusReasons":{
           "shape":"PolicyStatusReasons",
           "documentation":"<p>Additional information about the policy engine status. This provides details about any failures or the current state of the policy engine lifecycle.</p>"
+        },
+        "policyInformationProviderConfiguration":{
+          "shape":"PolicyInformationProviderConfigurations",
+          "documentation":"<p>The guardrail providers registered on this policy engine, keyed by provider ID, including the built-in <code>BedrockGuardrails</code> provider.</p>"
         }
       },
       "documentation":"<p>Represents a policy engine resource within the AgentCore Policy system. Policy engines serve as containers for grouping related policies and provide the execution context for policy evaluation and management. Each policy engine can be associated with one Gateway (one engine per Gateway), where it intercepts all agent tool calls and evaluates them against the contained policies before allowing tools to execute. The policy engine maintains the Cedar schema generated from the Gateway's tool manifest, ensuring that policies are validated against the actual tools and parameters available. Policy engines support two enforcement modes that can be configured when associating with a Gateway: log-only mode for testing (evaluates decisions without blocking) and enforce mode for production (actively allows or denies based on policy evaluation).</p>"
     },
     "PolicyEngineArn":{
       "type":"string",
-      "max":136,
-      "min":76,
+      "max":135,
+      "min":75,
       "pattern":"arn:aws[-a-z]{0,7}:bedrock-agentcore:[a-z0-9-]{9,15}:[0-9]{12}:policy-engine/[a-zA-Z][a-zA-Z0-9-_]{0,47}-[a-zA-Z0-9_]{10}"
     },
     "PolicyEngineName":{
@@ -19651,8 +20954,8 @@
     },
     "PolicyGenerationArn":{
       "type":"string",
-      "max":210,
-      "min":103,
+      "max":213,
+      "min":106,
       "pattern":"arn:aws[-a-z]{0,7}:bedrock-agentcore:[a-z0-9-]{9,15}:[0-9]{12}:policy-engine/[a-zA-Z][a-zA-Z0-9-_]{0,47}-[a-zA-Z0-9_]{10}/policy-generation/[a-zA-Z][a-zA-Z0-9-_]{0,47}-[a-zA-Z0-9_]{10}"
     },
     "PolicyGenerationAsset":{
@@ -19780,6 +21083,223 @@
       "max":100,
       "min":0
     },
+    "PolicyInformationProviderApiKeyCredentialProvider":{
+      "type":"structure",
+      "required":["arn"],
+      "members":{
+        "arn":{
+          "shape":"ApiKeyCredentialProviderArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the API key credential provider in AgentCore Identity that stores your provider API key.</p>"
+        }
+      },
+      "documentation":"<p>Identifies the API key credential provider in AgentCore Identity that stores the API key for a third-party guardrail provider.</p>"
+    },
+    "PolicyInformationProviderCapabilities":{
+      "type":"map",
+      "key":{"shape":"PolicyInformationProviderCapabilityName"},
+      "value":{"shape":"PolicyInformationProviderCapability"},
+      "max":20,
+      "min":0
+    },
+    "PolicyInformationProviderCapability":{
+      "type":"structure",
+      "required":[
+        "argumentTypes",
+        "outputType"
+      ],
+      "members":{
+        "argumentTypes":{
+          "shape":"PolicyInformationProviderParameterTypes",
+          "documentation":"<p>The types of the arguments that the check takes, in order. For example, <code>CheckPoint::Custom</code> takes a profile name as a string, followed by the content to assess as a set.</p>"
+        },
+        "outputType":{
+          "shape":"PolicyInformationProviderParameterType",
+          "documentation":"<p>The type of the result that the check returns.</p>"
+        },
+        "availableMethods":{
+          "shape":"PolicyInformationProviderMethods",
+          "documentation":"<p>The methods that you can call on the result of the check, keyed by method name. For example, <code>CheckPoint::Custom</code> offers <code>allowed</code>, and checks with categories offer aggregations such as <code>maxConfidenceScore</code> and <code>count</code>.</p>"
+        }
+      },
+      "documentation":"<p>Describes a check that a guardrail provider offers: the arguments that it takes, the type of its result, and the methods that you can call on the result.</p>"
+    },
+    "PolicyInformationProviderCapabilityName":{
+      "type":"string",
+      "max":256,
+      "min":1,
+      "pattern":"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)+"
+    },
+    "PolicyInformationProviderConfiguration":{
+      "type":"structure",
+      "required":[
+        "credentialProvider",
+        "url",
+        "settings",
+        "providerCapabilities"
+      ],
+      "members":{
+        "credentialProvider":{
+          "shape":"PolicyInformationProviderCredentialProvider",
+          "documentation":"<p>The credential provider that the policy engine uses to call the provider. It is one of the following:</p> <ul> <li> <p>For a third-party provider, the API key credential provider that stores your provider API key.</p> </li> <li> <p>For the built-in <code>BedrockGuardrails</code> provider, IAM. The policy engine calls Amazon Bedrock Guardrails with Amazon Web Services credentials instead of a credential provider.</p> </li> </ul>"
+        },
+        "url":{
+          "shape":"PolicyInformationProviderUrl",
+          "documentation":"<p>The URL through which the policy engine calls the provider. If you didn't specify a URL, the policy engine uses the provider's default URL.</p>"
+        },
+        "settings":{
+          "shape":"PolicyInformationProviderSettings",
+          "documentation":"<p>The provider settings, keyed by setting name, including <code>windowSize</code>. You can't change these settings.</p>"
+        },
+        "providerCapabilities":{
+          "shape":"PolicyInformationProviderCapabilities",
+          "documentation":"<p>The checks that the provider offers, keyed by check name, such as <code>CheckPoint::PromptAttack</code>. Policies call these checks in a guardrails condition block.</p>"
+        }
+      },
+      "documentation":"<p>Describes a guardrail provider registered on a policy engine. It includes the credential provider, the URL through which the policy engine calls the provider, the provider settings, and the checks that the provider offers.</p>"
+    },
+    "PolicyInformationProviderConfigurations":{
+      "type":"map",
+      "key":{"shape":"PolicyInformationProviderTemplateId"},
+      "value":{"shape":"PolicyInformationProviderConfiguration"},
+      "max":7,
+      "min":0
+    },
+    "PolicyInformationProviderCredentialProvider":{
+      "type":"structure",
+      "members":{
+        "apiKey":{
+          "shape":"PolicyInformationProviderApiKeyCredentialProvider",
+          "documentation":"<p>An API key credential provider in AgentCore Identity that stores your provider API key. Use it for every third-party provider.</p>"
+        },
+        "iam":{
+          "shape":"PolicyInformationProviderIamCredentials",
+          "documentation":"<p>The policy engine calls the provider with Amazon Web Services credentials instead of a credential provider. Only the built-in <code>BedrockGuardrails</code> provider reports this value, and you can't specify it in a request.</p>"
+        }
+      },
+      "documentation":"<p>Specifies the credential provider that a policy engine uses to call a guardrail provider.</p>",
+      "union":true
+    },
+    "PolicyInformationProviderFields":{
+      "type":"map",
+      "key":{"shape":"String"},
+      "value":{"shape":"PolicyInformationProviderParameterType"},
+      "max":35,
+      "min":0
+    },
+    "PolicyInformationProviderIamCredentials":{
+      "type":"structure",
+      "members":{},
+      "documentation":"<p>Represents the IAM credential type, which only the built-in <code>BedrockGuardrails</code> provider uses. The structure has no fields because the policy engine calls the provider with Amazon Web Services credentials instead of a credential provider.</p>"
+    },
+    "PolicyInformationProviderMethod":{
+      "type":"structure",
+      "required":[
+        "inputType",
+        "argumentTypes",
+        "outputType"
+      ],
+      "members":{
+        "inputType":{
+          "shape":"PolicyInformationProviderParameterType",
+          "documentation":"<p>The type of the value that the method is called on.</p>"
+        },
+        "argumentTypes":{
+          "shape":"PolicyInformationProviderParameterTypes",
+          "documentation":"<p>The types of the arguments that the method takes, in order. The list is empty when the method takes no arguments.</p>"
+        },
+        "outputType":{
+          "shape":"PolicyInformationProviderParameterType",
+          "documentation":"<p>The type of the value that the method returns.</p>"
+        }
+      },
+      "documentation":"<p>Describes a method that you can call on the result of a guardrail check. Methods include <code>allowed</code>, which reports whether a profile check allows the content, and the aggregations <code>maxConfidenceScore</code>, <code>minConfidenceScore</code>, <code>count</code>, and <code>categories</code>. For more information, see <a href=\"https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-third-party-guardrails-policies.html#policy-3p-aggregations\">Aggregations</a>.</p>"
+    },
+    "PolicyInformationProviderMethodName":{
+      "type":"string",
+      "max":128,
+      "min":1,
+      "pattern":"[A-Za-z_][A-Za-z0-9_]*"
+    },
+    "PolicyInformationProviderMethods":{
+      "type":"map",
+      "key":{"shape":"PolicyInformationProviderMethodName"},
+      "value":{"shape":"PolicyInformationProviderMethod"},
+      "max":20,
+      "min":0
+    },
+    "PolicyInformationProviderParameterType":{
+      "type":"structure",
+      "required":["parameterType"],
+      "members":{
+        "parameterType":{
+          "shape":"PolicyInformationProviderParameterTypeName",
+          "documentation":"<p>The kind of value. Valid values:</p> <dl> <dt>string</dt> <dd> <p>A string.</p> </dd> <dt>integer</dt> <dd> <p>An integer.</p> </dd> <dt>long</dt> <dd> <p>A long integer.</p> </dd> <dt>bool</dt> <dd> <p>A Boolean value.</p> </dd> <dt>decimal</dt> <dd> <p>A decimal number.</p> </dd> <dt>set</dt> <dd> <p>A set of values of the type in <code>items</code>.</p> </dd> <dt>record</dt> <dd> <p>A record with the fields in <code>fields</code>.</p> </dd> </dl>",
+          "locationName":"paramType"
+        },
+        "items":{
+          "shape":"PolicyInformationProviderParameterType",
+          "documentation":"<p>The type of the elements, when <code>parameterType</code> is <code>set</code>.</p>"
+        },
+        "fields":{
+          "shape":"PolicyInformationProviderFields",
+          "documentation":"<p>The fields and their types, keyed by field name, when <code>parameterType</code> is <code>record</code>.</p>"
+        },
+        "required":{
+          "shape":"PolicyInformationProviderRequiredFields",
+          "documentation":"<p>The names of the fields that are always present, when <code>parameterType</code> is <code>record</code>.</p>"
+        }
+      },
+      "documentation":"<p>Describes the type of an argument or result of a guardrail check or method.</p>"
+    },
+    "PolicyInformationProviderParameterTypeName":{
+      "type":"string",
+      "enum":[
+        "string",
+        "integer",
+        "long",
+        "bool",
+        "decimal",
+        "set",
+        "record"
+      ]
+    },
+    "PolicyInformationProviderParameterTypes":{
+      "type":"list",
+      "member":{"shape":"PolicyInformationProviderParameterType"},
+      "max":20,
+      "min":0
+    },
+    "PolicyInformationProviderRequiredFields":{
+      "type":"list",
+      "member":{"shape":"String"},
+      "max":35,
+      "min":0
+    },
+    "PolicyInformationProviderSettingName":{
+      "type":"string",
+      "max":64,
+      "min":1,
+      "pattern":"[a-z][A-Za-z0-9]*"
+    },
+    "PolicyInformationProviderSettings":{
+      "type":"map",
+      "key":{"shape":"PolicyInformationProviderSettingName"},
+      "value":{"shape":"Document"},
+      "max":10,
+      "min":0
+    },
+    "PolicyInformationProviderTemplateId":{
+      "type":"string",
+      "max":48,
+      "min":1,
+      "pattern":"[A-Za-z][A-Za-z0-9_]*"
+    },
+    "PolicyInformationProviderUrl":{
+      "type":"string",
+      "max":2048,
+      "min":1,
+      "pattern":"https://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#]\\S*)?"
+    },
     "PolicyName":{
       "type":"string",
       "max":48,
@@ -19872,6 +21392,31 @@
         "FAIL_ON_ANY_FINDINGS",
         "IGNORE_ALL_FINDINGS"
       ]
+    },
+    "Port":{
+      "type":"integer",
+      "documentation":"<p>A port between <code>8000</code> and <code>12000</code>. Port <code>8443</code> is reserved and cannot be used.</p>",
+      "box":true,
+      "max":12000,
+      "min":8000
+    },
+    "PortRange":{
+      "type":"structure",
+      "required":[
+        "from",
+        "to"
+      ],
+      "members":{
+        "from":{
+          "shape":"Port",
+          "documentation":"<p>The first port in the inclusive range.</p>"
+        },
+        "to":{
+          "shape":"Port",
+          "documentation":"<p>The last port in the inclusive range.</p>"
+        }
+      },
+      "documentation":"<p>An inclusive range of ports. The value of <code>from</code> must be less than or equal to the value of <code>to</code>.</p>"
     },
     "PortalUrlType":{
       "type":"string",
@@ -19967,6 +21512,14 @@
       "documentation":"<p>Contains the private key source configuration for a JWT client assertion.</p>",
       "union":true
     },
+    "PrivilegeMode":{
+      "type":"string",
+      "documentation":"<p>The privilege mode of the agents, either <code>STANDARD</code> (the default) or <code>PRIVILEGED</code>.</p>",
+      "enum":[
+        "STANDARD",
+        "PRIVILEGED"
+      ]
+    },
     "Prompt":{
       "type":"string",
       "max":30000,
@@ -19980,6 +21533,14 @@
         "serverProtocol":{
           "shape":"ServerProtocol",
           "documentation":"<p>The server protocol for the agent runtime. This field specifies which protocol the agent runtime uses to communicate with clients.</p>"
+        },
+        "port":{
+          "shape":"ServerPort",
+          "documentation":"<p>The port on which the agent server listens. The port must be between <code>8000</code> and <code>12000</code>, excluding the reserved port <code>8443</code>. When this field is omitted, the default is <code>8080</code> for <code>HTTP</code> and <code>AGUI</code>, <code>8000</code> for <code>MCP</code>, and <code>9000</code> for <code>A2A</code>.</p>"
+        },
+        "path":{
+          "shape":"ServerPath",
+          "documentation":"<p>The path on which the agent server accepts requests. The path must begin with <code>/</code>. When this field is omitted, the default is <code>/invocations</code> for <code>HTTP</code> and <code>AGUI</code>, <code>/mcp</code> for <code>MCP</code>, and <code>/</code> for <code>A2A</code>.</p>"
         }
       },
       "documentation":"<p>The protocol configuration for an agent runtime. This structure defines how the agent runtime communicates with clients.</p>"
@@ -20010,6 +21571,18 @@
     "ProviderPrefixSeparatorString":{
       "type":"string",
       "max":1,
+      "min":1
+    },
+    "PublicDomainName":{
+      "type":"string",
+      "max":253,
+      "min":1,
+      "pattern":"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))+"
+    },
+    "PublicDomainNameList":{
+      "type":"list",
+      "member":{"shape":"PublicDomainName"},
+      "max":10,
       "min":1
     },
     "PutResourcePolicyRequest":{
@@ -20082,6 +21655,10 @@
         "categorical":{
           "shape":"CategoricalScaleDefinitions",
           "documentation":"<p> The categorical rating scale with named categories and definitions for qualitative evaluation. </p>"
+        },
+        "multiDimensional":{
+          "shape":"EvaluationDimensions",
+          "documentation":"<p> A list of dimensions that lets an LLM-as-a-judge evaluator score several dimensions of the same target in a single evaluation. Each dimension has its own instruction and rating scale, and produces its own result. </p>"
         }
       },
       "documentation":"<p> The rating scale that defines how evaluators should score agent performance, supporting both numerical and categorical scales. </p>",
@@ -20469,6 +22046,38 @@
       "type":"list",
       "member":{"shape":"String"}
     },
+    "ResetTokenVaultKeyMaterialRequest":{
+      "type":"structure",
+      "required":["tokenVaultId"],
+      "members":{
+        "tokenVaultId":{
+          "shape":"TokenVaultIdType",
+          "documentation":"<p>The unique identifier of the token vault to reset. To reset your account's default token vault, specify <code>default</code>.</p>"
+        }
+      }
+    },
+    "ResetTokenVaultKeyMaterialResponse":{
+      "type":"structure",
+      "required":[
+        "tokenVaultId",
+        "kmsConfiguration",
+        "lastModifiedDate"
+      ],
+      "members":{
+        "tokenVaultId":{
+          "shape":"TokenVaultIdType",
+          "documentation":"<p>The ID of the token vault.</p>"
+        },
+        "kmsConfiguration":{
+          "shape":"KmsConfiguration",
+          "documentation":"<p>The KMS configuration for the token vault after the reset. The token vault uses an Amazon Web Services managed key.</p>"
+        },
+        "lastModifiedDate":{
+          "shape":"Timestamp",
+          "documentation":"<p>The timestamp when the token vault was last modified.</p>"
+        }
+      }
+    },
     "Resource":{
       "type":"structure",
       "members":{
@@ -20484,11 +22093,29 @@
       "type":"string",
       "pattern":"arn:[a-z0-9\\-]+:vpc-lattice:[a-zA-Z0-9\\-]+:\\d{12}:servicenetworkresourceassociation/snra-[0-9a-f]{17}"
     },
+    "ResourceConfiguration":{
+      "type":"structure",
+      "required":["minimumMemoryInMiB"],
+      "members":{
+        "minimumMemoryInMiB":{
+          "shape":"Integer",
+          "documentation":"<p>The minimum amount of memory, in mebibytes, to allocate to the AgentCore Runtime.</p>"
+        }
+      },
+      "documentation":"<p>The resource configuration for an AgentCore Runtime.</p>"
+    },
     "ResourceConfigurationIdentifier":{
       "type":"string",
       "max":2048,
       "min":20,
       "pattern":"((rcfg-[0-9a-z]{17})|(arn:[a-z0-9\\-]+:vpc-lattice:[a-zA-Z0-9\\-]+:\\d{12}:resourceconfiguration/rcfg-[0-9a-z]{17}))"
+    },
+    "ResourceConfigurations":{
+      "type":"list",
+      "member":{"shape":"ResourceConfiguration"},
+      "documentation":"<p>A list of resource configurations for an AgentCore Runtime. The list can contain at most one resource configuration.</p>",
+      "max":1,
+      "min":0
     },
     "ResourceGatewayArn":{
       "type":"string",
@@ -20554,9 +22181,26 @@
         "CUSTOM"
       ]
     },
+    "ResponseInterceptionMode":{
+      "type":"string",
+      "enum":[
+        "BUFFERED",
+        "STREAM"
+      ]
+    },
     "ResponseListType":{
       "type":"list",
       "member":{"shape":"ResponseType"}
+    },
+    "ResponseStreamingConfiguration":{
+      "type":"structure",
+      "members":{
+        "maxEventsPerInvocation":{
+          "shape":"MaxEventsPerInvocation",
+          "documentation":"<p>Specifies the maximum number of response events that the gateway sends to the interceptor in one invocation. The interceptor's output for the first batch determines the status code and headers of the response. The gateway ignores the status code and headers that the interceptor returns for later batches.</p>"
+        }
+      },
+      "documentation":"<p>Specifies the settings that the gateway uses to send a streamed target response to the interceptor in batches.</p>"
     },
     "ResponseType":{"type":"string"},
     "RestApiMethod":{
@@ -20752,6 +22396,16 @@
       "min":1,
       "pattern":"(([0-9]{12})\\.dkr\\.ecr\\.([a-z0-9-]+)\\.amazonaws\\.com(\\.cn)?|public\\.ecr\\.aws)/((?:[a-z0-9]+(?:[._-][a-z0-9]+)*/)*[a-z0-9]+(?:[._-][a-z0-9]+)*)(?::([^:@]{1,300}))?(?:@(.+))?"
     },
+    "RuntimeHooksConfiguration":{
+      "type":"structure",
+      "members":{
+        "build":{
+          "shape":"BuildLifecycleHooks",
+          "documentation":"<p>The hooks that run when you create or update the AgentCore Runtime, before any sessions are created.</p>"
+        }
+      },
+      "documentation":"<p>The lifecycle hooks that AgentCore Runtime runs at fixed points in the runtime's lifecycle.</p>"
+    },
     "RuntimeMetadataConfiguration":{
       "type":"structure",
       "required":["requireMMDSV2"],
@@ -20785,6 +22439,57 @@
         }
       },
       "documentation":"<p>Configuration for an AgentCore Runtime target. Specifies the agent runtime to route requests to via HTTP.</p>"
+    },
+    "S3BucketMountConfiguration":{
+      "type":"structure",
+      "required":[
+        "bucket",
+        "mountPath"
+      ],
+      "members":{
+        "bucket":{
+          "shape":"S3BucketMountConfigurationBucketString",
+          "documentation":"<p>The name of the S3 bucket to mount. You can specify a general purpose bucket or a directory bucket.</p>"
+        },
+        "mountPath":{
+          "shape":"MountPath",
+          "documentation":"<p>The mount path for the S3 bucket inside the AgentCore Runtime. The path must be under <code>/mnt</code> with exactly one subdirectory level (for example, <code>/mnt/data</code>).</p>"
+        },
+        "prefix":{
+          "shape":"S3BucketMountConfigurationPrefixString",
+          "documentation":"<p>The key prefix to mount. Only objects under this prefix are visible at the mount path. To give each session its own prefix, include <code>{runtimeSessionId}</code> (for example, <code>data/{runtimeSessionId}/</code>). If you omit the prefix, the whole bucket is mounted.</p>"
+        },
+        "s3BucketOwner":{
+          "shape":"S3BucketMountConfigurationS3BucketOwnerString",
+          "documentation":"<p>The Amazon Web Services account ID that must own the bucket. If you omit it, the bucket must be owned by the account that owns the AgentCore Runtime.</p>"
+        },
+        "s3BucketRegion":{
+          "shape":"S3BucketMountConfigurationS3BucketRegionString",
+          "documentation":"<p>The Amazon Web Services Region of the S3 bucket. If you omit it, the bucket must be in the same Region as the AgentCore Runtime.</p>"
+        }
+      },
+      "documentation":"<p>Mounts an Amazon S3 bucket in the AgentCore Runtime with Mountpoint for Amazon S3. Files under the mount path map to objects in the bucket.</p>"
+    },
+    "S3BucketMountConfigurationBucketString":{
+      "type":"string",
+      "max":63,
+      "min":3
+    },
+    "S3BucketMountConfigurationPrefixString":{
+      "type":"string",
+      "max":1024,
+      "min":1,
+      "pattern":"[a-zA-Z0-9{][a-zA-Z0-9!_.*'()/{}-]*"
+    },
+    "S3BucketMountConfigurationS3BucketOwnerString":{
+      "type":"string",
+      "pattern":"[0-9]{12}"
+    },
+    "S3BucketMountConfigurationS3BucketRegionString":{
+      "type":"string",
+      "max":32,
+      "min":1,
+      "pattern":"([a-z]+-){2,3}\\d+"
     },
     "S3BucketUri":{
       "type":"string",
@@ -21077,6 +22782,7 @@
     },
     "SecretJsonKeyType":{
       "type":"string",
+      "documentation":"<p>JSON key inside a Secrets Manager secret value.</p>",
       "max":128,
       "min":1
     },
@@ -21347,6 +23053,20 @@
         }
       },
       "documentation":"<p>The server definition for an MCP descriptor. Contains the schema version and inline content for the MCP server configuration.</p>"
+    },
+    "ServerPath":{
+      "type":"string",
+      "documentation":"<p>The path on which the agent server accepts requests. The path must begin with <code>/</code> and can contain up to 2,048 characters.</p>",
+      "max":2048,
+      "min":1,
+      "pattern":"/[A-Za-z0-9\\-._~/%]*"
+    },
+    "ServerPort":{
+      "type":"integer",
+      "documentation":"<p>A port between <code>8000</code> and <code>12000</code>. Port <code>8443</code> is reserved and cannot be used.</p>",
+      "box":true,
+      "max":12000,
+      "min":8000
     },
     "ServerProtocol":{
       "type":"string",
@@ -21687,6 +23407,14 @@
         "targetName":{
           "shape":"TargetName",
           "documentation":"<p>The name of the target to route requests to.</p>"
+        },
+        "model":{
+          "shape":"ConcreteModelId",
+          "documentation":"<p>The model ID to send to the target. Supported only for inference targets. If you don't specify a model, the gateway sends the model from the original request.</p>"
+        },
+        "fallback":{
+          "shape":"Fallback",
+          "documentation":"<p>The fallback configuration for this route. Supported only for inference targets.</p>"
         }
       },
       "documentation":"<p>A static route to a single gateway target.</p>"
@@ -21845,6 +23573,61 @@
       },
       "documentation":"<p>Validation for STRING fields.</p>"
     },
+    "StripeConfigurationInput":{
+      "type":"structure",
+      "members":{
+        "restrictedKey":{
+          "shape":"DefaultStripeRestrictedKeyType",
+          "documentation":"<p>The restricted key value, supplied inline. Use this when AgentCore should own the secret (MANAGED): the service stores the value in a service-linked Secrets Manager secret. Mutually exclusive with restrictedKeyConfig.</p>"
+        },
+        "restrictedKeySource":{
+          "shape":"SecretSourceType",
+          "documentation":"<p>Who owns the Secrets Manager secret: MANAGED for AgentCore, EXTERNAL for the merchant. Optional — supply restrictedKey inline and MANAGED is implied, matching CoinbaseCDP and StripePrivy.</p>"
+        },
+        "restrictedKeyConfig":{
+          "shape":"SecretReference",
+          "documentation":"<p>Secrets Manager reference to a restricted key the merchant owns (EXTERNAL). Preferred over restrictedKey: the value never travels through this API, so it stays out of the CloudTrail request body and out of shell history. Mutually exclusive with restrictedKey.</p>"
+        },
+        "publishableKey":{
+          "shape":"StripePublishableKeyType",
+          "documentation":"<p>Stripe publishable key (pk_live_* or pk_test_*). Optional. Public by Stripe's design, so it is stored as a plain attribute on the provider record, never in Secrets Manager. Its mode must match the restricted key's (pk_test_ with rk_test_, pk_live_ with rk_live_).</p>"
+        }
+      },
+      "documentation":"<p>Stripe configuration - a restricted key the merchant creates in the Stripe Dashboard. Stripe documents these as restricted API keys: https://docs.stripe.com/keys/restricted-api-keys</p> <p>The key is supplied only as a Secrets Manager reference. AgentCore accepts a restricted key (<code>rk_live_*</code> or <code>rk_test_*</code>) and rejects a secret key (<code>sk_*</code>) or a publishable key (<code>pk_*</code>). Rotate by pointing restrictedKeyConfig at a new secret version.</p>"
+    },
+    "StripeConfigurationOutput":{
+      "type":"structure",
+      "required":["restrictedKeyArn"],
+      "members":{
+        "restrictedKeyArn":{
+          "shape":"Secret",
+          "documentation":"<p>Secrets Manager ARN of the restricted key. Always present: a MANUAL provider either points at the merchant's own secret (EXTERNAL) or at the service-linked secret AgentCore wrote (MANAGED).</p>"
+        },
+        "restrictedKeyJsonKey":{
+          "shape":"SecretJsonKeyType",
+          "documentation":"<p>The key within the Secrets Manager secret's JSON payload that holds the restricted key. Present only when the secret stores the value under a named key rather than as the whole payload.</p>"
+        },
+        "restrictedKeySource":{
+          "shape":"SecretSourceType",
+          "documentation":"<p>Where the restricted key is stored: MANAGED (inline) or EXTERNAL (Secrets Manager reference).</p>"
+        },
+        "connectedAccountId":{
+          "shape":"StripeConnectedAccountIdType",
+          "documentation":"<p>The Stripe account the restricted key belongs to.</p> <p>Reserved, and not populated yet: resolving it needs a Stripe GET /v1/account call the service does not make. Treat it as server-written and immutable — no request member sets it, and an update carries the stored value forward untouched. The check that a rotated key still belongs to the same Stripe account is NOT implemented, so do not rely on this field as a control.</p>"
+        },
+        "publishableKey":{
+          "shape":"StripePublishableKeyType",
+          "documentation":"<p>Stripe publishable key stored on the provider record. Present only when the merchant supplied one at create/update. Public by design, so it is echoed in plaintext, not as a secret ARN.</p>"
+        }
+      },
+      "documentation":"<p>Stripe configuration output with secret ARNs Stripe configuration output for a MANUAL provider.</p> <p>Scoped to MANUAL on purpose. A QUICK_CREATE provider holds an OAuth access and refresh token and no restricted key, so it needs its own output shape rather than reusing this one — sharing it would leave a caller unable to tell which credential members to expect, since neither shape carries a mode discriminator.</p>"
+    },
+    "StripeConnectedAccountIdType":{
+      "type":"string",
+      "max":128,
+      "min":1,
+      "pattern":"acct_[a-zA-Z0-9]+"
+    },
     "StripePrivyAppIdType":{
       "type":"string",
       "max":512,
@@ -21936,6 +23719,13 @@
         }
       },
       "documentation":"<p>Stripe Privy configuration output with secret ARNs.</p>"
+    },
+    "StripePublishableKeyType":{
+      "type":"string",
+      "documentation":"<p>Stripe publishable key (pk_live_* or pk_test_*). Not @sensitive: a publishable key is public by Stripe's design and is sent to browsers to initialize the Payment Element.</p>",
+      "max":512,
+      "min":1,
+      "pattern":"pk_(live|test)_[A-Za-z0-9]+"
     },
     "SubmitRegistryRecordForApprovalRequest":{
       "type":"structure",
@@ -22104,6 +23894,27 @@
         }
       },
       "documentation":"<p>Input for summary override consolidation configuration in a memory strategy.</p>"
+    },
+    "SvidCredentialProvider":{
+      "type":"structure",
+      "members":{
+        "audiences":{
+          "shape":"JWTSvidAudienceList",
+          "documentation":"<p>The intended recipient of the web identity token. This value populates the <code>aud</code> claim in the JWT and should identify the service or application that will validate and use the token. The external service should verify this claim to ensure the token was intended for their use. Currently, you can specify only one audience.</p>"
+        },
+        "signingAlgorithm":{
+          "shape":"SvidSigningAlgorithm",
+          "documentation":"<p>The cryptographic algorithm to use for signing the JSON Web Token (JWT). Valid values:</p> <ul> <li> <p> <code>RS256</code> - RSA with SHA-256</p> </li> <li> <p> <code>ES384</code> - ECDSA using the P-384 curve with SHA-384</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>A JSON Web Token SVID (JWT-SVID) credential provider for gateway authentication. This structure contains the configuration for authenticating with the target endpoint using a JWT-SVID that represents the gateway's workload identity, scoped to the audience that you specify.</p>"
+    },
+    "SvidSigningAlgorithm":{
+      "type":"string",
+      "enum":[
+        "RS256",
+        "ES384"
+      ]
     },
     "SynchronizationConfiguration":{
       "type":"structure",
@@ -22360,11 +24171,23 @@
     "TargetTrafficSplitEntry":{
       "type":"structure",
       "required":[
+        "targetName",
         "name",
-        "weight",
-        "targetName"
+        "weight"
       ],
       "members":{
+        "targetName":{
+          "shape":"TargetName",
+          "documentation":"<p>The name of the target to route traffic to.</p>"
+        },
+        "model":{
+          "shape":"ConcreteModelId",
+          "documentation":"<p>The model ID to send to the target for this variant. Supported only for inference targets. If you don't specify a model, the gateway sends the model from the original request.</p>"
+        },
+        "fallback":{
+          "shape":"Fallback",
+          "documentation":"<p>The fallback configuration for this variant. Supported only for inference targets.</p>"
+        },
         "name":{
           "shape":"TargetTrafficSplitEntryNameString",
           "documentation":"<p>The name of this traffic split variant.</p>"
@@ -22372,10 +24195,6 @@
         "weight":{
           "shape":"TargetTrafficSplitEntryWeightInteger",
           "documentation":"<p>The percentage of traffic to route to this variant.</p>"
-        },
-        "targetName":{
-          "shape":"TargetName",
-          "documentation":"<p>The name of the target to route traffic to.</p>"
         },
         "description":{
           "shape":"TargetTrafficSplitEntryDescriptionString",
@@ -22800,6 +24619,67 @@
       "type":"structure",
       "members":{}
     },
+    "UpdateAgentInsightStoreRequest":{
+      "type":"structure",
+      "required":["agentInsightStoreId"],
+      "members":{
+        "clientToken":{
+          "shape":"ClientToken",
+          "documentation":"<p>A unique, case-sensitive identifier to ensure that the API request completes no more than one time. If you don't specify this field, a value is randomly generated for you. If this token matches a previous request, the service ignores the request, but doesn't return an error. For more information, see <a href=\"https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Run_Instance_Idempotency.html\">Ensuring idempotency</a>.</p>",
+          "idempotencyToken":true
+        },
+        "agentInsightStoreId":{
+          "shape":"AgentInsightStoreId",
+          "documentation":"<p>Specifies the unique identifier of the Agent Insight Store to update.</p>",
+          "location":"uri",
+          "locationName":"agentInsightStoreId"
+        },
+        "enablementStatus":{
+          "shape":"AgentInsightStoreEnablementStatus",
+          "documentation":"<p>Specifies whether the Agent Insight Store accepts new Agent Insights. If you don't specify this parameter, the store's current enablement setting remains unchanged.</p>"
+        },
+        "encryptionConfiguration":{
+          "shape":"AgentInsightStoreEncryptionConfiguration",
+          "documentation":"<p>Specifies the encryption mode and key configuration to use for new Agent Insights. If you don't specify this parameter, the store's current encryption configuration remains unchanged.</p>"
+        }
+      }
+    },
+    "UpdateAgentInsightStoreResponse":{
+      "type":"structure",
+      "required":[
+        "agentInsightStoreArn",
+        "agentInsightStoreId",
+        "status",
+        "enablementStatus",
+        "updatedAt"
+      ],
+      "members":{
+        "agentInsightStoreArn":{
+          "shape":"AgentInsightStoreArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the updated Agent Insight Store.</p>"
+        },
+        "agentInsightStoreId":{
+          "shape":"AgentInsightStoreId",
+          "documentation":"<p>The unique identifier of the updated Agent Insight Store.</p>"
+        },
+        "status":{
+          "shape":"AgentInsightStoreStatus",
+          "documentation":"<p>The lifecycle status of the Agent Insight Store after the update request. Valid values:</p> <dl> <dt>ACTIVE</dt> <dd> <p>The store is available.</p> </dd> <dt>UPDATING</dt> <dd> <p>The service is applying a requested change.</p> </dd> <dt>INACTIVE</dt> <dd> <p>The store does not accept new Agent Insights.</p> </dd> <dt>ERROR</dt> <dd> <p>The store requires intervention.</p> </dd> </dl>"
+        },
+        "enablementStatus":{
+          "shape":"AgentInsightStoreEnablementStatus",
+          "documentation":"<p>Specifies whether the Agent Insight Store accepts new Agent Insights after the update request.</p>"
+        },
+        "updatedAt":{
+          "shape":"Timestamp",
+          "documentation":"<p>The date and time when the Agent Insight Store was last updated.</p>"
+        },
+        "failureReason":{
+          "shape":"AgentInsightStoreFailureReason",
+          "documentation":"<p>Describes the failure that prevented the Agent Insight Store from reaching its requested lifecycle status.</p>"
+        }
+      }
+    },
     "UpdateAgentRuntimeEndpointRequest":{
       "type":"structure",
       "required":[
@@ -22912,10 +24792,17 @@
           "shape":"RequestHeaderConfiguration",
           "documentation":"<p>The updated configuration for HTTP request headers that will be passed through to the runtime.</p>"
         },
-        "protocolConfiguration":{"shape":"ProtocolConfiguration"},
+        "protocolConfiguration":{
+          "shape":"ProtocolConfiguration",
+          "documentation":"<p>The updated protocol configuration for the AgentCore Runtime, including the protocol, port, and path on which the agent server is available.</p>"
+        },
         "lifecycleConfiguration":{
           "shape":"LifecycleConfiguration",
           "documentation":"<p>The updated life cycle configuration for the AgentCore Runtime.</p>"
+        },
+        "hooksConfiguration":{
+          "shape":"RuntimeHooksConfiguration",
+          "documentation":"<p>The updated lifecycle hooks configuration for the AgentCore Runtime.</p>"
         },
         "metadataConfiguration":{
           "shape":"RuntimeMetadataConfiguration",
@@ -22937,10 +24824,26 @@
           "shape":"PlatformVersion",
           "documentation":"<p>The updated version of the runtime platform to use for the AgentCore Runtime.</p>"
         },
+        "allowedPorts":{
+          "shape":"AllowedPorts",
+          "documentation":"<p>The updated additional ports on the AgentCore Runtime that are reachable through the runtime's session URL. Specify one to five non-overlapping entries, each containing either a single port or an inclusive port range. Ports must be between <code>8000</code> and <code>12000</code>, excluding the reserved port <code>8443</code>.</p>"
+        },
+        "resourceConfigurations":{
+          "shape":"ResourceConfigurations",
+          "documentation":"<p>The updated resource configurations for the AgentCore Runtime. You can specify at most one resource configuration.</p>"
+        },
         "clientToken":{
           "shape":"ClientToken",
           "documentation":"<p>A unique, case-sensitive identifier to ensure idempotency of the request.</p>",
           "idempotencyToken":true
+        },
+        "cpuConfigurations":{
+          "shape":"CpuConfigurations",
+          "documentation":"<p>The CPU configurations for the AgentCore Runtime. Immutable after creation. Supported only with Runtime platform version V2.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of a workload identity template to replace the runtime's current template. You can change the template only on a runtime that was created with one; a runtime created without a template can't have one added. Omit this field to keep the runtime's current template. The new template must be in your own account or owned by your organization, and you need the <code>iam:PassWorkloadIdentityTemplate</code> permission to pass it.</p>"
         }
       }
     },
@@ -22966,6 +24869,10 @@
         "workloadIdentityDetails":{
           "shape":"WorkloadIdentityDetails",
           "documentation":"<p>The workload identity details for the updated AgentCore Runtime.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the workload identity template that the updated AgentCore Runtime uses.</p>"
         },
         "agentRuntimeVersion":{
           "shape":"AgentRuntimeVersion",
@@ -23587,6 +25494,14 @@
         "wafConfiguration":{
           "shape":"WafConfiguration",
           "documentation":"<p>The updated Amazon Web Services WAF configuration for the gateway.</p>"
+        },
+        "domainOverride":{
+          "shape":"DomainOverride",
+          "documentation":"<p>The updated public domain names that the gateway advertises in its OAuth discovery URLs instead of the inbound Host header. Specify this when clients reach the gateway through your own proxy or custom domain.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The updated Amazon Resource Name (ARN) of the IAM workload identity template for the gateway. The template defines the workload identity format of the gateway and grants permission for the gateway to render the workload identity.</p>"
         }
       }
     },
@@ -23686,6 +25601,14 @@
         "wafConfiguration":{
           "shape":"WafConfiguration",
           "documentation":"<p>The Amazon Web Services WAF configuration for the gateway.</p>"
+        },
+        "domainOverride":{
+          "shape":"DomainOverride",
+          "documentation":"<p>The public domain names that the gateway advertises in its OAuth discovery URLs instead of the inbound Host header.</p>"
+        },
+        "workloadIdentityTemplateArn":{
+          "shape":"WorkloadIdentityTemplateArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the IAM workload identity template for the gateway. The template defines the workload identity format of the gateway and grants permission for the gateway to render the workload identity.</p>"
         }
       }
     },
@@ -24060,7 +25983,7 @@
         },
         "eventExpiryDuration":{
           "shape":"UpdateMemoryInputEventExpiryDurationInteger",
-          "documentation":"<p>The number of days after which memory events will expire, between 7 and 365 days.</p>"
+          "documentation":"<p>The number of days after which memory events expire, between 7 and 3650 days.</p>"
         },
         "memoryExecutionRoleArn":{
           "shape":"Arn",
@@ -24092,7 +26015,7 @@
     "UpdateMemoryInputEventExpiryDurationInteger":{
       "type":"integer",
       "box":true,
-      "max":365,
+      "max":3650,
       "min":3
     },
     "UpdateMemoryOutput":{
@@ -24510,6 +26433,10 @@
         "description":{
           "shape":"UpdatedDescription",
           "documentation":"<p>The new description for the policy engine.</p>"
+        },
+        "policyInformationProviderConfiguration":{
+          "shape":"UpdatePolicyInformationProviderConfigurations",
+          "documentation":"<p>Specifies the changes to make to the third-party guardrail providers registered on the policy engine, keyed by provider ID. Only the providers and fields that you include change. For each provider ID, do one of the following:</p> <ul> <li> <p>To register the provider or change its configuration, set the <code>providerConfiguration</code> field of the entry.</p> </li> <li> <p>To remove the provider from the policy engine, send an empty object as the entry. You can't remove a provider while a policy in the policy engine depends on it.</p> </li> </ul> <p>Valid provider IDs are <code>CheckPoint</code>, <code>Netskope</code>, <code>PromptSecurity</code>, <code>Rubrik</code>, and <code>Zscaler</code>. You can't include the built-in <code>BedrockGuardrails</code> provider in this map.</p>"
         }
       }
     },
@@ -24560,8 +26487,33 @@
         "statusReasons":{
           "shape":"PolicyStatusReasons",
           "documentation":"<p>Additional information about the update status.</p>"
+        },
+        "policyInformationProviderConfiguration":{
+          "shape":"PolicyInformationProviderConfigurations",
+          "documentation":"<p>The guardrail providers registered on the policy engine after the update, keyed by provider ID, including the built-in <code>BedrockGuardrails</code> provider.</p>"
         }
       }
+    },
+    "UpdatePolicyInformationProviderConfiguration":{
+      "type":"structure",
+      "members":{
+        "credentialProvider":{
+          "shape":"PolicyInformationProviderCredentialProvider",
+          "documentation":"<p>The credential provider that the policy engine uses to call the provider. Specify the API key credential provider in AgentCore Identity that stores your provider API key.</p>"
+        },
+        "url":{
+          "shape":"UpdatedPolicyInformationProviderUrl",
+          "documentation":"<p>The provider URL to set. For a provider with a default URL (<code>CheckPoint</code>, <code>PromptSecurity</code>, or <code>Zscaler</code>), send an empty object to return to the default URL.</p>"
+        }
+      },
+      "documentation":"<p>Specifies the configuration fields to change for a third-party guardrail provider. Fields that you omit keep their current values. To register a provider that isn't on the policy engine yet, specify <code>credentialProvider</code> in this object.</p>"
+    },
+    "UpdatePolicyInformationProviderConfigurations":{
+      "type":"map",
+      "key":{"shape":"PolicyInformationProviderTemplateId"},
+      "value":{"shape":"UpdatedPolicyInformationProviderConfiguration"},
+      "max":7,
+      "min":1
     },
     "UpdatePolicyRequest":{
       "type":"structure",
@@ -25138,6 +27090,26 @@
       },
       "documentation":"<p>Individual MCP descriptor fields that can be updated independently.</p>"
     },
+    "UpdatedPolicyInformationProviderConfiguration":{
+      "type":"structure",
+      "members":{
+        "providerConfiguration":{
+          "shape":"UpdatePolicyInformationProviderConfiguration",
+          "documentation":"<p>The configuration fields to set for the provider. Omit this field to remove the provider from the policy engine.</p>"
+        }
+      },
+      "documentation":"<p>An update to one third-party guardrail provider on a policy engine. To register the provider or change its configuration, set the <code>providerConfiguration</code> field of this object. To remove the provider from the policy engine, send an empty object.</p>"
+    },
+    "UpdatedPolicyInformationProviderUrl":{
+      "type":"structure",
+      "members":{
+        "optionalValue":{
+          "shape":"PolicyInformationProviderUrl",
+          "documentation":"<p>The URL of your provider endpoint. For a provider with a default URL (<code>CheckPoint</code>, <code>PromptSecurity</code>, or <code>Zscaler</code>), omit this field to return to the default URL. The URL must use HTTPS and must not include a port, and its host name must match the provider:</p> <dl> <dt>CheckPoint</dt> <dd> <p> <code>api.lakera.ai</code> </p> </dd> <dt>Netskope</dt> <dd> <p>A subdomain of <code>goskope.com</code> </p> </dd> <dt>PromptSecurity</dt> <dd> <p>A subdomain of <code>prompt.security</code> </p> </dd> <dt>Rubrik</dt> <dd> <p>A Rubrik Agent Cloud webhook host name, such as <code>webhooks.air-prod.predibase.com</code> </p> </dd> <dt>Zscaler</dt> <dd> <p> <code>api.zseclipse.net</code> or a regional host name such as <code>api.us1.zseclipse.net</code> </p> </dd> </dl>"
+        }
+      },
+      "documentation":"<p>A new URL for a third-party guardrail provider. For a provider with a default URL (<code>CheckPoint</code>, <code>PromptSecurity</code>, or <code>Zscaler</code>), send an empty object to return to the default URL.</p>"
+    },
     "UpdatedServerDefinition":{
       "type":"structure",
       "members":{
@@ -25622,6 +27594,12 @@
       "max":255,
       "min":3,
       "pattern":"[A-Za-z0-9_.-]+"
+    },
+    "WorkloadIdentityTemplateArn":{
+      "type":"string",
+      "max":1011,
+      "min":1,
+      "pattern":"arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+"
     },
     "WorkloadIdentityType":{
       "type":"structure",

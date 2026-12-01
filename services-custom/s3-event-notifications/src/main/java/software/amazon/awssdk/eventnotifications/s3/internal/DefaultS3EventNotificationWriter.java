@@ -25,6 +25,7 @@ import software.amazon.awssdk.eventnotifications.s3.model.EventHoldDuration;
 import software.amazon.awssdk.eventnotifications.s3.model.GlacierEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.IntelligentTieringEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.LifecycleEventData;
+import software.amazon.awssdk.eventnotifications.s3.model.MultipartUploadEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.ObjectRetentionEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.ReplicationEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.RequestParameters;
@@ -128,6 +129,26 @@ public final class DefaultS3EventNotificationWriter implements S3EventNotificati
             writeObjectRetentionEventData(writer, rec.getObjectRetentionEventData());
         }
 
+        if (rec.getMultipartUploadEventData() != null) {
+            writeMultipartUploadEventData(writer, rec.getMultipartUploadEventData());
+        }
+
+        writer.writeEndObject();
+    }
+
+    private void writeMultipartUploadEventData(JsonWriter writer, MultipartUploadEventData multipartUploadEventData) {
+        writer.writeFieldName("multipartUploadEventData");
+        writer.writeStartObject();
+        writeStringField(writer, "uploadId", multipartUploadEventData.getUploadId());
+        if (multipartUploadEventData.getPartNumber() != null) {
+            writeNumericField(writer, "partNumber", multipartUploadEventData.getPartNumber().longValue());
+        }
+        if (multipartUploadEventData.getPartSize() != null) {
+            writeNumericField(writer, "partSize", multipartUploadEventData.getPartSize());
+        }
+        if (multipartUploadEventData.getPartETag() != null) {
+            writeStringField(writer, "partETag", multipartUploadEventData.getPartETag());
+        }
         writer.writeEndObject();
     }
 

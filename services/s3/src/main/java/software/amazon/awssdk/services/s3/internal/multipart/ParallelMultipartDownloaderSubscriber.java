@@ -99,7 +99,10 @@ public class ParallelMultipartDownloaderSubscriber
     private CompletableFuture<Integer> totalPartsFuture = new CompletableFuture<>();
 
     /**
-     * The etag of the object being downloaded.
+     * The ETag of the object being downloaded, sent as If-Match on the part requests that follow, so that all parts come
+     * from the same object. For a new download it is taken from the first part's response. When resuming, it is seeded in the
+     * constructor from the response saved in the {@link MultipartDownloadResumeContext}, so the remaining parts are pinned to
+     * the object downloaded before the pause.
      */
     private volatile String eTag;
 
@@ -172,6 +175,9 @@ public class ParallelMultipartDownloaderSubscriber
             getObjectResponse = MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest)
                                                       .map(MultipartDownloadResumeContext::response)
                                                       .orElse(null);
+            if (getObjectResponse != null) {
+                eTag = getObjectResponse.eTag();
+            }
         }
     }
 
@@ -327,16 +333,18 @@ public class ParallelMultipartDownloaderSubscriber
 
             log.debug(() -> "Completed part: 1");
             completedParts.incrementAndGet();
-            setInitialPartCountAndEtag(res);
 
-            if (!isMultipartObject(res)) {
+            if (!hasMultipleParts(res)) {
+                setInitialPartCountAndEtag(res);
+                completeSinglePartDownload(res);
                 return;
             }
 
             log.debug(() -> "Multipart object detected, performing multipart download");
-            getObjectResponse = res;
 
-            processPendingTransformers(res.partsCount());
+            // Record part 1 before setInitialPartCountAndEtag: completing totalPartsFuture can send and finish every
+            // remaining part synchronously, which completes resultFuture with getObjectResponse.
+            getObjectResponse = res;
             MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest)
                                   .ifPresent(ctx -> {
                                       ctx.addCompletedPart(1);
@@ -344,23 +352,27 @@ public class ParallelMultipartDownloaderSubscriber
                                       ctx.totalParts(res.partsCount());
                                   });
 
+            setInitialPartCountAndEtag(res);
+
+            processPendingTransformers(res.partsCount());
+
             synchronized (subscriptionLock) {
                 subscription.request(1);
             }
         });
     }
 
-    private boolean isMultipartObject(GetObjectResponse response) {
-        if (response.partsCount() == null || response.partsCount() == 1) {
-            // Single part object detected, skip multipart and complete everything now
-            log.debug(() -> "Single Part object detected, skipping multipart download");
-            synchronized (subscriptionLock) {
-                subscription.cancel();
-            }
-            resultFuture.complete(response);
-            return false;
+    private static boolean hasMultipleParts(GetObjectResponse response) {
+        return response.partsCount() != null && response.partsCount() != 1;
+    }
+
+    private void completeSinglePartDownload(GetObjectResponse response) {
+        // Single part object detected, skip multipart and complete everything now
+        log.debug(() -> "Single Part object detected, skipping multipart download");
+        synchronized (subscriptionLock) {
+            subscription.cancel();
         }
-        return true;
+        resultFuture.complete(response);
     }
 
     private void setInitialPartCountAndEtag(GetObjectResponse response) {

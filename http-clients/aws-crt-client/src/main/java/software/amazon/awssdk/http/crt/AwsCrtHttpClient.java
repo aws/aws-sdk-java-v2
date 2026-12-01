@@ -35,6 +35,7 @@ import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.crt.internal.AwsCrtClientBuilderBase;
 import software.amazon.awssdk.http.crt.internal.CrtRequestContext;
 import software.amazon.awssdk.http.crt.internal.CrtRequestExecutor;
+import software.amazon.awssdk.http.crt.internal.CrtUtils;
 import software.amazon.awssdk.utils.AttributeMap;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
 
@@ -91,16 +92,6 @@ public final class AwsCrtHttpClient extends AwsCrtHttpClientBase implements SdkH
         request.metricCollector()
                .ifPresent(metricCollector -> metricCollector.reportMetric(HTTP_CLIENT_NAME, clientName()));
 
-        /*
-         * See the note on getOrCreateConnectionPool()
-         *
-         * In particular, this returns a ref-counted object and calling getOrCreateConnectionPool
-         * increments the ref count by one.  We add a try-with-resources to release our ref
-         * once we have successfully submitted a request.  In this way, we avoid a race condition
-         * when close/shutdown is called from another thread while this function is executing (i.e.
-         * we have a pool and no one can destroy it underneath us until we've finished submitting the
-         * request)
-         */
         HttpStreamManager streamManager = getOrCreateConnectionPool(poolKey(request.httpRequest()));
         CrtRequestContext context = CrtRequestContext.builder()
                                                      .streamManager(streamManager)
@@ -147,6 +138,10 @@ public final class AwsCrtHttpClient extends AwsCrtHttpClientBase implements SdkH
                     throw (HttpException) cause;
                 }
 
+                if (CrtUtils.isMaxPendingAcquisitionsExceeded(cause)) {
+                    throw (IllegalStateException) cause;
+                }
+
                 if (cause instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                     throw new IOException("Request was cancelled", cause);
@@ -174,6 +169,21 @@ public final class AwsCrtHttpClient extends AwsCrtHttpClientBase implements SdkH
          * @return The builder of the method chaining.
          */
         AwsCrtHttpClient.Builder maxConcurrency(Integer maxConcurrency);
+
+        /**
+         * Configure the maximum number of requests to an endpoint that can wait for a connection once
+         * {@link #maxConcurrency(Integer)} connections are in use. When the limit is reached, a new request fails
+         * immediately instead of waiting.
+         *
+         * <p>
+         * By default (when this is not set), the number of waiting requests is not limited; how long each request may wait is
+         * controlled by {@link #connectionAcquisitionTimeout(Duration)}.
+         *
+         * @param maxPendingConnectionAcquires the maximum number of waiting requests per endpoint; must be positive, or
+         *                                     {@code null} to remove the limit (the default)
+         * @return The builder of the method chaining.
+         */
+        AwsCrtHttpClient.Builder maxPendingConnectionAcquires(Integer maxPendingConnectionAcquires);
 
         /**
          * Configures the number of unread bytes that can be buffered in the
@@ -353,6 +363,31 @@ public final class AwsCrtHttpClient extends AwsCrtHttpClientBase implements SdkH
          * @return this builder for method chaining
          */
         AwsCrtHttpClient.Builder minTlsVersion(TlsVersion minTlsVersion);
+
+        /**
+         * Configure whether the client trusts the certificate authorities in the trust store specified by the JSSE system
+         * properties {@code javax.net.ssl.trustStore}, {@code javax.net.ssl.trustStorePassword},
+         * {@code javax.net.ssl.trustStoreType} and {@code javax.net.ssl.trustStoreProvider}, instead of the OS trust store.
+         *
+         * <p>
+         * It's disabled by default, and the client trusts the OS trust store even when these properties are set. When enabled,
+         * the properties are read once, when the client is built. If {@code javax.net.ssl.trustStore} is not set, the client
+         * trusts the OS trust store. The trust store also applies to the TLS connection to an HTTPS proxy. The trust store is not
+         * read when {@link SdkHttpConfigurationOption#TRUST_ALL_CERTIFICATES} is enabled.
+         *
+         * <p>
+         * Unlike the Apache, Netty, and URL connection HTTP clients, which use the JDK's TLS implementation, building the client
+         * fails with an {@link IllegalStateException} if the trust store cannot be loaded (for example, the file does not exist,
+         * the password is wrong, or the store contains no certificates or more than 1024 certificates) or if
+         * {@code javax.net.ssl.trustStore} is {@code NONE}, instead of falling back to a default trust store. Certificates are
+         * validated by the native TLS implementation, so JDK validation settings such as
+         * {@code jdk.certpath.disabledAlgorithms} do not apply.
+         *
+         * @param useTrustStoreSystemProperties whether to use the trust store specified by the JSSE system properties;
+         *                                      {@code null} reverts to the default ({@code false})
+         * @return The builder of the method chaining.
+         */
+        AwsCrtHttpClient.Builder useTrustStoreSystemProperties(Boolean useTrustStoreSystemProperties);
     }
 
     /**
