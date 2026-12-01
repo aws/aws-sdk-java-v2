@@ -32,7 +32,8 @@
         <awsjavasdk.version>${project.parent.version}</awsjavasdk.version>
         <jre.version>1.8</jre.version>
         <sdk-v1.version>1.12.797</sdk-v1.version>
-        <checkstyle.skip>true</checkstyle.skip>
+        <!-- Empty default so the @{argLine} reference below resolves when JaCoCo is skipped. -->
+        <argLine></argLine>
     </properties>
 
     <build>
@@ -80,7 +81,7 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
-                        <argLine>-Dsqlite4java.library.path=${project.build.directory}/native-libs</argLine>
+                        <argLine>@{argLine} -Dsqlite4java.library.path=${project.build.directory}/native-libs</argLine>
                         <environmentVariables>
                             <DDB_LOCAL_TELEMETRY>0</DDB_LOCAL_TELEMETRY>
                         </environmentVariables>
