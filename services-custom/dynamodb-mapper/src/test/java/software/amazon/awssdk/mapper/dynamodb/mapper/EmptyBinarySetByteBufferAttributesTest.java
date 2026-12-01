@@ -16,13 +16,16 @@
 package software.amazon.awssdk.mapper.dynamodb.mapper;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -135,5 +138,23 @@ public class EmptyBinarySetByteBufferAttributesTest {
         AttributeValueUpdate attributeValueUpdate = updates.get(BINARY_SET_ATTRIBUTE);
         assertEquals(EMPTY_BINARY_SET_AV, attributeValueUpdate.value());
         assertEquals("PUT", attributeValueUpdate.actionAsString());
+    }
+
+    @Test
+    public void testSaveUsingPutWithNullInBinarySet() {
+        BinaryAttributeByteBufferClass object = new BinaryAttributeByteBufferClass();
+        object.setKey(KEY_VALUE);
+        object.setBinarySetAttribute(new HashSet<>(Arrays.asList(ByteBuffer.wrap(new byte[]{1}), null)));
+        DynamoDBMapper dynamoDBMapper = new DynamoDBMapper(mockDynamo);
+
+        dynamoDBMapper.save(object, DynamoDBMapperConfig.builder()
+                                                        .withSaveBehavior(DynamoDBMapperConfig.SaveBehavior.PUT)
+                                                        .build());
+
+        verify(mockDynamo).putItem(putItemRequestCaptor.capture());
+        List<SdkBytes> binarySet = putItemRequestCaptor.getValue().item().get(BINARY_SET_ATTRIBUTE).bs();
+        assertEquals(2, binarySet.size());
+        assertTrue(binarySet.contains(null));
+        assertTrue(binarySet.contains(SdkBytes.fromByteArray(new byte[]{1})));
     }
 }

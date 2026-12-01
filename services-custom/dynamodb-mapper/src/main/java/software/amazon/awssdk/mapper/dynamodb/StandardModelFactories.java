@@ -495,7 +495,8 @@ final class StandardModelFactories {
                 List<SdkBytes> sdkBytes =
                     new ArrayList<SdkBytes>(o.size());
                 for (ByteBuffer bb : o) {
-                    sdkBytes.add(SdkBytes.fromByteBuffer(bb));
+                    // v1 passed a null member through, and DynamoDB rejected the request.
+                    sdkBytes.add(bb == null ? null : SdkBytes.fromByteBuffer(bb));
                 }
                 return AttributeValue.createBs(sdkBytes);
             }
