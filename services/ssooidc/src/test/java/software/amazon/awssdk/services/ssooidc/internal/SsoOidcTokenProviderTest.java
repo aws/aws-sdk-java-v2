@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.awscore.internal.token.TokenManager;
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.core.exception.SdkClientException;
@@ -58,6 +59,10 @@ import software.amazon.awssdk.services.ssooidc.model.UnauthorizedClientException
 import software.amazon.awssdk.utils.BinaryUtils;
 
 public class SsoOidcTokenProviderTest {
+    private static final String EXPIRED_TOKEN_MESSAGE =
+        "The SSO token has expired and could not be refreshed. To refresh the SSO session, run aws sso login with the "
+        + "corresponding profile.";
+
     public static final String START_URL = "https://d-123.awsapps.com/start";
     public static final String REGION = "region";
     private TokenManager<SsoOidcToken> mockTokenManager;
@@ -224,8 +229,8 @@ public class SsoOidcTokenProviderTest {
         SsoOidcTokenProvider tokenProvider = getDefaultSsoOidcTokenProviderBuilder().build();
 
         assertThatThrownBy(tokenProvider::resolveToken)
-            .isInstanceOf(SdkClientException.class)
-            .hasMessage("Token is expired");
+            .isInstanceOf(SdkTokenExpiredException.class)
+            .hasMessage(EXPIRED_TOKEN_MESSAGE);
     }
 
     //        {

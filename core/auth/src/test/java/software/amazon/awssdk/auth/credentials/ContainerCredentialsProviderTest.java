@@ -453,22 +453,22 @@ public class ContainerCredentialsProviderTest {
     }
 
     /**
-     * When a refresh of credentials that have an expiration returns credentials without one, the new credentials are used and
-     * cached. Credentials that expire in 90 seconds are already in their prefetch window, so the second call refreshes them.
+     * When a refresh of credentials that have an expiration returns credentials without one, the refresh fails: the cached
+     * credentials are kept and the refresh backoff applies. Credentials that expire in 90 seconds are already in their
+     * prefetch window, so the second call refreshes them.
      */
     @Test
-    public void resolveCredentials_refreshReturnsCredentialsWithoutExpiration_usesThem() {
+    public void resolveCredentials_refreshReturnsCredentialsWithoutExpiration_keepsCachedCredentials() {
         stubFor200Response(credentialsBody("first", DateUtils.formatIso8601Date(Instant.now().plusSeconds(90))));
         assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("first");
 
         stubFor200Response(credentialsBodyWithoutExpiration("second"));
         mockServer.resetRequests();
-        AwsCredentials refreshed = credentialsProvider.resolveCredentials();
-        assertThat(refreshed.accessKeyId()).isEqualTo("second");
-        assertThat(refreshed.expirationTime()).isEmpty();
+        assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("first");
         mockServer.verify(1, getRequestedFor(urlPathEqualTo(CREDENTIALS_PATH)));
 
-        assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("second");
+        // The refresh backoff is in effect, so the endpoint is not called again.
+        assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("first");
         mockServer.verify(1, getRequestedFor(urlPathEqualTo(CREDENTIALS_PATH)));
     }
 

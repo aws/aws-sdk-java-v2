@@ -28,6 +28,8 @@ import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.useragent.BusinessMetricFeatureId;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.services.sso.SsoClient;
@@ -52,6 +54,10 @@ import software.amazon.awssdk.utils.cache.RefreshResult;
  *
  * If the credentials are not successfully updated before expiration, calls to {@link #resolveCredentials()} will block until
  * they are updated successfully.
+ *
+ * <p>If the SSO token has expired and cannot be refreshed, the provider keeps returning the cached role credentials until they
+ * expire or a service rejects them, and then throws the error from the request supplier. See
+ * {@link Builder#refreshRequest(Supplier)}. To refresh the SSO session, run {@code aws sso login}.
  *
  * Users of this provider must {@link #close()} it when they are finished using it.
  *
@@ -104,13 +110,32 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
                           .cachedValueName(ToString.create(CLASS_NAME))
                           .staleValueBehavior(ALLOW)
                           .prefetchJitterEnabled(false)
-                          .nonRecoverableErrorPredicate(
-                              e -> e instanceof ExpiredTokenException || e instanceof UnauthorizedException);
+                          .nonRecoverableErrorPredicate(SsoCredentialsProvider::isNonRecoverableError)
+                          .nonRecoverableWhenExpiredErrorPredicate(SsoCredentialsProvider::isExpiredSsoToken);
         if (builder.asyncCredentialUpdateEnabled) {
             cacheBuilder.prefetchStrategy(new NonBlocking(ASYNC_THREAD_NAME));
         }
 
         this.credentialCache = cacheBuilder.build();
+    }
+
+    /**
+     * Returns {@code true} for refresh failures that are non-recoverable whether or not role credentials are cached: SSO
+     * rejected the token ({@link UnauthorizedException}), or the token is missing or malformed (an
+     * {@link ExpiredTokenException} that is not for an expired token, see {@link #isExpiredSsoToken(RuntimeException)}).
+     */
+    private static boolean isNonRecoverableError(RuntimeException e) {
+        return e instanceof UnauthorizedException || (e instanceof ExpiredTokenException && !isExpiredSsoToken(e));
+    }
+
+    /**
+     * Returns {@code true} if the refresh failed because the SSO token has expired and could not be refreshed. The failure is
+     * non-recoverable only once the cached role credentials have expired: until then they still authorize requests, so they
+     * are used, and the refresh backoff applies.
+     */
+    private static boolean isExpiredSsoToken(RuntimeException e) {
+        return e instanceof SdkTokenExpiredException
+               || (e instanceof ExpiredTokenException && e.getCause() instanceof SdkTokenExpiredException);
     }
 
     /**
@@ -136,6 +161,7 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
         notNull(request, "GetRoleCredentialsRequest can't be null.");
 
         RoleCredentials roleCredentials = ssoClient.getRoleCredentials(request).roleCredentials();
+        Instant expiration = roleCredentialsExpiration(roleCredentials);
         AwsSessionCredentials sessionCredentials = AwsSessionCredentials.builder()
                                                                         .accessKeyId(roleCredentials.accessKeyId())
                                                                         .secretAccessKey(roleCredentials.secretAccessKey())
@@ -143,7 +169,25 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
                                                                         .accountId(request.accountId())
                                                                         .providerName(this.providerName)
                                                                         .build();
-        return new SessionCredentialsHolder(sessionCredentials, Instant.ofEpochMilli(roleCredentials.expiration()));
+        return new SessionCredentialsHolder(sessionCredentials, expiration);
+    }
+
+    /**
+     * Returns the expiration of the role credentials, or throws if the response has none. The SSO service model marks the
+     * expiration as optional, and its default value of 0 (1970-01-01) is treated as missing too. The provider cannot cache
+     * credentials without an expiration, so a response without one is a failed fetch or refresh.
+     */
+    private static Instant roleCredentialsExpiration(RoleCredentials roleCredentials) {
+        if (roleCredentials == null) {
+            throw SdkClientException.create("The SSO GetRoleCredentials response did not include role credentials (member "
+                                            + "'roleCredentials').");
+        }
+        Long expiration = roleCredentials.expiration();
+        if (expiration == null || expiration == 0) {
+            throw SdkClientException.create("The SSO GetRoleCredentials response did not include an expiration for the role "
+                                            + "credentials (member 'roleCredentials.expiration').");
+        }
+        return Instant.ofEpochMilli(expiration);
     }
 
     /**
@@ -266,6 +310,11 @@ public final class SsoCredentialsProvider implements AwsCredentialsProvider, Sdk
         /**
          * Similar to {@link #refreshRequest(GetRoleCredentialsRequest)}, but takes a {@link Supplier} to supply the request to
          * SSO.
+         *
+         * <p>If the supplier throws the error that the SDK's SSO token providers, such as {@code SsoOidcTokenProvider}, throw
+         * when the SSO token has expired and cannot be refreshed, either directly or as the cause of an
+         * {@link ExpiredTokenException}, the provider keeps returning the cached role credentials until they expire or a
+         * service rejects them, and then throws that error.
          */
         Builder refreshRequest(Supplier<GetRoleCredentialsRequest> getRoleCredentialsRequestSupplier);
 

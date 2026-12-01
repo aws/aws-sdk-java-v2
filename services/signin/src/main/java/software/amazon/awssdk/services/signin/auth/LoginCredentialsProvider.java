@@ -436,8 +436,9 @@ public final class LoginCredentialsProvider implements
         // CachedSupplier skips the invalidation, because the cached credentials have a different key or a refresh holds its
         // lock. That is harmless: the recorded key forces a Sign-In call only if the token file still holds it when a refresh
         // runs, and otherwise that refresh clears it. A refresh already in progress may have checked for a rejection before the
-        // key was recorded and return the rejected credentials; the next rejection of them then invalidates the cache again,
-        // and the refresh that follows calls the Sign-In service.
+        // key was recorded and return the rejected credentials. CachedSupplier treats that refresh as failed if the rejection
+        // is recorded before it checks the fetched credentials. Otherwise the next rejection invalidates the cache again.
+        // Either way, the next refresh calls the Sign-In service.
         String rejectedKey = identity.accessKeyId();
         rejectedAccessKeyId.set(rejectedKey);
         credentialCache.invalidate(cachedCreds -> rejectedKey.equals(cachedCreds.accessKeyId()));

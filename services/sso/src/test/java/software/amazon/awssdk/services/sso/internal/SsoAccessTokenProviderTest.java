@@ -32,6 +32,8 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
+import software.amazon.awssdk.services.sso.auth.ExpiredTokenException;
 
 /**
  * Check if the behavior of {@link SsoAccessTokenProvider} is correct while consuming different formats of cached token
@@ -81,7 +83,9 @@ public class SsoAccessTokenProviderTest {
         SsoAccessTokenProvider provider = new SsoAccessTokenProvider(
             prepareTestCachedTokenFile(tokenFile, GENERATED_TOKEN_FILE_NAME));
         assertThatThrownBy(() -> provider.resolveToken().token())
-            .hasMessageContaining("expired or is otherwise invalid");
+            .isInstanceOf(ExpiredTokenException.class)
+            .hasMessageContaining("expired or is otherwise invalid")
+            .hasNoCause();
     }
 
     @Test
@@ -118,7 +122,9 @@ public class SsoAccessTokenProviderTest {
         SsoAccessTokenProvider provider = new SsoAccessTokenProvider(
             prepareTestCachedTokenFile(tokenFile, GENERATED_TOKEN_FILE_NAME));
         assertThatThrownBy(() -> provider.resolveToken().token()).hasMessageContaining("The SSO session associated with this profile "
-                                                                              + "has expired or is otherwise invalid.");
+                                                                              + "has expired or is otherwise invalid.")
+                                                                 .isInstanceOf(ExpiredTokenException.class)
+                                                                 .hasCauseInstanceOf(SdkTokenExpiredException.class);
     }
 
     @Test
