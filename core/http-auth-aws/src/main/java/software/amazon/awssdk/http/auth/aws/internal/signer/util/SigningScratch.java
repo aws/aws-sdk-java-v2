@@ -36,14 +36,16 @@ import software.amazon.awssdk.annotations.SdkTestInternalApi;
  * Reusable working memory for one SigV4 signing step: a text buffer, its encoded bytes, a SHA-256 digest, an
  * HMAC-SHA256 {@link Mac}, a payload read buffer, and the header list being canonicalized.
  *
- * <p>Instances come from a bounded pool of 32 instances, or one per processor on hosts with more than 32.
+ * <p>Instances come from a bounded pool of 32 instances, or of the processor count rounded up to a power of two on
+ * hosts with more than 32.
  * {@link #acquire()} never blocks: when the pool is empty it creates a new instance, and {@link #release()} drops an
  * instance when the pool is full. An instance belongs to one caller between acquire and release and must not be retained
  * or shared after release.
  *
  * <p>Release overwrites the text and encoded bytes, which held the canonical request and string to sign (including any
  * session token), and shrinks buffers that one large request grew. It does not clear the payload read buffer, because
- * the payload remains in the request being signed.
+ * the payload remains in the request being signed. The {@link Mac} keeps the last signing key, as the per-thread
+ * {@code Mac} in {@link SigningAlgorithm} does; {@link V4SigningKeyCache} holds the same keys.
  */
 @SdkInternalApi
 @NotThreadSafe

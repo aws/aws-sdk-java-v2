@@ -254,7 +254,6 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
                            + "Use HTTPS to sign the payload.");
         }
 
-        // Treat the payload as unsigned if async should, otherwise use the normal check for payload signing.
         return checksummer(inputs, !shouldTreatAsUnsigned && inputs.isPayloadSigning);
     }
 
@@ -294,8 +293,8 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
 
     // TODO: remove this once we consolidate the behavior for plaintext HTTP signing for sync and async
     private static V4PayloadSigner v4PayloadAsyncSigner(SigningInputs inputs, V4Properties properties) {
-        // Event streams decide payload signing the same way as sync. Otherwise, async treats some plain HTTP requests as
-        // unsigned to maintain current behavior.
+        // Event streams decide payload signing the same way as sync. Otherwise, async treats a payload-signed,
+        // chunk-encoded request over plain HTTP as unsigned.
         return v4PayloadSigner(inputs, !asyncShouldTreatAsUnsigned(inputs) && inputs.isPayloadSigning, properties);
     }
 
