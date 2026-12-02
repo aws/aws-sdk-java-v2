@@ -176,6 +176,10 @@ public final class SsoOidcTokenProvider implements SdkTokenProvider, SdkAutoClos
         return expiration.isAfter(now.plus(staleTime));
     }
 
+    private static boolean canRefresh(SsoOidcToken token) {
+        return token.clientId() != null && token.clientSecret() != null && token.refreshToken() != null;
+    }
+
     private static void validateToken(SsoOidcToken token) {
         Validate.notNull(token.token(), "token cannot be null");
         Validate.notNull(token.expirationTime(), "expirationTime cannot be null");
@@ -240,6 +244,11 @@ public final class SsoOidcTokenProvider implements SdkTokenProvider, SdkAutoClos
 
             if (isWithinRefreshWindow(baseToken, staleTime)
                 && isWithinRefreshWindow(baseToken, prefetchTime)) {
+                return baseToken;
+            }
+
+            if (!canRefresh(baseToken)) {
+                // Without a client registration and refresh token, the token is used until it expires.
                 return baseToken;
             }
 

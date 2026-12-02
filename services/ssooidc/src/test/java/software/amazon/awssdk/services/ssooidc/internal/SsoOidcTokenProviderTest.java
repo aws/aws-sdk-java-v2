@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -296,6 +297,7 @@ public class SsoOidcTokenProviderTest {
         SsoOidcToken ssoOidcToken = SsoOidcToken.builder()
                                                 .startUrl(START_URL)
                                                 .accessToken("cachedtoken").clientId("client").clientSecret("secret")
+                                                .refreshToken("refreshtoken")
                                                 .expiresAt(Instant.parse("2021-12-25T13:00:00Z"))
                                                 .build();
         when(ssoOidcClient.createToken(any(CreateTokenRequest.class)))
@@ -321,6 +323,7 @@ public class SsoOidcTokenProviderTest {
         SsoOidcToken ssoOidcToken = SsoOidcToken.builder()
                                                 .startUrl(START_URL)
                                                 .accessToken("cachedtoken").clientId("client").clientSecret("secret")
+                                                .refreshToken("refreshtoken")
                                                 .expiresAt(Instant.parse("2021-12-25T13:00:00Z"))
                                                 .build();
 
@@ -506,6 +509,41 @@ public class SsoOidcTokenProviderTest {
         return CreateTokenResponse.builder().accessToken(
             "serviceToken").expiresIn(3600).refreshToken(
             "refreshedToken");
+    }
+
+    private static Stream<Function<SsoOidcToken.Builder, SsoOidcToken.Builder>> missingRefreshMetadata() {
+        return Stream.of(b -> b.clientId(null), b -> b.clientSecret(null), b -> b.refreshToken(null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("missingRefreshMetadata")
+    void resolveToken_whenTokenInRefreshWindowCannotBeRefreshed_returnsTokenWithoutCreateToken(
+        Function<SsoOidcToken.Builder, SsoOidcToken.Builder> removeMetadata) {
+        SsoOidcToken diskToken = removeMetadata.apply(getDefaultTokenBuilder()
+                                                          .expiresAt(Instant.now().plus(Duration.ofMinutes(2))))
+                                               .build();
+        mockTokenManager.storeToken(diskToken);
+
+        SdkToken resolvedToken = getDefaultSsoOidcTokenProviderBuilder().build().resolveToken();
+
+        assertThat(resolvedToken.token()).isEqualTo(diskToken.token());
+        verify(ssoOidcClient, never()).createToken(any(CreateTokenRequest.class));
+    }
+
+    @ParameterizedTest
+    @MethodSource("missingRefreshMetadata")
+    void resolveToken_whenExpiredTokenCannotBeRefreshed_throwsTokenExpiredWithoutCreateToken(
+        Function<SsoOidcToken.Builder, SsoOidcToken.Builder> removeMetadata) {
+        mockTokenManager.storeToken(removeMetadata.apply(getDefaultTokenBuilder()
+                                                             .expiresAt(Instant.now().minusSeconds(2)))
+                                                  .build());
+
+        SsoOidcTokenProvider tokenProvider = getDefaultSsoOidcTokenProviderBuilder().build();
+
+        assertThatThrownBy(tokenProvider::resolveToken)
+            .isInstanceOf(SdkTokenExpiredException.class)
+            .hasMessage(EXPIRED_TOKEN_MESSAGE);
+        verify(ssoOidcClient, never()).createToken(any(CreateTokenRequest.class));
     }
 
     private SsoOidcToken.Builder getDefaultTokenBuilder() {
