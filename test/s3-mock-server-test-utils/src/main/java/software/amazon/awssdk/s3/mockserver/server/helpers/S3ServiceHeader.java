@@ -18,9 +18,11 @@ package software.amazon.awssdk.s3.mockserver.server.helpers;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.server.Response;
 
 public final class S3ServiceHeader {
@@ -28,7 +30,8 @@ public final class S3ServiceHeader {
     public static final Instant LAST_MODIFIED = Instant.parse("2025-09-01T00:00:00Z");
 
     public static final Set<String> NAMES =
-            Immutable.setOf("date", "server", "x-amz-request-id", "x-amz-id-2", "last-modified");
+            Collections.unmodifiableSet(new LinkedHashSet<>(
+                    Arrays.asList("date", "server", "x-amz-request-id", "x-amz-id-2", "last-modified")));
 
     private static final DateTimeFormatter HTTP_DATE =
             DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US)
@@ -45,7 +48,7 @@ public final class S3ServiceHeader {
         return builder
                 .header("Date", HTTP_DATE.format(LAST_MODIFIED))
                 .header("Server", "AmazonS3")
-                .header("x-amz-request-id", "WIRETAPMOCKREQID0")
+                .header("x-amz-request-id", "MOCKSERVERMOCKREQID0")
                 .header("x-amz-id-2", "aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVyLXZhbHVl");
     }
 }

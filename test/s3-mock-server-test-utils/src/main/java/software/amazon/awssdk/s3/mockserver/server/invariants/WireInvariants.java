@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,9 +27,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
 import software.amazon.awssdk.s3.mockserver.helpers.ByteArrays;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.invariants.Invariant;
 import software.amazon.awssdk.s3.mockserver.invariants.Observation;
 import software.amazon.awssdk.s3.mockserver.invariants.ObservationSink;
@@ -42,15 +43,16 @@ public final class WireInvariants {
     private static final Pattern PART = Pattern.compile("<Part>(.*?)</Part>", Pattern.DOTALL);
     private static final Pattern PART_NUMBER = Pattern.compile("<PartNumber>\\s*(\\d+)\\s*</PartNumber>");
     private static final Pattern ETAG = Pattern.compile("<ETag>(.*?)</ETag>", Pattern.DOTALL);
+    private static final Pattern ERROR_DOCUMENT = Pattern.compile("\\s*(?:<\\?xml[^>]*\\?>\\s*)?<Error>");
     private static final Pattern COPY_RANGE = Pattern.compile("bytes=(\\d+)-(\\d+)");
 
     private WireInvariants() {
     }
 
     public static void check(List<CapturedExchange> history, Collection<?> sources, ObservationSink sink) {
-        List<CapturedExchange> settled = history.stream().filter(CapturedExchange::settled).collect(Immutable.toList());
+        List<CapturedExchange> settled = history.stream().filter(CapturedExchange::settled).collect(Collectors.toList());
         List<Payload> payloads = sources.stream().filter(Payload.class::isInstance).map(Payload.class::cast)
-                .collect(Immutable.toList());
+                .collect(Collectors.toList());
         SourceBinder binder = new SourceBinder(payloads);
         checkDeclaredLengths(settled, sink);
         checkAttempts(settled, binder, sink);
@@ -102,7 +104,7 @@ public final class WireInvariants {
     }
 
     private static void checkOneCall(List<CapturedExchange> attempts, SourceBinder binder, ObservationSink sink) {
-        List<CapturedExchange> complete = attempts.stream().filter(WireInvariants::bodyReadInFull).collect(Immutable.toList());
+        List<CapturedExchange> complete = attempts.stream().filter(WireInvariants::bodyReadInFull).collect(Collectors.toList());
         if (complete.isEmpty()) {
             return;
         }
@@ -115,7 +117,7 @@ public final class WireInvariants {
             if (!eachIsADifferentWholeSource(complete, binder)) {
                 sink.record(new Observation(Invariant.ATTEMPTS_CARRY_THE_SAME_BYTES,
                         "attempts of " + describe(complete.get(0)) + " carried different bodies: "
-                                + complete.stream().map(WireInvariants::bodySummary).collect(Immutable.toList())));
+                                + complete.stream().map(WireInvariants::bodySummary).collect(Collectors.toList())));
             }
             return;
         }
@@ -152,7 +154,7 @@ public final class WireInvariants {
         for (CapturedExchange e : settled) {
             CapturedRequest r = e.request();
             if (isPutObject(r) && answered2xx(e) && bodyReadInFull(e)) {
-                bindStored(Immutable.listOf(r), describe(e), binder, sink);
+                bindStored(Collections.singletonList(r), describe(e), binder, sink);
             }
         }
         for (CapturedExchange complete : settled) {
@@ -161,7 +163,7 @@ public final class WireInvariants {
                 continue;
             }
             List<CapturedRequest> parts = checkCompletedParts(complete, settled, sink);
-            if (parts != null && answered2xx(complete)) {
+            if (parts != null && answered2xx(complete) && !answeredWithAnError(complete)) {
                 bindStored(parts, describe(complete), binder, sink);
             }
         }
@@ -289,7 +291,7 @@ public final class WireInvariants {
             return false;
         }
         for (Map.Entry<String, List<String>> q : r.queryParameters().entrySet()) {
-            boolean marker = "x-id".equals(q.getKey()) && q.getValue().equals(Immutable.listOf("PutObject"));
+            boolean marker = "x-id".equals(q.getKey()) && q.getValue().equals(Collections.singletonList("PutObject"));
             if (!marker && !q.getKey().startsWith("X-Amz-")) {
                 return false;
             }
@@ -315,6 +317,10 @@ public final class WireInvariants {
 
     private static boolean answered2xx(CapturedExchange e) {
         return e.response() != null && e.response().statusCode() / 100 == 2;
+    }
+
+    private static boolean answeredWithAnError(CapturedExchange e) {
+        return ERROR_DOCUMENT.matcher(new String(responseBody(e.response()), StandardCharsets.UTF_8)).lookingAt();
     }
 
     private static boolean isAwsChunked(CapturedRequest r) {

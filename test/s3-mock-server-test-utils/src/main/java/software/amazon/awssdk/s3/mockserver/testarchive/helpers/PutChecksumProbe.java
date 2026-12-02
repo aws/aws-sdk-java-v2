@@ -28,7 +28,7 @@ public final class PutChecksumProbe {
 
     public static final String KEY = "put-checksum-test";
 
-    public static final String PAYLOAD_TEXT = "hello from wiretap durability checksum";
+    public static final String PAYLOAD_TEXT = "hello from mockserver durability checksum";
 
     public static final String PAYLOAD_CRC32 = Payload.ofString(PAYLOAD_TEXT).crc32Base64();
 

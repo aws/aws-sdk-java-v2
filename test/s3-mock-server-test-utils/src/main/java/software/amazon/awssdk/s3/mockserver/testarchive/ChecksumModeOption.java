@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.s3.mockserver.testarchive;
 
+import java.util.Arrays;
+import java.util.Collections;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -28,6 +30,11 @@ public enum ChecksumModeOption {
 
     ChecksumModeOption(String label) {
         this.label = label;
+    }
+
+    public static Dimension<ChecksumModeOption> both() {
+        return Dimension.of("checksumMode", ChecksumModeOption::label,
+                Collections.unmodifiableList(Arrays.asList(ENABLED, UNSET)));
     }
 
     public String label() {

@@ -20,10 +20,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.s3.mockserver.client.ClientConfig;
 import software.amazon.awssdk.s3.mockserver.client.feature.Category;
 import software.amazon.awssdk.s3.mockserver.client.feature.Feature;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public final class PairwiseCombiner {
 
@@ -129,7 +129,7 @@ public final class PairwiseCombiner {
             }
             combos = next;
         }
-        return combos.stream().map(ClientConfig::new).collect(Immutable.toList());
+        return combos.stream().map(ClientConfig::new).collect(Collectors.toList());
     }
 
     public static List<ClientConfig> combine(List<Axis> crossed, List<Axis> pairwiseAxes) {
@@ -150,11 +150,11 @@ public final class PairwiseCombiner {
     public static List<PartialAssignment> pairwise(List<Axis> pairwiseAxes) {
         List<Axis> varying = pairwiseAxes.stream()
                 .filter(a -> !nonDefaultCategories(a).isEmpty())
-                .collect(Immutable.toList());
+                .collect(Collectors.toList());
         if (varying.size() < 2) {
             return cartesian(pairwiseAxes).stream()
                     .map(c -> new PartialAssignment(new LinkedHashMap<>(c.entries())))
-                    .collect(Immutable.toList());
+                    .collect(Collectors.toList());
         }
 
         List<PartialAssignment> rows = new ArrayList<>();
@@ -185,6 +185,6 @@ public final class PairwiseCombiner {
         Class<?> defaultClass = axis.defaultCategory().getClass();
         return axis.categories().stream()
                 .filter(c -> c.getClass() != defaultClass)
-                .collect(Immutable.toList());
+                .collect(Collectors.toList());
     }
 }

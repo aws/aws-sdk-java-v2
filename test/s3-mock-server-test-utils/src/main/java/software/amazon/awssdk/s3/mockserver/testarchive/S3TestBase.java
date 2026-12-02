@@ -15,45 +15,55 @@
 
 package software.amazon.awssdk.s3.mockserver.testarchive;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.fail;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.fail;
+
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.AfterEach;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.function.Executable;
+import org.opentest4j.TestAbortedException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.s3.mockserver.client.ClientBuildFailed;
 import software.amazon.awssdk.s3.mockserver.client.ClientBuilder;
 import software.amazon.awssdk.s3.mockserver.client.ClientBuilds;
 import software.amazon.awssdk.s3.mockserver.client.ClientConfig;
 import software.amazon.awssdk.s3.mockserver.client.ClientSuccessOrFailure;
 import software.amazon.awssdk.s3.mockserver.client.ConfiguredClient;
 import software.amazon.awssdk.s3.mockserver.client.HttpClient;
+import software.amazon.awssdk.s3.mockserver.client.KnownRefusal;
+import software.amazon.awssdk.s3.mockserver.client.MockTransport;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
 import software.amazon.awssdk.s3.mockserver.client.SyncOverAsync;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
+import software.amazon.awssdk.s3.mockserver.client.feature.transport.HttpClientFeature;
 import software.amazon.awssdk.s3.mockserver.invariants.Destination;
 import software.amazon.awssdk.s3.mockserver.invariants.Invariant;
 import software.amazon.awssdk.s3.mockserver.invariants.Observation;
 import software.amazon.awssdk.s3.mockserver.invariants.ObservationSink;
 import software.amazon.awssdk.s3.mockserver.server.CapturedExchange;
+import software.amazon.awssdk.s3.mockserver.server.CapturedRequest;
 import software.amazon.awssdk.s3.mockserver.server.S3RequestFilters;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
+import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPoint;
+import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPointRegistry;
+import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
 import software.amazon.awssdk.s3.mockserver.server.invariants.DestinationCheck;
 import software.amazon.awssdk.s3.mockserver.server.invariants.WireInvariants;
 import software.amazon.awssdk.s3.mockserver.testarchive.helpers.AccountRegionalBucket;
@@ -62,12 +72,14 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 
-@ExtendWith(WiretapLifecycle.class)
+@ExtendWith({ MockServerLifecycle.class, RunClients.class, WireChecks.class })
 public abstract class S3TestBase {
 
     private static final Logger LOG = LogManager.getLogger(S3TestBase.class);
 
-    private static final List<String> CLIENT_THREAD_PREFIXES = Immutable.listOf("sdk-", "in-memory-http-");
+    private static final int NO_PORT = -1;
+
+    private static final String SDK_THREAD_PREFIX = "sdk-";
 
     private static final long CLIENT_THREAD_END_MILLIS = 10_000;
 
@@ -75,14 +87,23 @@ public abstract class S3TestBase {
             AwsBasicCredentials.create("AROA123456789EXAMPLE",
                     "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"));
 
+    private static final String MOCK_ACCESS_POINT_NAME = "sdk-testing-ap";
+
+    private static final String MOCK_ACCESS_POINT_ALIAS =
+            MOCK_ACCESS_POINT_NAME + "-0000000000000000000000000000000000" + S3Host.ALIAS_SUFFIX;
+
     private static final long LATE_REQUEST_TIMEOUT_MILLIS = 5_000;
 
     private static final long SETTLE_IDLE_MILLIS = 1_000;
     private static final long SETTLE_TIMEOUT_MILLIS = 15_000;
 
-    private S3Wiretap wiretap;
+    private S3Server server;
 
     private ObservationSink sink;
+
+    private Map<String, Object> declaredBeforeIterations = Collections.emptyMap();
+
+    private RunClients.Clients runClients;
 
     private Iteration iteration;
 
@@ -136,73 +157,95 @@ public abstract class S3TestBase {
         }
     }
 
-    void attachWiretap(S3Wiretap attached) {
-        this.wiretap = attached;
+    void attachRunClients(RunClients.Clients clients) {
+        this.runClients = clients;
+    }
+
+    RunClients.Clients runClients() {
+        return runClients;
+    }
+
+    void attachMockServer(S3Server attached) {
+        this.server = attached;
     }
 
     void attachSink(ObservationSink opened) {
         this.sink = opened;
-        S3Wiretap mine = wiretap;
+        S3Server mine = server;
         opened.destinationCheck(destination ->
                 DestinationCheck.check(destination, mine.servedVersions(), mine.history(), opened));
     }
 
     protected final void expectInvariantViolation(Invariant invariant, String finding, String detailMarker) {
-        if (!getClass().getPackage().getName().equals(S3TestBase.class.getPackage().getName() + ".provocation")) {
+        if (!getClass().getPackage().getName().equals(S3TestBase.class.getPackage().getName() + ".concurrency.provocation")) {
             throw new IllegalStateException(getClass().getName()
-                    + " may not pin an invariant: only classes in the testarchive.provocation package may");
+                    + " may not pin an invariant: only classes in the testarchive.concurrency.provocation package may");
         }
         expectedViolations.computeIfAbsent(invariant, i -> new java.util.ArrayList<>()).add(new Pin(finding, detailMarker));
     }
 
-    protected S3Wiretap.Mode mode() {
-        return S3Wiretap.Mode.MOCK;
-    }
-
     protected String bucket() {
-        return target().name();
+        return AccountRegionalBucket.MOCK.name();
     }
 
     protected String versionedBucket() {
-        return versionedTarget().name();
+        return AccountRegionalBucket.MOCK_VERSIONED.name();
     }
 
     protected Region region() {
-        return target().region();
+        return AccountRegionalBucket.MOCK.region();
     }
 
-    private AccountRegionalBucket target() {
-        return mode() == S3Wiretap.Mode.FORWARD
-                ? AccountRegionalBucket.resolved()
-                : AccountRegionalBucket.MOCK;
+    protected ResolvedTarget target(S3Target target) {
+        Objects.requireNonNull(target, "target");
+        switch (target.kind()) {
+            case S3_ACCESS_POINT:
+                return ResolvedTarget.of(target, AccessPoint.of(MOCK_ACCESS_POINT_NAME,
+                        AccountRegionalBucket.MOCK.accountId(), region().id(), MOCK_ACCESS_POINT_ALIAS, bucket()));
+            default:
+                throw new IllegalArgumentException("no MOCK access point for a target of kind " + target.kind());
+        }
     }
 
-    private AccountRegionalBucket versionedTarget() {
-        return mode() == S3Wiretap.Mode.FORWARD
-                ? AccountRegionalBucket.resolvedVersioned()
-                : AccountRegionalBucket.MOCK_VERSIONED;
+    protected final AccessPointRegistry accessPoints() {
+        java.util.Set<AccessPoint> accessPoints = new java.util.LinkedHashSet<>();
+        for (S3Target target : S3Target.values()) {
+            accessPoints.add(target(target).accessPoint());
+        }
+        return AccessPointRegistry.of(accessPoints.toArray(new AccessPoint[0]));
     }
 
-    @AfterEach
-    void resetWiretap() {
-        java.util.List<CapturedExchange> leftover = wiretap.exchanges();
-        int unmatched = wiretap.unmatchedInterceptorCount();
-        java.util.List<String> unmatchedMock = wiretap.unmatchedMockRequests();
+    protected Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport() {
+        return null;
+    }
+
+    protected List<CapturedExchange> wireHistory() {
+        return server.history();
+    }
+
+    void resetMockServer() {
+        java.util.List<CapturedExchange> leftover;
+        java.util.List<String> unmatchedMock;
         ObservationSink checked;
         try {
-            checked = checkInvariants();
+            try {
+                leftover = server.exchanges();
+                unmatchedMock = server.unmatchedMockRequests();
+            } finally {
+                checked = checkInvariants();
+            }
         } finally {
-            wiretap.reset();
+            server.reset();
         }
-        List<Observation> observed = checked == null ? Immutable.listOf() : checked.observations();
-        Map<Invariant, Long> checkCounts = checked == null ? Immutable.mapOf() : checked.checkCounts();
-        List<Observation> invariants = observed.stream().filter(o -> !pinned(o)).collect(Immutable.toList());
+        List<Observation> observed = checked == null ? Collections.emptyList() : checked.observations();
+        Map<Invariant, Long> checkCounts = checked == null ? Collections.emptyMap() : checked.checkCounts();
+        List<Observation> invariants = observed.stream().filter(o -> !pinned(o)).collect(Collectors.toList());
         List<String> unmetExpectations = new java.util.ArrayList<>();
         List<String> uncheckedPins = new java.util.ArrayList<>();
         expectedViolations.forEach((invariant, pins) -> {
             if (checkCounts.getOrDefault(invariant, 0L) == 0) {
                 uncheckedPins.add(invariant.label() + " is pinned ("
-                        + String.join(", ", pins.stream().map(Pin::finding).distinct().collect(Immutable.toList()))
+                        + String.join(", ", pins.stream().map(Pin::finding).distinct().collect(Collectors.toList()))
                         + ") but was not checked");
                 return;
             }
@@ -212,10 +255,10 @@ public abstract class S3TestBase {
         });
         observed.stream().filter(this::pinned).forEach(o -> LOG.info("runtime-checks pinned: {}", o));
         expectedViolations.clear();
-        List<String> unrun = checked == null ? Immutable.listOf() : checked.harnessErrors();
+        List<String> unrun = checked == null ? Collections.emptyList() : checked.harnessErrors();
         IllegalStateException harness = null;
         try {
-            assertLedgerAccountedFor(leftover, unmatched, unmatchedMock);
+            assertLedgerAccountedFor(leftover, unmatchedMock);
         } catch (IllegalStateException ledger) {
             harness = ledger;
         }
@@ -256,14 +299,14 @@ public abstract class S3TestBase {
         try {
             List<CapturedExchange> history = null;
             try {
-                history = wiretap.history();
+                history = wireHistory();
                 WireInvariants.check(history, mine.sources(), mine);
             } catch (RuntimeException e) {
                 mine.harnessError("the wire checks failed: " + e);
             }
-            for (Destination destination : history == null ? Immutable.<Destination>listOf() : mine.destinations()) {
+            for (Destination destination : history == null ? Collections.<Destination>emptyList() : mine.destinations()) {
                 try {
-                    DestinationCheck.check(destination, wiretap.servedVersions(), history, mine);
+                    DestinationCheck.check(destination, server.servedVersions(), history, mine);
                 } catch (RuntimeException e) {
                     mine.harnessError(destination.path() + " could not be judged: " + e);
                 }
@@ -278,7 +321,7 @@ public abstract class S3TestBase {
     }
 
     private boolean pinned(Observation o) {
-        return expectedViolations.getOrDefault(o.invariant(), Immutable.listOf()).stream().anyMatch(pin -> matches(pin, o));
+        return expectedViolations.getOrDefault(o.invariant(), Collections.emptyList()).stream().anyMatch(pin -> matches(pin, o));
     }
 
     private static boolean matches(Pin pin, Observation o) {
@@ -292,11 +335,10 @@ public abstract class S3TestBase {
         return message.toString();
     }
 
-    private static void assertLedgerAccountedFor(List<CapturedExchange> leftover, int unmatched,
-                                                 List<String> unmatchedMock) {
+    private static void assertLedgerAccountedFor(List<CapturedExchange> leftover, List<String> unmatchedMock) {
         if (!unmatchedMock.isEmpty()) {
             throw new IllegalStateException(unmatchedMock.size()
-                    + " MOCK request(s) had no matching mock response (answered 500) — the test"
+                    + " MOCK request(s) had no matching mock response (answered 501 on MockS3, 500 in memory) — the test"
                     + " did not program a response for them: " + unmatchedMock);
         }
         if (!leftover.isEmpty()) {
@@ -306,22 +348,27 @@ public abstract class S3TestBase {
                     + " (unaccounted/leaked traffic): "
                     + (leftover.size() - inFlight) + " settled, " + inFlight + " still in flight "
                     + leftover.stream().map(e -> e.request().method() + " " + e.request().path()
-                            + " " + e.state()).collect(Immutable.toList())
+                            + " " + e.state()).collect(Collectors.toList())
                     + (inFlight > 0
                     ? ". A test that deliberately abandons a response must still clear the ledger with"
                     + " its terminal assertion (assertTotalRequests / assertSettledRequestCount) —"
-                    + " clearing detaches the exchange, so the wiretap may finish with it afterwards."
-                    : ""));
-        }
-        if (unmatched > 0) {
-            throw new IllegalStateException(unmatched
-                    + " registered interceptor(s) never matched any request"
-                    + " (check the matcher's method and path)");
+                    + " clearing detaches the exchange, so the server may finish with it afterwards."
+                    : "")
+                    + closingNote());
         }
     }
 
-    protected S3Wiretap wiretap() {
-        return wiretap;
+    private static String closingNote() {
+        java.util.Set<String> closing = RunClients.stillClosing();
+        return closing.isEmpty() ? "" : ". Earlier rows' clients were still closing and may have sent it: " + closing;
+    }
+
+    boolean hasMockServer() {
+        return server != null;
+    }
+
+    protected S3Server mockServer() {
+        return server;
     }
 
     protected void assertTotalRequests(int expected) {
@@ -330,54 +377,75 @@ public abstract class S3TestBase {
 
     protected void assertTotalRequests(int expected, boolean awaitLate) {
         if (awaitLate) {
-            wiretap.awaitExchangeCount(expected, S3Wiretap.Inclusion.REGISTERED,
+            server.awaitExchangeCount(expected, S3Server.Inclusion.REGISTERED,
                     LATE_REQUEST_TIMEOUT_MILLIS);
         }
-        assertEquals(expected, wiretap.requestCount(),
-                () -> "unexpected request count; requests were: " + wiretap.requests());
-        wiretap.clearExchanges();
+        assertThat(server.requestCount()).as(() -> "unexpected request count; requests were: " + server.requests())
+                .isEqualTo(expected);
+        server.clearExchanges();
     }
 
     protected void assertSettledRequestCount(int expected) {
-        wiretap.awaitExchangeCount(expected, S3Wiretap.Inclusion.SETTLED, LATE_REQUEST_TIMEOUT_MILLIS);
-        wiretap.awaitQuiescence(SETTLE_IDLE_MILLIS, SETTLE_TIMEOUT_MILLIS);
+        server.awaitExchangeCount(expected, S3Server.Inclusion.SETTLED, LATE_REQUEST_TIMEOUT_MILLIS);
+        server.awaitQuiescence(SETTLE_IDLE_MILLIS, SETTLE_TIMEOUT_MILLIS);
         assertTotalRequests(expected);
     }
 
     protected void awaitWireQuiescence() {
-        wiretap.awaitQuiescence(SETTLE_IDLE_MILLIS, SETTLE_TIMEOUT_MILLIS);
+        server.awaitQuiescence(SETTLE_IDLE_MILLIS, SETTLE_TIMEOUT_MILLIS);
     }
 
     protected AwsCredentialsProvider credentials() {
-        return mode() == S3Wiretap.Mode.FORWARD
-                ? AccountRegionalBucket.credentials()
-                : DUMMY_CREDS;
+        return DUMMY_CREDS;
     }
 
     protected S3Client syncClient(HttpClient.Type type) {
         return clientBuilder(type).buildSync();
     }
 
-    protected S3AsyncClient asyncClient(HttpClient.Type type) {
-        if (!type.isAsync()) {
-            throw new IllegalArgumentException("Not an async type: " + type);
+    protected S3Client syncClient(ClientConfig config) {
+        S3Client built;
+        ClientBuilder builder = rowBuilder();
+        try {
+            built = config.buildSync(builder);
+        } catch (RuntimeException e) {
+            throw unbuildable(config, e);
         }
-        ClientBuilder builder = clientBuilder(type);
-        return type == HttpClient.Type.CRT_CREATE
-                ? builder.buildCrtAsync()
-                : builder.buildAsync();
+        return (S3Client) keep(built);
+    }
+
+    protected S3AsyncClient asyncClient(ClientConfig config) {
+        HttpClient.Type type = config.value(HttpClientFeature.class);
+        if (!type.isAsync()) {
+            throw new IllegalStateException("asyncClient(config) needs an async HTTP client, and the row's"
+                    + " configuration [" + config.describe() + "] selects " + type);
+        }
+        S3AsyncClient built;
+        ClientBuilder builder = rowBuilder();
+        try {
+            built = config.buildAsync(builder);
+        } catch (RuntimeException e) {
+            throw unbuildable(config, e);
+        }
+        return (S3AsyncClient) keep(built);
     }
 
     private ClientBuilder newBuilder() {
-        ClientBuilder builder = new ClientBuilder(wiretap.port())
+        Optional<MockTransport> transport = MockTransport.installed();
+        ClientBuilder builder = new ClientBuilder(transport.isPresent() ? NO_PORT : server.port())
                 .credentials(credentials())
                 .region(region());
+        builder.setSyncTransport(syncTransport());
         Iteration current = iteration;
         if (current != null) {
             builder.onBuilt(current.clients::add);
         }
-        builder.setInMemoryTransport(RowRepeater.isInstalled());
+        builder.setMockTransportClient(transport.map(t -> t.asyncHttpClient(server)).orElse(null));
         return builder;
+    }
+
+    public static boolean mockTransportRun() {
+        return MockTransport.installed().isPresent();
     }
 
     protected ClientBuilder clientBuilder(HttpClient.Type type) {
@@ -390,90 +458,92 @@ public abstract class S3TestBase {
         return builder;
     }
 
-    protected S3Client putClient(HttpClient.Type type) {
-        return type.isAsync() ? new SyncOverAsync(asyncClient(type)) : syncClient(type);
-    }
-
     protected static boolean isManagedCrt(S3AsyncClient client) {
         return CallerFutures.unwrap(client).getClass().getSimpleName().contains("Crt");
     }
 
-    BuildOutcome buildConfigured(ClientConfig config, Class<?> paramType) {
-        if (paramType == ClientBuildFailed.class) {
-            return buildExpectingFailure(config);
-        }
-        if (paramType == ClientSuccessOrFailure.class) {
-            return buildEither(config);
-        }
-        ClientBuilder builder = newBuilder();
+    protected ConfiguredClient client(ClientConfig config) {
+        ConfiguredClient built;
+        ClientBuilder builder = rowBuilder();
         try {
-            if (paramType == ConfiguredClient.class) {
-                return BuildOutcome.value(config.buildConfigured(builder));
+            built = config.buildConfigured(builder);
+        } catch (RuntimeException e) {
+            throw unbuildable(config, e);
+        }
+        return (ConfiguredClient) keep(built);
+    }
+
+    protected ClientSuccessOrFailure buildEither(ClientConfig config) {
+        return (ClientSuccessOrFailure) keep(ClientBuilds.buildEither(config, rowBuilder()));
+    }
+
+    protected Payload payload(int size) {
+        return Payload.ofSize(size);
+    }
+
+    private ClientBuilder rowBuilder() {
+        ClientBuilder builder = newBuilder();
+        if (iteration == null) {
+            RunClients.Clients clients = runClients;
+            if (clients == null) {
+                throw new IllegalStateException(getClass().getName() + " builds a row's client outside a test that"
+                        + " RunClients prepared (S3TestBase's @ExtendWith), so nothing would close it");
             }
-            Object client = paramType == S3AsyncClient.class
-                    ? config.buildAsync(builder)
-                    : config.buildSync(builder);
-            return BuildOutcome.value(client);
-        } catch (RuntimeException e) {
-            ClientBuilds.rethrowIfEnvironmentFailure(config, e);
-            return BuildOutcome.skip("skipped: config [" + config.describe()
-                    + "] is not a buildable combination: " + e.getMessage());
+            builder.onBuilt(clients::add);
+        }
+        return builder;
+    }
+
+    private Object keep(Object client) {
+        Iteration current = iteration;
+        return current != null ? recorded(client, current.futures) : client;
+    }
+
+    private static RuntimeException unbuildable(ClientConfig config, RuntimeException e) {
+        ClientBuilds.rethrowIfEnvironmentFailure(config, e);
+        Optional<KnownRefusal> refusal = KnownRefusal.explaining(config, e);
+        if (!refusal.isPresent()) {
+            return new IllegalStateException("building config [" + config.describe() + "] threw, and no KnownRefusal"
+                    + " covers this configuration with that message: " + e, e);
+        }
+        return new UnbuildableCombination("skipped: config [" + config.describe()
+                + "] is not a buildable combination (" + refusal.get() + "): " + e.getMessage(), e);
+    }
+
+    public static final class UnbuildableCombination extends TestAbortedException {
+        private static final long serialVersionUID = 1L;
+
+        UnbuildableCombination(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
-    private BuildOutcome buildEither(ClientConfig config) {
-        ClientBuilder builder = newBuilder();
-        return BuildOutcome.value(ClientBuilds.buildEither(config, builder));
-    }
-
-    private BuildOutcome buildExpectingFailure(ClientConfig config) {
-        ClientBuilder builder = newBuilder();
-        S3Client client;
-        try {
-            client = config.buildSync(builder);
-        } catch (RuntimeException e) {
-            ClientBuilds.rethrowIfEnvironmentFailure(config, e);
-            return BuildOutcome.value(new ClientBuildFailed(config, e));
-        }
-        try {
-            client.close();
-        } catch (RuntimeException e) {
-            LOG.debug("best-effort close of a throwaway client failed", e);
-        }
-        return BuildOutcome.skip("skipped: config [" + config.describe()
-                + "] builds successfully; a ClientBuildFailed test covers only failing combos");
-    }
-
-    void runRepeated(RowRepeater repeater, String row, Method method, List<Object> resolved, ClientConfig config,
-                     Class<?> paramType, int payloadSize) throws Throwable {
-        resolved.forEach(S3TestBase::closeIfClient);
+    public final void runIteration(String row, Runnable body) {
         if (sink != null) {
+            declaredBeforeIterations = sink.sourcesByKey();
             sink.close();
             sink = null;
         }
-        repeater.repeat(row, () -> runIteration(row, method, resolved, config, paramType, payloadSize));
-    }
-
-    private void runIteration(String row, Method method, List<Object> resolved, ClientConfig config,
-                              Class<?> paramType, int payloadSize) {
-        attachSink(ObservationSink.open(row));
+        ObservationSink opened = ObservationSink.open(row);
+        opened.carrySources(declaredBeforeIterations);
+        attachSink(opened);
         Iteration current = new Iteration();
         iteration = current;
         java.util.Set<Thread> before = Thread.getAllStackTraces().keySet();
         Throwable failure = null;
         try {
-            Object[] args = iterationArguments(method.getParameterTypes(), resolved, payloadSize,
-                    () -> recorded(buildOrThrow(config, paramType), current.futures));
-            method.setAccessible(true);
-            method.invoke(this, args);
-        } catch (InvocationTargetException e) {
-            failure = e.getCause();
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            failure = e;
+            body.run();
+        } catch (Throwable t) {
+            failure = t;
         }
+        finishIteration(current, before, failure);
+    }
+
+    private void finishIteration(Iteration current, java.util.Set<Thread> before, Throwable bodyFailure) {
+        Throwable failure = bodyFailure;
         try {
             checkAfterTheTest(current, before);
-            resetWiretap();
+            resetMockServer();
         } catch (RuntimeException | AssertionError e) {
             if (failure == null) {
                 failure = e;
@@ -500,26 +570,6 @@ public abstract class S3TestBase {
         }
     }
 
-    static Object[] iterationArguments(Class<?>[] types, List<Object> resolved, int payloadSize,
-                                       java.util.function.Supplier<Object> client) {
-        Object[] args = new Object[types.length];
-        for (int i = 0; i < types.length; i++) {
-            if (isClientParameter(types[i])) {
-                args[i] = client.get();
-            } else if (types[i] == Payload.class) {
-                args[i] = Payload.ofSize(payloadSize);
-            } else {
-                args[i] = resolved.get(i);
-            }
-        }
-        return args;
-    }
-
-    private static boolean isClientParameter(Class<?> type) {
-        return type == S3Client.class || type == S3AsyncClient.class || type == ConfiguredClient.class
-                || type == ClientBuildFailed.class || type == ClientSuccessOrFailure.class;
-    }
-
     private static Object recorded(Object argument, CallerFutures futures) {
         if (argument instanceof ConfiguredClient && ((ConfiguredClient) argument).asyncClient() != null) {
             ConfiguredClient c = (ConfiguredClient) argument;
@@ -541,7 +591,7 @@ public abstract class S3TestBase {
         long closedNanos = System.nanoTime();
         current.clients.forEach(S3TestBase::closeIfClient);
         for (Thread t : Thread.getAllStackTraces().keySet()) {
-            if (before.contains(t) || CLIENT_THREAD_PREFIXES.stream().noneMatch(t.getName()::startsWith)) {
+            if (before.contains(t) || clientThreadPrefixes().stream().noneMatch(t.getName()::startsWith)) {
                 continue;
             }
             mine.checked(Invariant.CLIENT_THREADS_END_AT_CLOSE);
@@ -556,11 +606,11 @@ public abstract class S3TestBase {
             if (t.isAlive()) {
                 mine.record(new Observation(Invariant.CLIENT_THREADS_END_AT_CLOSE, "thread " + t.getName()
                         + " is still alive " + CLIENT_THREAD_END_MILLIS + " ms after the client was closed, in "
-                        + Arrays.stream(t.getStackTrace()).limit(8).map(String::valueOf).collect(Immutable.toList())));
+                        + Arrays.stream(t.getStackTrace()).limit(8).map(String::valueOf).collect(Collectors.toList())));
             }
         }
-        List<CapturedExchange> wire = new java.util.ArrayList<>(wiretap.history());
-        wiretap.exchanges().stream().filter(CapturedExchange::inFlight).forEach(wire::add);
+        List<CapturedExchange> wire = new java.util.ArrayList<>(wireHistory());
+        server.exchanges().stream().filter(CapturedExchange::inFlight).forEach(wire::add);
         for (CapturedExchange e : wire) {
             mine.checked(Invariant.CLIENT_THREADS_END_AT_CLOSE);
             if (e.startNanos() > closedNanos) {
@@ -580,17 +630,41 @@ public abstract class S3TestBase {
             if (e.startNanos() > last.getAsLong() && e.startNanos() <= closedNanos
                     && !S3RequestFilters.abortMultipartUpload().test(e.request())) {
                 mine.record(new Observation(Invariant.NO_REQUEST_AFTER_THE_CALLER_FUTURE, e.request().method() + " "
-                        + e.request().path() + " started after the last future the client returned completed"));
+                        + e.request().path() + queryOf(e.request())
+                        + " started after the last future the client returned completed" + handOver(e, last.getAsLong())));
             }
         }
     }
 
-    private Object buildOrThrow(ClientConfig config, Class<?> paramType) {
-        BuildOutcome outcome = buildConfigured(config, paramType);
-        if (outcome.skip()) {
-            throw new IllegalStateException("a row that built once did not build again: " + outcome.reason());
+    private static String queryOf(CapturedRequest request) {
+        StringBuilder q = new StringBuilder();
+        request.queryParameters().forEach((name, values) -> {
+            for (String v : values) {
+                q.append(q.length() == 0 ? '?' : '&').append(name);
+                if (v != null && !v.isEmpty()) {
+                    q.append('=').append(v);
+                }
+            }
+        });
+        return q.toString();
+    }
+
+    private static List<String> clientThreadPrefixes() {
+        List<String> prefixes = new ArrayList<>();
+        prefixes.add(SDK_THREAD_PREFIX);
+        MockTransport.installed().ifPresent(t -> prefixes.addAll(t.clientThreadPrefixes()));
+        return prefixes;
+    }
+
+    private static String handOver(CapturedExchange e, long completedNanos) {
+        long handed = e.handedOverNanos();
+        if (handed < 0) {
+            return "";
         }
-        return outcome.value();
+        long delta = handed - completedNanos;
+        return "; the SDK handed it to the transport " + Math.abs(delta) + " virtual ns "
+                + (delta < 0 ? "before" : "after") + " that future completed, and the transport began serving it "
+                + (e.startNanos() - completedNanos) + " virtual ns after";
     }
 
     private static void closeIfClient(Object argument) {
@@ -603,76 +677,22 @@ public abstract class S3TestBase {
         }
     }
 
-    static final class BuildOutcome {
-        private final boolean skip;
-        private final String reason;
-        private final Object value;
-
-        BuildOutcome(boolean skip, String reason, Object value) {
-            this.skip = skip;
-            this.reason = reason;
-            this.value = value;
-        }
-
-        public boolean skip() {
-            return skip;
-        }
-
-        public String reason() {
-            return reason;
-        }
-
-        public Object value() {
-            return value;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
-            }
-            if (o == null || getClass() != o.getClass()) {
-                return false;
-            }
-            BuildOutcome that = (BuildOutcome) o;
-            return skip == that.skip
-                    && Objects.equals(reason, that.reason)
-                    && Objects.equals(value, that.value);
-        }
-
-        @Override
-        public int hashCode() {
-            int result = Objects.hashCode(skip);
-            result = 31 * result + Objects.hashCode(reason);
-            result = 31 * result + Objects.hashCode(value);
-            return result;
-        }
-
-        @Override
-        public String toString() {
-            return "BuildOutcome[skip=" + skip + ", reason=" + reason + ", value=" + value + "]";
-        }
-
-        static BuildOutcome value(Object value) {
-            return new BuildOutcome(false, null, value);
-        }
-
-        static BuildOutcome skip(String reason) {
-            return new BuildOutcome(true, reason, null);
-        }
-    }
-
-    protected static void expectS3Error(String errorCode, Executable action) {
-        Throwable thrown = assertThrows(Throwable.class, action);
-        Throwable cause = thrown instanceof CompletionException && thrown.getCause() != null
+    protected static void expectS3Error(String errorCode, ThrowingCallable action) {
+        Throwable thrown = catchThrowable(action);
+        assertThat(thrown).as("the action throws").isNotNull();
+        Throwable cause = (thrown instanceof ExecutionException || thrown instanceof CompletionException)
+                && thrown.getCause() != null
                 ? thrown.getCause()
                 : thrown;
-        S3Exception ex = assertInstanceOf(S3Exception.class, cause);
-        assertEquals(errorCode, ex.awsErrorDetails().errorCode());
+        assertThat(cause).isInstanceOf(S3Exception.class);
+        S3Exception ex = (S3Exception) cause;
+        assertThat(ex.awsErrorDetails().errorCode()).isEqualTo(errorCode);
     }
 
-    protected static <T extends Throwable> T expectThrows(Class<T> expected, Executable action) {
-        T thrown = assertThrows(expected, action);
+    protected static <T extends Throwable> T expectThrows(Class<T> expected, ThrowingCallable action) {
+        Throwable caught = catchThrowable(action);
+        assertThat(caught).isInstanceOf(expected);
+        T thrown = expected.cast(caught);
         if (!(thrown instanceof S3Exception)) {
             LOG.info("SDK rejected the request/response client-side: {}", thrown.toString());
         }

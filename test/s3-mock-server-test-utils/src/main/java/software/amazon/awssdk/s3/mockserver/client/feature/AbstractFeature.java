@@ -109,12 +109,12 @@ public abstract class AbstractFeature<T> implements Feature<T> {
                 categories.add((Category<T>) nested.getDeclaredConstructor().newInstance());
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(name() + " category " + nested.getName()
-                        + " needs a public no-arg constructor to be swept by a bare @Feature", e);
+                        + " needs a public no-arg constructor to be swept by Sweep.feature(feature)", e);
             }
         }
         if (categories.isEmpty()) {
-            throw new IllegalStateException(name() + " declares no categories, so a bare "
-                    + "@Feature naming it has nothing to sweep");
+            throw new IllegalStateException(name() + " declares no categories, so a sweep "
+                    + "naming it alone has nothing to sweep");
         }
         return categories;
     }

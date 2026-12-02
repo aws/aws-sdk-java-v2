@@ -26,12 +26,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import software.amazon.awssdk.s3.mockserver.server.MockResponder;
 import software.amazon.awssdk.s3.mockserver.server.Request;
 import software.amazon.awssdk.s3.mockserver.server.Response;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
+import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPointRegistry;
+import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3ServiceHeader;
 import software.amazon.awssdk.s3.mockserver.server.helpers.get.GetMockResponders;
 import software.amazon.awssdk.s3.mockserver.server.helpers.get.StoredObject;
@@ -40,30 +40,38 @@ public final class ListObjectsMockResponders {
 
     static final int MAX_KEYS = 1000;
 
-    private static final String TOKEN_TAG = "wiretap-mock-list:";
+    private static final String TOKEN_TAG = "mockserver-mock-list:";
 
     private static final DateTimeFormatter XML_DATE =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
                     .withZone(ZoneOffset.UTC);
 
-    private static final Pattern VIRTUAL_HOSTED_HOST =
-            Pattern.compile("^([^.]+)\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$");
-    private static final Pattern REGION_LABEL =
-            Pattern.compile("[.-]([a-z]{2}(?:-gov)?-[a-z]+-\\d+)\\.amazonaws\\.com$");
-    private static final Pattern GLOBAL_ENDPOINT = Pattern.compile("(?:^|\\.)s3\\.amazonaws\\.com$");
-
     private ListObjectsMockResponders() {
     }
 
-    public static void register(S3Wiretap wiretap, BucketListing listing) {
-        wiretap.enqueueResponder(responderFor(listing));
+    public static void register(S3Server server, BucketListing listing) {
+        register(server, listing, AccessPointRegistry.EMPTY);
+    }
+
+    public static void register(S3Server server, BucketListing listing, AccessPointRegistry accessPoints) {
+        if (!accessPoints.accessPoints().isEmpty()) {
+            server.enqueueResponder(MockResponder.of(
+                    request -> ("GET".equalsIgnoreCase(request.method()) || "HEAD".equalsIgnoreCase(request.method()))
+                            && accessPoints.refusal(request) != null,
+                    (request, body) -> accessPoints.refusal(request)));
+        }
+        server.enqueueResponder(responderFor(listing, accessPoints));
         listing.objects().forEach((key, object) ->
-                wiretap.enqueueResponder(GetMockResponders.responderFor(key, object)));
+                server.enqueueResponder(GetMockResponders.responderFor(key, object)));
     }
 
     public static MockResponder responderFor(BucketListing listing) {
+        return responderFor(listing, AccessPointRegistry.EMPTY);
+    }
+
+    public static MockResponder responderFor(BucketListing listing, AccessPointRegistry accessPoints) {
         return MockResponder.of(ListObjectsMockResponders::isListObjectsV2,
-                (request, body) -> listObjectsV2(request, listing));
+                (request, body) -> accessPoints.refusalOr(request, () -> listObjectsV2(request, listing, accessPoints)));
     }
 
     public static boolean isListObjectsV2(Request request) {
@@ -119,6 +127,10 @@ public final class ListObjectsMockResponders {
     }
 
     public static Response listObjectsV2(Request request, BucketListing listing) {
+        return listObjectsV2(request, listing, AccessPointRegistry.EMPTY);
+    }
+
+    public static Response listObjectsV2(Request request, BucketListing listing, AccessPointRegistry accessPoints) {
         if (queryParam(request, "encoding-type") != null) {
             throw new IllegalArgumentException("encoding-type is not modelled by this mock");
         }
@@ -164,7 +176,7 @@ public final class ListObjectsMockResponders {
         StringBuilder xml = new StringBuilder()
                 .append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
                 .append("<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">")
-                .append("<Name>").append(bucket(request)).append("</Name>")
+                .append("<Name>").append(bucket(request, accessPoints)).append("</Name>")
                 .append("<Prefix>").append(escape(prefix)).append("</Prefix>");
         if (startAfter != null) {
             xml.append("<StartAfter>").append(escape(startAfter)).append("</StartAfter>");
@@ -254,11 +266,10 @@ public final class ListObjectsMockResponders {
         return decoded.substring(TOKEN_TAG.length());
     }
 
-    private static String bucket(Request request) {
-        String host = host(request);
-        Matcher matcher = VIRTUAL_HOSTED_HOST.matcher(host);
-        if (matcher.matches()) {
-            return matcher.group(1);
+    private static String bucket(Request request, AccessPointRegistry accessPoints) {
+        S3Host host = S3Host.parse(host(request));
+        if (host.style() == S3Host.Style.VIRTUAL_HOSTED || host.style() == S3Host.Style.ACCESS_POINT) {
+            return accessPoints.bucket(host, host.bucket());
         }
         String path = request.path();
         int q = path.indexOf('?');
@@ -267,22 +278,18 @@ public final class ListObjectsMockResponders {
         int slash = segment.indexOf('/');
         segment = slash < 0 ? segment : segment.substring(0, slash);
         if (segment.isEmpty()) {
-            throw new IllegalArgumentException("cannot tell which bucket " + host + " " + path
+            throw new IllegalArgumentException("cannot tell which bucket " + host.host() + " " + path
                     + " lists");
         }
-        return segment;
+        return accessPoints.bucket(host, segment);
     }
 
     private static String region(Request request) {
-        String host = host(request);
-        Matcher matcher = REGION_LABEL.matcher(host);
-        if (matcher.find()) {
-            return matcher.group(1);
+        S3Host host = S3Host.parse(host(request));
+        if (host.region() == null) {
+            throw new IllegalArgumentException("cannot tell the region of endpoint " + host.host());
         }
-        if (GLOBAL_ENDPOINT.matcher(host).find()) {
-            return "us-east-1";
-        }
-        throw new IllegalArgumentException("cannot tell the region of endpoint " + host);
+        return host.region();
     }
 
     private static String host(Request request) {

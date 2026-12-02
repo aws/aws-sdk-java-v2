@@ -18,8 +18,10 @@ package software.amazon.awssdk.s3.mockserver.client;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.concurrent.CompletionException;
-import java.util.function.Supplier;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -237,6 +239,9 @@ import software.amazon.awssdk.services.s3.model.WriteGetObjectResponseResponse;
 import software.amazon.awssdk.utils.IoUtils;
 
 public final class SyncOverAsync implements S3Client {
+
+    static final long TIMEOUT_SECONDS = 30;
+
     private final S3AsyncClient delegate;
 
     public SyncOverAsync(S3AsyncClient delegate) {
@@ -245,580 +250,580 @@ public final class SyncOverAsync implements S3Client {
 
     @Override
     public PutObjectResponse putObject(PutObjectRequest request, RequestBody body) {
-        return unwrap(() -> delegate.putObject(request, toAsyncBody(body)).join());
+        return unwrap(delegate.putObject(request, toAsyncBody(body)));
     }
 
     @Override
     public <T> T getObject(GetObjectRequest request,
                            ResponseTransformer<GetObjectResponse, T> transformer) {
         ResponseBytes<GetObjectResponse> resp =
-                unwrap(() -> delegate.getObject(request, AsyncResponseTransformer.toBytes()).join());
+                unwrap(delegate.getObject(request, AsyncResponseTransformer.toBytes()));
         return applyTransformer(resp, transformer);
     }
 
     @Override
     public UploadPartResponse uploadPart(UploadPartRequest request, RequestBody body) {
-        return unwrap(() -> delegate.uploadPart(request, toAsyncBody(body)).join());
+        return unwrap(delegate.uploadPart(request, toAsyncBody(body)));
     }
 
     @Override
     public <T> T getObjectTorrent(GetObjectTorrentRequest request,
                                   ResponseTransformer<GetObjectTorrentResponse, T> transformer) {
         ResponseBytes<GetObjectTorrentResponse> resp =
-                unwrap(() -> delegate.getObjectTorrent(request, AsyncResponseTransformer.toBytes()).join());
+                unwrap(delegate.getObjectTorrent(request, AsyncResponseTransformer.toBytes()));
         return applyTransformer(resp, transformer);
     }
 
     @Override
     public WriteGetObjectResponseResponse writeGetObjectResponse(
             WriteGetObjectResponseRequest request, RequestBody body) {
-        return unwrap(() -> delegate.writeGetObjectResponse(request, toAsyncBody(body)).join());
+        return unwrap(delegate.writeGetObjectResponse(request, toAsyncBody(body)));
     }
 
     @Override
     public CopyObjectResponse copyObject(CopyObjectRequest request) {
-        return unwrap(() -> delegate.copyObject(request).join());
+        return unwrap(delegate.copyObject(request));
     }
 
     @Override
     public DeleteObjectResponse deleteObject(DeleteObjectRequest request) {
-        return unwrap(() -> delegate.deleteObject(request).join());
+        return unwrap(delegate.deleteObject(request));
     }
 
     @Override
     public DeleteObjectsResponse deleteObjects(DeleteObjectsRequest request) {
-        return unwrap(() -> delegate.deleteObjects(request).join());
+        return unwrap(delegate.deleteObjects(request));
     }
 
     @Override
     public DeleteObjectTaggingResponse deleteObjectTagging(DeleteObjectTaggingRequest request) {
-        return unwrap(() -> delegate.deleteObjectTagging(request).join());
+        return unwrap(delegate.deleteObjectTagging(request));
     }
 
     @Override
     public GetObjectAclResponse getObjectAcl(GetObjectAclRequest request) {
-        return unwrap(() -> delegate.getObjectAcl(request).join());
+        return unwrap(delegate.getObjectAcl(request));
     }
 
     @Override
     public GetObjectAttributesResponse getObjectAttributes(GetObjectAttributesRequest request) {
-        return unwrap(() -> delegate.getObjectAttributes(request).join());
+        return unwrap(delegate.getObjectAttributes(request));
     }
 
     @Override
     public GetObjectLegalHoldResponse getObjectLegalHold(GetObjectLegalHoldRequest request) {
-        return unwrap(() -> delegate.getObjectLegalHold(request).join());
+        return unwrap(delegate.getObjectLegalHold(request));
     }
 
     @Override
     public GetObjectLockConfigurationResponse getObjectLockConfiguration(
             GetObjectLockConfigurationRequest request) {
-        return unwrap(() -> delegate.getObjectLockConfiguration(request).join());
+        return unwrap(delegate.getObjectLockConfiguration(request));
     }
 
     @Override
     public GetObjectRetentionResponse getObjectRetention(GetObjectRetentionRequest request) {
-        return unwrap(() -> delegate.getObjectRetention(request).join());
+        return unwrap(delegate.getObjectRetention(request));
     }
 
     @Override
     public GetObjectTaggingResponse getObjectTagging(GetObjectTaggingRequest request) {
-        return unwrap(() -> delegate.getObjectTagging(request).join());
+        return unwrap(delegate.getObjectTagging(request));
     }
 
     @Override
     public HeadObjectResponse headObject(HeadObjectRequest request) {
-        return unwrap(() -> delegate.headObject(request).join());
+        return unwrap(delegate.headObject(request));
     }
 
     @Override
     public PutObjectAclResponse putObjectAcl(PutObjectAclRequest request) {
-        return unwrap(() -> delegate.putObjectAcl(request).join());
+        return unwrap(delegate.putObjectAcl(request));
     }
 
     @Override
     public PutObjectLegalHoldResponse putObjectLegalHold(PutObjectLegalHoldRequest request) {
-        return unwrap(() -> delegate.putObjectLegalHold(request).join());
+        return unwrap(delegate.putObjectLegalHold(request));
     }
 
     @Override
     public PutObjectLockConfigurationResponse putObjectLockConfiguration(
             PutObjectLockConfigurationRequest request) {
-        return unwrap(() -> delegate.putObjectLockConfiguration(request).join());
+        return unwrap(delegate.putObjectLockConfiguration(request));
     }
 
     @Override
     public PutObjectRetentionResponse putObjectRetention(PutObjectRetentionRequest request) {
-        return unwrap(() -> delegate.putObjectRetention(request).join());
+        return unwrap(delegate.putObjectRetention(request));
     }
 
     @Override
     public PutObjectTaggingResponse putObjectTagging(PutObjectTaggingRequest request) {
-        return unwrap(() -> delegate.putObjectTagging(request).join());
+        return unwrap(delegate.putObjectTagging(request));
     }
 
     @Override
     public RenameObjectResponse renameObject(RenameObjectRequest request) {
-        return unwrap(() -> delegate.renameObject(request).join());
+        return unwrap(delegate.renameObject(request));
     }
 
     @Override
     public RestoreObjectResponse restoreObject(RestoreObjectRequest request) {
-        return unwrap(() -> delegate.restoreObject(request).join());
+        return unwrap(delegate.restoreObject(request));
     }
 
     @Override
     public AbortMultipartUploadResponse abortMultipartUpload(AbortMultipartUploadRequest request) {
-        return unwrap(() -> delegate.abortMultipartUpload(request).join());
+        return unwrap(delegate.abortMultipartUpload(request));
     }
 
     @Override
     public CompleteMultipartUploadResponse completeMultipartUpload(
             CompleteMultipartUploadRequest request) {
-        return unwrap(() -> delegate.completeMultipartUpload(request).join());
+        return unwrap(delegate.completeMultipartUpload(request));
     }
 
     @Override
     public CreateMultipartUploadResponse createMultipartUpload(
             CreateMultipartUploadRequest request) {
-        return unwrap(() -> delegate.createMultipartUpload(request).join());
+        return unwrap(delegate.createMultipartUpload(request));
     }
 
     @Override
     public UploadPartCopyResponse uploadPartCopy(UploadPartCopyRequest request) {
-        return unwrap(() -> delegate.uploadPartCopy(request).join());
+        return unwrap(delegate.uploadPartCopy(request));
     }
 
     @Override
     public ListMultipartUploadsResponse listMultipartUploads(
             ListMultipartUploadsRequest request) {
-        return unwrap(() -> delegate.listMultipartUploads(request).join());
+        return unwrap(delegate.listMultipartUploads(request));
     }
 
     @Override
     public ListPartsResponse listParts(ListPartsRequest request) {
-        return unwrap(() -> delegate.listParts(request).join());
+        return unwrap(delegate.listParts(request));
     }
 
     @Override
     public CreateBucketResponse createBucket(CreateBucketRequest request) {
-        return unwrap(() -> delegate.createBucket(request).join());
+        return unwrap(delegate.createBucket(request));
     }
 
     @Override
     public CreateSessionResponse createSession(CreateSessionRequest request) {
-        return unwrap(() -> delegate.createSession(request).join());
+        return unwrap(delegate.createSession(request));
     }
 
     @Override
     public DeleteBucketResponse deleteBucket(DeleteBucketRequest request) {
-        return unwrap(() -> delegate.deleteBucket(request).join());
+        return unwrap(delegate.deleteBucket(request));
     }
 
     @Override
     public HeadBucketResponse headBucket(HeadBucketRequest request) {
-        return unwrap(() -> delegate.headBucket(request).join());
+        return unwrap(delegate.headBucket(request));
     }
 
     @Override
     public ListBucketsResponse listBuckets(ListBucketsRequest request) {
-        return unwrap(() -> delegate.listBuckets(request).join());
+        return unwrap(delegate.listBuckets(request));
     }
 
     @Override
     public ListDirectoryBucketsResponse listDirectoryBuckets(
             ListDirectoryBucketsRequest request) {
-        return unwrap(() -> delegate.listDirectoryBuckets(request).join());
+        return unwrap(delegate.listDirectoryBuckets(request));
     }
 
     @Override
     public ListObjectsResponse listObjects(ListObjectsRequest request) {
-        return unwrap(() -> delegate.listObjects(request).join());
+        return unwrap(delegate.listObjects(request));
     }
 
     @Override
     public ListObjectsV2Response listObjectsV2(ListObjectsV2Request request) {
-        return unwrap(() -> delegate.listObjectsV2(request).join());
+        return unwrap(delegate.listObjectsV2(request));
     }
 
     @Override
     public ListObjectVersionsResponse listObjectVersions(ListObjectVersionsRequest request) {
-        return unwrap(() -> delegate.listObjectVersions(request).join());
+        return unwrap(delegate.listObjectVersions(request));
     }
 
     @Override
     public GetBucketAccelerateConfigurationResponse getBucketAccelerateConfiguration(
             GetBucketAccelerateConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketAccelerateConfiguration(request).join());
+        return unwrap(delegate.getBucketAccelerateConfiguration(request));
     }
 
     @Override
     public PutBucketAccelerateConfigurationResponse putBucketAccelerateConfiguration(
             PutBucketAccelerateConfigurationRequest request) {
-        return unwrap(() -> delegate.putBucketAccelerateConfiguration(request).join());
+        return unwrap(delegate.putBucketAccelerateConfiguration(request));
     }
 
     @Override
     public GetBucketAclResponse getBucketAcl(GetBucketAclRequest request) {
-        return unwrap(() -> delegate.getBucketAcl(request).join());
+        return unwrap(delegate.getBucketAcl(request));
     }
 
     @Override
     public PutBucketAclResponse putBucketAcl(PutBucketAclRequest request) {
-        return unwrap(() -> delegate.putBucketAcl(request).join());
+        return unwrap(delegate.putBucketAcl(request));
     }
 
     @Override
     public GetBucketAnalyticsConfigurationResponse getBucketAnalyticsConfiguration(
             GetBucketAnalyticsConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketAnalyticsConfiguration(request).join());
+        return unwrap(delegate.getBucketAnalyticsConfiguration(request));
     }
 
     @Override
     public PutBucketAnalyticsConfigurationResponse putBucketAnalyticsConfiguration(
             PutBucketAnalyticsConfigurationRequest request) {
-        return unwrap(() -> delegate.putBucketAnalyticsConfiguration(request).join());
+        return unwrap(delegate.putBucketAnalyticsConfiguration(request));
     }
 
     @Override
     public DeleteBucketAnalyticsConfigurationResponse deleteBucketAnalyticsConfiguration(
             DeleteBucketAnalyticsConfigurationRequest request) {
-        return unwrap(() -> delegate.deleteBucketAnalyticsConfiguration(request).join());
+        return unwrap(delegate.deleteBucketAnalyticsConfiguration(request));
     }
 
     @Override
     public ListBucketAnalyticsConfigurationsResponse listBucketAnalyticsConfigurations(
             ListBucketAnalyticsConfigurationsRequest request) {
-        return unwrap(() -> delegate.listBucketAnalyticsConfigurations(request).join());
+        return unwrap(delegate.listBucketAnalyticsConfigurations(request));
     }
 
     @Override
     public GetBucketCorsResponse getBucketCors(GetBucketCorsRequest request) {
-        return unwrap(() -> delegate.getBucketCors(request).join());
+        return unwrap(delegate.getBucketCors(request));
     }
 
     @Override
     public PutBucketCorsResponse putBucketCors(PutBucketCorsRequest request) {
-        return unwrap(() -> delegate.putBucketCors(request).join());
+        return unwrap(delegate.putBucketCors(request));
     }
 
     @Override
     public DeleteBucketCorsResponse deleteBucketCors(DeleteBucketCorsRequest request) {
-        return unwrap(() -> delegate.deleteBucketCors(request).join());
+        return unwrap(delegate.deleteBucketCors(request));
     }
 
     @Override
     public GetBucketEncryptionResponse getBucketEncryption(
             GetBucketEncryptionRequest request) {
-        return unwrap(() -> delegate.getBucketEncryption(request).join());
+        return unwrap(delegate.getBucketEncryption(request));
     }
 
     @Override
     public PutBucketEncryptionResponse putBucketEncryption(
             PutBucketEncryptionRequest request) {
-        return unwrap(() -> delegate.putBucketEncryption(request).join());
+        return unwrap(delegate.putBucketEncryption(request));
     }
 
     @Override
     public DeleteBucketEncryptionResponse deleteBucketEncryption(
             DeleteBucketEncryptionRequest request) {
-        return unwrap(() -> delegate.deleteBucketEncryption(request).join());
+        return unwrap(delegate.deleteBucketEncryption(request));
     }
 
     @Override
     public GetBucketIntelligentTieringConfigurationResponse getBucketIntelligentTieringConfiguration(
             GetBucketIntelligentTieringConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketIntelligentTieringConfiguration(request).join());
+        return unwrap(delegate.getBucketIntelligentTieringConfiguration(request));
     }
 
     @Override
     public PutBucketIntelligentTieringConfigurationResponse putBucketIntelligentTieringConfiguration(
             PutBucketIntelligentTieringConfigurationRequest request) {
-        return unwrap(() -> delegate.putBucketIntelligentTieringConfiguration(request).join());
+        return unwrap(delegate.putBucketIntelligentTieringConfiguration(request));
     }
 
     @Override
     public DeleteBucketIntelligentTieringConfigurationResponse deleteBucketIntelligentTieringConfiguration(
             DeleteBucketIntelligentTieringConfigurationRequest request) {
-        return unwrap(() -> delegate.deleteBucketIntelligentTieringConfiguration(request).join());
+        return unwrap(delegate.deleteBucketIntelligentTieringConfiguration(request));
     }
 
     @Override
     public ListBucketIntelligentTieringConfigurationsResponse listBucketIntelligentTieringConfigurations(
             ListBucketIntelligentTieringConfigurationsRequest request) {
-        return unwrap(() -> delegate.listBucketIntelligentTieringConfigurations(request).join());
+        return unwrap(delegate.listBucketIntelligentTieringConfigurations(request));
     }
 
     @Override
     public GetBucketInventoryConfigurationResponse getBucketInventoryConfiguration(
             GetBucketInventoryConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketInventoryConfiguration(request).join());
+        return unwrap(delegate.getBucketInventoryConfiguration(request));
     }
 
     @Override
     public PutBucketInventoryConfigurationResponse putBucketInventoryConfiguration(
             PutBucketInventoryConfigurationRequest request) {
-        return unwrap(() -> delegate.putBucketInventoryConfiguration(request).join());
+        return unwrap(delegate.putBucketInventoryConfiguration(request));
     }
 
     @Override
     public DeleteBucketInventoryConfigurationResponse deleteBucketInventoryConfiguration(
             DeleteBucketInventoryConfigurationRequest request) {
-        return unwrap(() -> delegate.deleteBucketInventoryConfiguration(request).join());
+        return unwrap(delegate.deleteBucketInventoryConfiguration(request));
     }
 
     @Override
     public ListBucketInventoryConfigurationsResponse listBucketInventoryConfigurations(
             ListBucketInventoryConfigurationsRequest request) {
-        return unwrap(() -> delegate.listBucketInventoryConfigurations(request).join());
+        return unwrap(delegate.listBucketInventoryConfigurations(request));
     }
 
     @Override
     public GetBucketLifecycleConfigurationResponse getBucketLifecycleConfiguration(
             GetBucketLifecycleConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketLifecycleConfiguration(request).join());
+        return unwrap(delegate.getBucketLifecycleConfiguration(request));
     }
 
     @Override
     public PutBucketLifecycleConfigurationResponse putBucketLifecycleConfiguration(
             PutBucketLifecycleConfigurationRequest request) {
-        return unwrap(() -> delegate.putBucketLifecycleConfiguration(request).join());
+        return unwrap(delegate.putBucketLifecycleConfiguration(request));
     }
 
     @Override
     public DeleteBucketLifecycleResponse deleteBucketLifecycle(
             DeleteBucketLifecycleRequest request) {
-        return unwrap(() -> delegate.deleteBucketLifecycle(request).join());
+        return unwrap(delegate.deleteBucketLifecycle(request));
     }
 
     @Override
     public GetBucketLocationResponse getBucketLocation(GetBucketLocationRequest request) {
-        return unwrap(() -> delegate.getBucketLocation(request).join());
+        return unwrap(delegate.getBucketLocation(request));
     }
 
     @Override
     public GetBucketLoggingResponse getBucketLogging(GetBucketLoggingRequest request) {
-        return unwrap(() -> delegate.getBucketLogging(request).join());
+        return unwrap(delegate.getBucketLogging(request));
     }
 
     @Override
     public PutBucketLoggingResponse putBucketLogging(PutBucketLoggingRequest request) {
-        return unwrap(() -> delegate.putBucketLogging(request).join());
+        return unwrap(delegate.putBucketLogging(request));
     }
 
     @Override
     public GetBucketMetadataConfigurationResponse getBucketMetadataConfiguration(
             GetBucketMetadataConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketMetadataConfiguration(request).join());
+        return unwrap(delegate.getBucketMetadataConfiguration(request));
     }
 
     @Override
     public CreateBucketMetadataConfigurationResponse createBucketMetadataConfiguration(
             CreateBucketMetadataConfigurationRequest request) {
-        return unwrap(() -> delegate.createBucketMetadataConfiguration(request).join());
+        return unwrap(delegate.createBucketMetadataConfiguration(request));
     }
 
     @Override
     public DeleteBucketMetadataConfigurationResponse deleteBucketMetadataConfiguration(
             DeleteBucketMetadataConfigurationRequest request) {
-        return unwrap(() -> delegate.deleteBucketMetadataConfiguration(request).join());
+        return unwrap(delegate.deleteBucketMetadataConfiguration(request));
     }
 
     @Override
     public GetBucketMetadataTableConfigurationResponse getBucketMetadataTableConfiguration(
             GetBucketMetadataTableConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketMetadataTableConfiguration(request).join());
+        return unwrap(delegate.getBucketMetadataTableConfiguration(request));
     }
 
     @Override
     public CreateBucketMetadataTableConfigurationResponse createBucketMetadataTableConfiguration(
             CreateBucketMetadataTableConfigurationRequest request) {
-        return unwrap(() -> delegate.createBucketMetadataTableConfiguration(request).join());
+        return unwrap(delegate.createBucketMetadataTableConfiguration(request));
     }
 
     @Override
     public DeleteBucketMetadataTableConfigurationResponse deleteBucketMetadataTableConfiguration(
             DeleteBucketMetadataTableConfigurationRequest request) {
-        return unwrap(() -> delegate.deleteBucketMetadataTableConfiguration(request).join());
+        return unwrap(delegate.deleteBucketMetadataTableConfiguration(request));
     }
 
     @Override
     public UpdateBucketMetadataInventoryTableConfigurationResponse updateBucketMetadataInventoryTableConfiguration(
             UpdateBucketMetadataInventoryTableConfigurationRequest request) {
-        return unwrap(() -> delegate.updateBucketMetadataInventoryTableConfiguration(request).join());
+        return unwrap(delegate.updateBucketMetadataInventoryTableConfiguration(request));
     }
 
     @Override
     public UpdateBucketMetadataJournalTableConfigurationResponse updateBucketMetadataJournalTableConfiguration(
             UpdateBucketMetadataJournalTableConfigurationRequest request) {
-        return unwrap(() -> delegate.updateBucketMetadataJournalTableConfiguration(request).join());
+        return unwrap(delegate.updateBucketMetadataJournalTableConfiguration(request));
     }
 
     @Override
     public GetBucketMetricsConfigurationResponse getBucketMetricsConfiguration(
             GetBucketMetricsConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketMetricsConfiguration(request).join());
+        return unwrap(delegate.getBucketMetricsConfiguration(request));
     }
 
     @Override
     public PutBucketMetricsConfigurationResponse putBucketMetricsConfiguration(
             PutBucketMetricsConfigurationRequest request) {
-        return unwrap(() -> delegate.putBucketMetricsConfiguration(request).join());
+        return unwrap(delegate.putBucketMetricsConfiguration(request));
     }
 
     @Override
     public DeleteBucketMetricsConfigurationResponse deleteBucketMetricsConfiguration(
             DeleteBucketMetricsConfigurationRequest request) {
-        return unwrap(() -> delegate.deleteBucketMetricsConfiguration(request).join());
+        return unwrap(delegate.deleteBucketMetricsConfiguration(request));
     }
 
     @Override
     public ListBucketMetricsConfigurationsResponse listBucketMetricsConfigurations(
             ListBucketMetricsConfigurationsRequest request) {
-        return unwrap(() -> delegate.listBucketMetricsConfigurations(request).join());
+        return unwrap(delegate.listBucketMetricsConfigurations(request));
     }
 
     @Override
     public GetBucketNotificationConfigurationResponse getBucketNotificationConfiguration(
             GetBucketNotificationConfigurationRequest request) {
-        return unwrap(() -> delegate.getBucketNotificationConfiguration(request).join());
+        return unwrap(delegate.getBucketNotificationConfiguration(request));
     }
 
     @Override
     public PutBucketNotificationConfigurationResponse putBucketNotificationConfiguration(
             PutBucketNotificationConfigurationRequest request) {
-        return unwrap(() -> delegate.putBucketNotificationConfiguration(request).join());
+        return unwrap(delegate.putBucketNotificationConfiguration(request));
     }
 
     @Override
     public GetBucketOwnershipControlsResponse getBucketOwnershipControls(
             GetBucketOwnershipControlsRequest request) {
-        return unwrap(() -> delegate.getBucketOwnershipControls(request).join());
+        return unwrap(delegate.getBucketOwnershipControls(request));
     }
 
     @Override
     public PutBucketOwnershipControlsResponse putBucketOwnershipControls(
             PutBucketOwnershipControlsRequest request) {
-        return unwrap(() -> delegate.putBucketOwnershipControls(request).join());
+        return unwrap(delegate.putBucketOwnershipControls(request));
     }
 
     @Override
     public DeleteBucketOwnershipControlsResponse deleteBucketOwnershipControls(
             DeleteBucketOwnershipControlsRequest request) {
-        return unwrap(() -> delegate.deleteBucketOwnershipControls(request).join());
+        return unwrap(delegate.deleteBucketOwnershipControls(request));
     }
 
     @Override
     public GetBucketPolicyResponse getBucketPolicy(GetBucketPolicyRequest request) {
-        return unwrap(() -> delegate.getBucketPolicy(request).join());
+        return unwrap(delegate.getBucketPolicy(request));
     }
 
     @Override
     public PutBucketPolicyResponse putBucketPolicy(PutBucketPolicyRequest request) {
-        return unwrap(() -> delegate.putBucketPolicy(request).join());
+        return unwrap(delegate.putBucketPolicy(request));
     }
 
     @Override
     public DeleteBucketPolicyResponse deleteBucketPolicy(DeleteBucketPolicyRequest request) {
-        return unwrap(() -> delegate.deleteBucketPolicy(request).join());
+        return unwrap(delegate.deleteBucketPolicy(request));
     }
 
     @Override
     public GetBucketPolicyStatusResponse getBucketPolicyStatus(
             GetBucketPolicyStatusRequest request) {
-        return unwrap(() -> delegate.getBucketPolicyStatus(request).join());
+        return unwrap(delegate.getBucketPolicyStatus(request));
     }
 
     @Override
     public GetBucketReplicationResponse getBucketReplication(
             GetBucketReplicationRequest request) {
-        return unwrap(() -> delegate.getBucketReplication(request).join());
+        return unwrap(delegate.getBucketReplication(request));
     }
 
     @Override
     public PutBucketReplicationResponse putBucketReplication(
             PutBucketReplicationRequest request) {
-        return unwrap(() -> delegate.putBucketReplication(request).join());
+        return unwrap(delegate.putBucketReplication(request));
     }
 
     @Override
     public DeleteBucketReplicationResponse deleteBucketReplication(
             DeleteBucketReplicationRequest request) {
-        return unwrap(() -> delegate.deleteBucketReplication(request).join());
+        return unwrap(delegate.deleteBucketReplication(request));
     }
 
     @Override
     public GetBucketRequestPaymentResponse getBucketRequestPayment(
             GetBucketRequestPaymentRequest request) {
-        return unwrap(() -> delegate.getBucketRequestPayment(request).join());
+        return unwrap(delegate.getBucketRequestPayment(request));
     }
 
     @Override
     public PutBucketRequestPaymentResponse putBucketRequestPayment(
             PutBucketRequestPaymentRequest request) {
-        return unwrap(() -> delegate.putBucketRequestPayment(request).join());
+        return unwrap(delegate.putBucketRequestPayment(request));
     }
 
     @Override
     public GetBucketTaggingResponse getBucketTagging(GetBucketTaggingRequest request) {
-        return unwrap(() -> delegate.getBucketTagging(request).join());
+        return unwrap(delegate.getBucketTagging(request));
     }
 
     @Override
     public PutBucketTaggingResponse putBucketTagging(PutBucketTaggingRequest request) {
-        return unwrap(() -> delegate.putBucketTagging(request).join());
+        return unwrap(delegate.putBucketTagging(request));
     }
 
     @Override
     public DeleteBucketTaggingResponse deleteBucketTagging(
             DeleteBucketTaggingRequest request) {
-        return unwrap(() -> delegate.deleteBucketTagging(request).join());
+        return unwrap(delegate.deleteBucketTagging(request));
     }
 
     @Override
     public GetBucketVersioningResponse getBucketVersioning(
             GetBucketVersioningRequest request) {
-        return unwrap(() -> delegate.getBucketVersioning(request).join());
+        return unwrap(delegate.getBucketVersioning(request));
     }
 
     @Override
     public PutBucketVersioningResponse putBucketVersioning(
             PutBucketVersioningRequest request) {
-        return unwrap(() -> delegate.putBucketVersioning(request).join());
+        return unwrap(delegate.putBucketVersioning(request));
     }
 
     @Override
     public GetBucketWebsiteResponse getBucketWebsite(GetBucketWebsiteRequest request) {
-        return unwrap(() -> delegate.getBucketWebsite(request).join());
+        return unwrap(delegate.getBucketWebsite(request));
     }
 
     @Override
     public PutBucketWebsiteResponse putBucketWebsite(PutBucketWebsiteRequest request) {
-        return unwrap(() -> delegate.putBucketWebsite(request).join());
+        return unwrap(delegate.putBucketWebsite(request));
     }
 
     @Override
     public DeleteBucketWebsiteResponse deleteBucketWebsite(
             DeleteBucketWebsiteRequest request) {
-        return unwrap(() -> delegate.deleteBucketWebsite(request).join());
+        return unwrap(delegate.deleteBucketWebsite(request));
     }
 
     @Override
     public GetPublicAccessBlockResponse getPublicAccessBlock(
             GetPublicAccessBlockRequest request) {
-        return unwrap(() -> delegate.getPublicAccessBlock(request).join());
+        return unwrap(delegate.getPublicAccessBlock(request));
     }
 
     @Override
     public PutPublicAccessBlockResponse putPublicAccessBlock(
             PutPublicAccessBlockRequest request) {
-        return unwrap(() -> delegate.putPublicAccessBlock(request).join());
+        return unwrap(delegate.putPublicAccessBlock(request));
     }
 
     @Override
     public DeletePublicAccessBlockResponse deletePublicAccessBlock(
             DeletePublicAccessBlockRequest request) {
-        return unwrap(() -> delegate.deletePublicAccessBlock(request).join());
+        return unwrap(delegate.deletePublicAccessBlock(request));
     }
 
     @Override
@@ -850,14 +855,20 @@ public final class SyncOverAsync implements S3Client {
         }
     }
 
-    private static <T> T unwrap(Supplier<T> call) {
+    private static <T> T unwrap(CompletableFuture<T> call) {
         try {
-            return call.get();
-        } catch (CompletionException e) {
+            return MockTransport.installed().isPresent() ? call.get() : call.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof RuntimeException) {
                 throw (RuntimeException) e.getCause();
             }
             throw new RuntimeException(e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while waiting for the async client's response", e);
+        } catch (TimeoutException e) {
+            throw new IllegalStateException("the async client's future did not complete within " + TIMEOUT_SECONDS
+                    + " seconds", e);
         }
     }
 }

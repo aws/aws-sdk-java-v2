@@ -21,8 +21,12 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import software.amazon.awssdk.core.async.SdkPublisher;
 import software.amazon.awssdk.s3.mockserver.invariants.ObservationSink;
 import software.amazon.awssdk.s3.mockserver.invariants.SerialSignalSubscriber;
@@ -33,7 +37,7 @@ public final class Downloads {
     private Downloads() {
     }
 
-    public static byte[] drain(SdkPublisher<ByteBuffer> publisher) {
+    public static byte[] drain(SdkPublisher<ByteBuffer> publisher) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Consumer<ByteBuffer> collect = buffer -> {
             byte[] chunk = new byte[buffer.remaining()];
@@ -43,7 +47,7 @@ public final class Downloads {
         CompletableFuture<Void> done = new CompletableFuture<>();
         publisher.subscribe(SerialSignalSubscriber.wrap(new SequentialSubscriber<>(collect, done),
                 "the subscriber drained from " + publisher.getClass().getSimpleName()));
-        done.join();
+        FutureWait.await(done);
         return out.toByteArray();
     }
 
@@ -71,5 +75,38 @@ public final class Downloads {
     public static Path destination(Path path) {
         ObservationSink.current().destination(path);
         return path;
+    }
+
+    public static void deleteJudged(Path destination) {
+        if (destination == null) {
+            return;
+        }
+        try {
+            ObservationSink.beforeDelete(destination);
+        } finally {
+            deleteTree(destination);
+        }
+    }
+
+    private static void deleteTree(Path root) {
+        List<Path> paths = new ArrayList<>();
+        if (Files.isDirectory(root)) {
+            try (Stream<Path> walk = Files.walk(root)) {
+                walk.forEach(paths::add);
+            } catch (IOException | UncheckedIOException e) {
+                root.toFile().deleteOnExit();
+                return;
+            }
+            paths.sort(Comparator.reverseOrder());
+        } else {
+            paths.add(root);
+        }
+        for (Path path : paths) {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException e) {
+                path.toFile().deleteOnExit();
+            }
+        }
     }
 }

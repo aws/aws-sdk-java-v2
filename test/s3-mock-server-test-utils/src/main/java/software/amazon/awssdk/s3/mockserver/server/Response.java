@@ -19,11 +19,11 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import software.amazon.awssdk.s3.mockserver.helpers.CaseInsensitiveMap;
 import software.amazon.awssdk.s3.mockserver.helpers.CaseInsensitiveReadOnlyMap;
 import software.amazon.awssdk.s3.mockserver.helpers.CaseInsensitiveTreeMap;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public final class Response implements HttpResponseHead {
 
@@ -115,7 +115,7 @@ public final class Response implements HttpResponseHead {
             if (this.headers == null) {
                 this.headers = new CaseInsensitiveTreeMap<>();
             }
-            this.headers.put(name, new ArrayList<>(Immutable.listOf(value)));
+            this.headers.put(name, new ArrayList<>(Collections.singletonList(value)));
             return this;
         }
 

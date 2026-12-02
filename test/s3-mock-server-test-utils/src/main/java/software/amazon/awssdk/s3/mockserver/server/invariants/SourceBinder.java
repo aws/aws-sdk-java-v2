@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.server.CapturedRequest;
 
 final class SourceBinder {
@@ -49,7 +48,7 @@ final class SourceBinder {
     private final List<Payload> sources;
 
     SourceBinder(Collection<Payload> sources) {
-        this.sources = Immutable.copyOfList(sources);
+        this.sources = Collections.unmodifiableList(new ArrayList<>(sources));
     }
 
     String mismatch(List<CapturedRequest> pieces) {
@@ -91,7 +90,7 @@ final class SourceBinder {
         if (body.fullBodyDigest() == null) {
             return null;
         }
-        for (Payload candidate : candidates(prefixOf(Immutable.listOf(body)))) {
+        for (Payload candidate : candidates(prefixOf(Collections.singletonList(body)))) {
             if (candidate.size() == body.fullBodyLength()
                     && Arrays.equals(digest(candidate, 0, candidate.size()), body.fullBodyDigest())) {
                 return candidate;

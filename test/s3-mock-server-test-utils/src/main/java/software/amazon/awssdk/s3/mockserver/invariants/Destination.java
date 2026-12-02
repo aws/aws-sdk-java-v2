@@ -19,12 +19,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public final class Destination {
     private final Path path;
@@ -44,7 +45,7 @@ public final class Destination {
                 throw new UncheckedIOException("could not read download destination " + file, e);
             }
         }
-        return new Destination(path, Immutable.copyOfMap(initial));
+        return new Destination(path, Collections.unmodifiableMap(new LinkedHashMap<>(initial)));
     }
 
     public byte[] initialContent(Path file) {
@@ -53,13 +54,13 @@ public final class Destination {
 
     public static List<Path> filesUnder(Path path) {
         if (Files.isRegularFile(path)) {
-            return Immutable.listOf(path);
+            return Collections.singletonList(path);
         }
         if (!Files.isDirectory(path)) {
-            return Immutable.listOf();
+            return Collections.emptyList();
         }
         try (Stream<Path> walk = Files.walk(path)) {
-            return walk.filter(Files::isRegularFile).sorted().collect(Immutable.toList());
+            return walk.filter(Files::isRegularFile).sorted().collect(Collectors.toList());
         } catch (IOException e) {
             throw new UncheckedIOException("could not list download destination " + path, e);
         }

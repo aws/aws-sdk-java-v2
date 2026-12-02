@@ -15,9 +15,10 @@
 
 package software.amazon.awssdk.s3.mockserver.client.feature;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import software.amazon.awssdk.s3.mockserver.client.ClientBuilder;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public abstract class BooleanFeature extends AbstractFeature<BooleanFeature.State> {
 
@@ -92,14 +93,14 @@ public abstract class BooleanFeature extends AbstractFeature<BooleanFeature.Stat
     public static final class All implements CategoryGroup<State> {
         @Override
         public List<Category<State>> categories() {
-            return Immutable.listOf(new True(), new False(), new Unset());
+            return Collections.unmodifiableList(Arrays.asList(new True(), new False(), new Unset()));
         }
     }
 
     public static final class TrueFalse implements CategoryGroup<State> {
         @Override
         public List<Category<State>> categories() {
-            return Immutable.listOf(new True(), new False());
+            return Collections.unmodifiableList(Arrays.asList(new True(), new False()));
         }
     }
 }

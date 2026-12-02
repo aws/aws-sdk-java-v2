@@ -16,6 +16,8 @@
 package software.amazon.awssdk.s3.mockserver.testarchive.helpers;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -24,7 +26,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.transfer.s3.progress.TransferListener;
 import software.amazon.awssdk.transfer.s3.progress.TransferProgressSnapshot;
 
@@ -167,7 +168,7 @@ public final class RecordingTransferListener implements TransferListener {
     }
 
     public List<Sample> samples() {
-        return Immutable.copyOfList(samples);
+        return Collections.unmodifiableList(new ArrayList<>(samples));
     }
 
     public Sample atInitiation() {

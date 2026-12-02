@@ -15,9 +15,8 @@
 
 package software.amazon.awssdk.s3.mockserver.server.helpers.get;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 import software.amazon.awssdk.s3.mockserver.server.CapturedRequest;
 import software.amazon.awssdk.s3.mockserver.server.S3RequestFilters;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
 
 public final class GetVerifiers {
 
@@ -110,53 +109,49 @@ public final class GetVerifiers {
         }
     }
 
-    public static void awaitQuiescence(S3Wiretap wiretap) {
-        wiretap.awaitQuiescence(QUIESCENCE_IDLE_MILLIS, QUIESCENCE_TIMEOUT_MILLIS);
+    public static void awaitQuiescence(S3Server server) {
+        server.awaitQuiescence(QUIESCENCE_IDLE_MILLIS, QUIESCENCE_TIMEOUT_MILLIS);
     }
 
-    public static List<Read> reads(S3Wiretap wiretap, StoredObject object) {
+    public static List<Read> reads(S3Server server, StoredObject object) {
         List<Read> reads = new ArrayList<>();
-        for (CapturedRequest request : wiretap.requestsMatching(S3RequestFilters.getObject())) {
+        for (CapturedRequest request : server.requestsMatching(S3RequestFilters.getObject())) {
             reads.add(decode(request, object));
         }
         return reads;
     }
 
-    public static void assertWholeObjectGet(S3Wiretap wiretap, StoredObject object) {
-        List<Read> reads = reads(wiretap, object);
-        assertEquals(1, reads.size(),
-                () -> "expected a single whole-object GET of " + object.describe()
-                        + ", saw " + reads);
+    public static void assertWholeObjectGet(S3Server server, StoredObject object) {
+        List<Read> reads = reads(server, object);
+        assertThat(reads.size()).as(() -> "expected a single whole-object GET of " + object.describe()
+                        + ", saw " + reads).isEqualTo(1);
         Read read = reads.get(0);
-        assertEquals(Scope.WHOLE_OBJECT, read.scope(),
-                () -> "expected an unscoped GET, saw " + read);
-        assertEquals(object.size(), read.length(), () -> "read length for " + read);
-        wiretap.clearExchanges();
+        assertThat(read.scope()).as(() -> "expected an unscoped GET, saw " + read).isEqualTo(Scope.WHOLE_OBJECT);
+        assertThat(read.length()).as(() -> "read length for " + read).isEqualTo(object.size());
+        server.clearExchanges();
     }
 
-    public static void assertRangedDownloadCovers(S3Wiretap wiretap, StoredObject object) {
-        List<Read> reads = latestAttemptPerScope(wiretap, object);
-        assertFalse(reads.isEmpty(),
-                () -> "expected at least one ranged GET of " + object.describe());
+    public static void assertRangedDownloadCovers(S3Server server, StoredObject object) {
+        List<Read> reads = latestAttemptPerScope(server, object);
+        assertThat(reads).as(() -> "expected at least one ranged GET of " + object.describe()).isNotEmpty();
         for (Read read : reads) {
-            assertEquals(Scope.RANGE, read.scope(),
-                    () -> "expected every read to be a Range read, saw " + read
-                            + " among " + reads);
+            assertThat(read.scope()).as(() -> "expected every read to be a Range read, saw " + read
+                            + " among " + reads).isEqualTo(Scope.RANGE);
         }
         assertReadsCover(object, reads);
-        wiretap.clearExchanges();
+        server.clearExchanges();
     }
 
-    public static void assertPartNumberDownloadCovers(S3Wiretap wiretap, StoredObject object) {
-        List<Read> reads = latestAttemptPerScope(wiretap, object);
-        assertEquals(object.partCount(), reads.size(),
-                () -> "expected one read per part of " + object.describe() + ", saw " + reads);
+    public static void assertPartNumberDownloadCovers(S3Server server, StoredObject object) {
+        List<Read> reads = latestAttemptPerScope(server, object);
+        assertThat(reads.size()).as(() -> "expected one read per part of " + object.describe() + ", saw " + reads)
+                .isEqualTo(object.partCount());
         for (Read read : reads) {
-            assertEquals(Scope.PART_NUMBER, read.scope(),
-                    () -> "expected every read to be a partNumber read, saw " + read);
+            assertThat(read.scope()).as(() -> "expected every read to be a partNumber read, saw " + read)
+                    .isEqualTo(Scope.PART_NUMBER);
         }
         assertReadsCover(object, reads);
-        wiretap.clearExchanges();
+        server.clearExchanges();
     }
 
     public static void assertReadsCover(StoredObject object, List<Read> reads) {
@@ -165,37 +160,34 @@ public final class GetVerifiers {
         int expectedOffset = 0;
         for (Read read : ordered) {
             int expected = expectedOffset;
-            assertEquals(expected, read.offset(),
-                    () -> "reads must tile the object with no gap or overlap; expected the next "
+            assertThat(read.offset()).as(() -> "reads must tile the object with no gap or overlap; expected the next "
                             + "read to start at " + expected + " but " + read
-                            + " does not. Reads: " + ordered);
+                            + " does not. Reads: " + ordered).isEqualTo(expected);
             expectedOffset = read.end();
         }
         int covered = expectedOffset;
-        assertEquals(object.size(), covered,
-                () -> "the reads must together cover the whole object (" + object.describe()
-                        + "); they cover [0," + covered + "). Reads: " + ordered);
+        assertThat(covered).as(() -> "the reads must together cover the whole object (" + object.describe()
+                        + "); they cover [0," + covered + "). Reads: " + ordered).isEqualTo(object.size());
     }
 
-    public static void assertEveryReadVerifiableAgainstStoredChecksum(S3Wiretap wiretap,
+    public static void assertEveryReadVerifiableAgainstStoredChecksum(S3Server server,
                                                                       StoredObject object) {
-        List<Read> reads = reads(wiretap, object);
-        assertFalse(reads.isEmpty(), "no GETs were captured, so nothing was verified");
+        List<Read> reads = reads(server, object);
+        assertThat(reads).as("no GETs were captured, so nothing was verified").isNotEmpty();
         List<Read> unverifiable = new ArrayList<>();
         for (Read read : reads) {
             if (read.integrity() != Integrity.STORED_CHECKSUM) {
                 unverifiable.add(read);
             }
         }
-        assertTrue(unverifiable.isEmpty(),
-                () -> "these reads of " + object.describe() + " could not be validated against "
-                        + "the stored checksum: " + unverifiable + " (all reads: " + reads + ")");
-        wiretap.clearExchanges();
+        assertThat(unverifiable).as(() -> "these reads of " + object.describe() + " could not be validated against "
+                        + "the stored checksum: " + unverifiable + " (all reads: " + reads + ")").isEmpty();
+        server.clearExchanges();
     }
 
-    public static List<Read> latestAttemptPerScope(S3Wiretap wiretap, StoredObject object) {
+    public static List<Read> latestAttemptPerScope(S3Server server, StoredObject object) {
         Map<String, Read> byScope = new LinkedHashMap<>();
-        for (Read read : reads(wiretap, object)) {
+        for (Read read : reads(server, object)) {
             byScope.put(read.scope() + ":" + read.offset() + ":" + read.length(), read);
         }
         List<Read> reads = new ArrayList<>(byScope.values());
@@ -233,6 +225,11 @@ public final class GetVerifiers {
 
         return new Read(request, scope, offset, length, partNumber, checksumMode,
                 classify(object, scope, partNumber, offset, length, checksumMode, appendMd5));
+    }
+
+    public static Integrity integrityOf(StoredObject object, Scope scope, Integer partNumber, int offset, int length,
+                                        boolean checksumMode, boolean appendMd5) {
+        return classify(object, scope, partNumber, offset, length, checksumMode, appendMd5);
     }
 
     private static Integrity classify(StoredObject object, Scope scope, Integer partNumber,

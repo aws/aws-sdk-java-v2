@@ -16,10 +16,10 @@
 package software.amazon.awssdk.s3.mockserver.server.helpers.put;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public final class UploadedParts {
 
@@ -60,7 +60,7 @@ public final class UploadedParts {
             int length = Math.min(partSize, payload.size() - offset);
             built.add(new Part(number, offset, length, payload.crc32Base64(offset, length)));
         }
-        this.parts = Immutable.copyOfList(built);
+        this.parts = Collections.unmodifiableList(new ArrayList<>(built));
     }
 
     public Payload payload() {

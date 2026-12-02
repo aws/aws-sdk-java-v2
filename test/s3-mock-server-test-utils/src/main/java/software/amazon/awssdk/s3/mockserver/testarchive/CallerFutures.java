@@ -20,11 +20,13 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.invariants.Invariant;
 import software.amazon.awssdk.s3.mockserver.invariants.Observation;
 import software.amazon.awssdk.s3.mockserver.invariants.ObservationSink;
@@ -68,7 +70,8 @@ public final class CallerFutures {
 
     private static final class Handler implements InvocationHandler {
         private static final java.util.Set<String> PLAIN_RESULTS =
-                Immutable.setOf("serviceName", "serviceClientConfiguration", "toString", "hashCode", "equals");
+                Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
+                        "serviceName", "serviceClientConfiguration", "toString", "hashCode", "equals")));
 
         private final Object target;
         private final CallerFutures into;
@@ -159,7 +162,7 @@ public final class CallerFutures {
     public void check(ObservationSink sink) {
         List<Recorded> snapshot;
         synchronized (this) {
-            snapshot = Immutable.copyOfList(futures);
+            snapshot = Collections.unmodifiableList(new ArrayList<>(futures));
         }
         for (Recorded r : snapshot) {
             sink.checked(Invariant.CALLER_FUTURE_COMPLETES_WITH_A_VALUE);

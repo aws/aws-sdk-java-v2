@@ -29,8 +29,6 @@ public enum ExchangeState {
 
     REQUEST_ABORTED(3),
 
-    NO_RESPONSE(3),
-
     FAILED(3);
 
     private static final int TERMINAL = 3;
@@ -41,7 +39,7 @@ public enum ExchangeState {
         this.rank = rank;
     }
 
-    int rank() {
+    public int rank() {
         return rank;
     }
 

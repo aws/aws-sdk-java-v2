@@ -15,9 +15,10 @@
 
 package software.amazon.awssdk.s3.mockserver.server;
 
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public interface MockResponder {
 
@@ -30,7 +31,7 @@ public interface MockResponder {
     }
 
     default java.util.List<ServedVersion> servedVersions() {
-        return Immutable.listOf();
+        return Collections.emptyList();
     }
 
     static MockResponder of(Predicate<Request> filter,
@@ -44,6 +45,21 @@ public interface MockResponder {
             @Override
             public Response respond(Request request, byte[] body) {
                 return producer.apply(request, body);
+            }
+        };
+    }
+
+    static MockResponder once(Response response) {
+        AtomicBoolean used = new AtomicBoolean(false);
+        return new MockResponder() {
+            @Override
+            public boolean matches(Request request) {
+                return used.compareAndSet(false, true);
+            }
+
+            @Override
+            public Response respond(Request request, byte[] body) {
+                return response;
             }
         };
     }

@@ -17,19 +17,21 @@ package software.amazon.awssdk.s3.mockserver.server.helpers.get;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public final class VersionedObject {
 
     private final List<StoredObject> versions;
 
     private VersionedObject(List<StoredObject> versions) {
-        this.versions = Immutable.copyOfList(versions);
+        this.versions = Collections.unmodifiableList(new ArrayList<>(versions));
     }
 
     public static VersionedObject of(List<StoredObject> oldestFirst) {
@@ -54,7 +56,7 @@ public final class VersionedObject {
     }
 
     public static VersionedObject of(StoredObject... oldestFirst) {
-        return of(Immutable.listOf(oldestFirst));
+        return of(Collections.unmodifiableList(Arrays.asList(oldestFirst)));
     }
 
     public static VersionedObject withSyntheticVersionIds(StoredObject... oldestFirst) {
@@ -89,7 +91,7 @@ public final class VersionedObject {
     }
 
     public List<String> versionIds() {
-        return versions.stream().map(StoredObject::versionId).collect(Immutable.toList());
+        return versions.stream().map(StoredObject::versionId).collect(Collectors.toList());
     }
 
     public int versionCount() {

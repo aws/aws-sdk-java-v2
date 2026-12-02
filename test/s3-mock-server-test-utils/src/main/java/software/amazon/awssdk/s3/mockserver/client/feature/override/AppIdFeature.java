@@ -41,7 +41,7 @@ public final class AppIdFeature extends AbstractFeature<String> {
     public static final class Set implements Category<String> {
         @Override
         public String value() {
-            return "wiretap-test";
+            return "mockserver-test";
         }
     }
 }

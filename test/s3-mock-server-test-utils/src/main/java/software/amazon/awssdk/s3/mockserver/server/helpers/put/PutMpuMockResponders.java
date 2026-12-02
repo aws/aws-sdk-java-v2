@@ -20,7 +20,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -29,29 +31,33 @@ import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.checksums.DefaultChecksumAlgorithm;
 import software.amazon.awssdk.checksums.SdkChecksum;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.server.CapturedBody;
 import software.amazon.awssdk.s3.mockserver.server.MockResponder;
 import software.amazon.awssdk.s3.mockserver.server.Request;
 import software.amazon.awssdk.s3.mockserver.server.RequestMatchers;
 import software.amazon.awssdk.s3.mockserver.server.Response;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
+import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPointRegistry;
+import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3ServiceHeader;
 
 public final class PutMpuMockResponders {
 
     private static final List<String> CHECKSUM_ALGORITHMS =
-            Immutable.listOf("crc32", "crc32c", "crc64nvme", "sha1", "sha256");
+            Collections.unmodifiableList(Arrays.asList("crc32", "crc32c", "crc64nvme", "sha1", "sha256"));
 
     private static final Pattern PART_CHECKSUM = Pattern.compile(
             "<Checksum(CRC32|CRC32C|CRC64NVME|SHA1|SHA256)>([^<]+)</Checksum(?:CRC32|CRC32C|CRC64NVME|SHA1|SHA256)>");
     private static final Pattern PART_ELEMENT = Pattern.compile("<Part>");
-    private static final Pattern VIRTUAL_HOSTED_HOST =
-            Pattern.compile("^([^.]+)\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$");
-
-    private static final String DEFAULT_BUCKET = "wiretap-test-1";
+    private static final String BAD_DIGEST_ERROR = "<Error><Code>BadDigest</Code>"
+            + "<Message>The Content-MD5 or checksum value that you specified did not "
+            + "match what the server received.</Message>"
+            + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
+            + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>";
+    private static final String DEFAULT_BUCKET = "mockserver-test-1";
     private static final String DEFAULT_REGION = "us-west-2";
 
     private static final DateTimeFormatter XML_DATE =
@@ -59,72 +65,97 @@ public final class PutMpuMockResponders {
                     .withZone(ZoneOffset.UTC);
 
     private static final String MOCK_INITIATOR_ARN =
-            "arn:aws:sts::000000000000:assumed-role/WiretapMock/wiretap-mock";
-    private static final String MOCK_INITIATOR_NAME = "WiretapMock/wiretap-mock";
+            "arn:aws:sts::000000000000:assumed-role/MockServerMock/mockserver-mock";
+    private static final String MOCK_INITIATOR_NAME = "MockServerMock/mockserver-mock";
 
     private PutMpuMockResponders() {
     }
 
-    public static void registerMultipartUpload(S3Wiretap wiretap) {
-        registerMultipartUpload(wiretap, false);
+    public static void registerMultipartUpload(S3Server server) {
+        registerMultipartUpload(server, false);
     }
 
-    public static void registerMultipartUpload(S3Wiretap wiretap, boolean versioned) {
-        wiretap.enqueueResponder(responder(
-                RequestMatchers.method("POST").and(RequestMatchers.pathContains("uploads")),
-                PutMpuMockResponders::createMultipartUpload));
-
-        wiretap.enqueueResponder(responder(
-                RequestMatchers.method("PUT").and(RequestMatchers.pathContains("partNumber"))
-                        .and(PutMpuMockResponders::notACopy),
-                PutMpuMockResponders::uploadPart));
-
-        wiretap.enqueueResponder(responder(
-                RequestMatchers.method("POST").and(RequestMatchers.pathContains("uploadId")),
-                (request, body) -> completeMultipartUpload(request, body, versioned)));
-
-        wiretap.enqueueResponder(responder(
-                RequestMatchers.method("DELETE").and(RequestMatchers.pathContains("uploadId")),
-                PutMpuMockResponders::abortMultipartUpload));
+    public static void registerMultipartUpload(S3Server server, boolean versioned) {
+        registerMultipartUpload(server, versioned, AccessPointRegistry.EMPTY);
     }
 
-    public static void registerAll(S3Wiretap wiretap) {
-        registerAll(wiretap, false);
+    public static void registerMultipartUpload(S3Server server, boolean versioned,
+                                               AccessPointRegistry accessPoints) {
+        multipartUploadResponders(versioned, accessPoints).forEach(server::enqueueResponder);
     }
 
-    public static void registerAll(S3Wiretap wiretap, boolean versioned) {
-        registerMultipartUpload(wiretap, versioned);
+    public static List<MockResponder> uploadResponders(boolean versioned) {
+        List<MockResponder> responders = new ArrayList<>(multipartUploadResponders(versioned, AccessPointRegistry.EMPTY));
+        responders.add(simplePutResponder(versioned, AccessPointRegistry.EMPTY));
+        return Collections.unmodifiableList(new ArrayList<>(responders));
+    }
 
-        wiretap.enqueueResponder(responder(
-                RequestMatchers.method("PUT").and(PutMpuMockResponders::notACopy),
-                (request, body) -> putObject(request, body, versioned)));
+    private static List<MockResponder> multipartUploadResponders(boolean versioned, AccessPointRegistry accessPoints) {
+        return Collections.unmodifiableList(Arrays.asList(
+                responder(RequestMatchers.method("POST").and(RequestMatchers.pathContains("uploads")),
+                        (request, body) -> accessPoints.refusalOr(request,
+                                () -> createMultipartUpload(request, body, versioned, accessPoints))),
+                responder(RequestMatchers.method("PUT").and(RequestMatchers.pathContains("partNumber"))
+                                .and(PutMpuMockResponders::notACopy),
+                        (request, body) -> accessPoints.refusalOr(request, () -> uploadPart(request, body, versioned))),
+                responder(RequestMatchers.method("POST").and(RequestMatchers.pathContains("uploadId")),
+                        (request, body) -> accessPoints.refusalOr(request,
+                                () -> completeMultipartUpload(request, body, versioned, accessPoints))),
+                responder(RequestMatchers.method("DELETE").and(RequestMatchers.pathContains("uploadId")),
+                        (request, body) -> accessPoints.refusalOr(request, () -> abortMultipartUpload(request, body)))));
+    }
 
-        wiretap.enqueueResponder(responder(
+    private static MockResponder simplePutResponder(boolean versioned, AccessPointRegistry accessPoints) {
+        return responder(RequestMatchers.method("PUT").and(PutMpuMockResponders::notACopy),
+                (request, body) -> accessPoints.refusalOr(request, () -> putObject(request, body, versioned)));
+    }
+
+    public static void registerAll(S3Server server) {
+        registerAll(server, false);
+    }
+
+    public static void registerAll(S3Server server, boolean versioned) {
+        registerAll(server, versioned, AccessPointRegistry.EMPTY);
+    }
+
+    public static void registerAll(S3Server server, boolean versioned, AccessPointRegistry accessPoints) {
+        registerMultipartUpload(server, versioned, accessPoints);
+        server.enqueueResponder(simplePutResponder(versioned, accessPoints));
+
+        server.enqueueResponder(responder(
                 RequestMatchers.method("GET"),
-                (request, body) -> S3ServiceHeader.apply(Response.builder())
+                (request, body) -> accessPoints.refusalOr(request, () -> S3ServiceHeader.apply(Response.builder())
                         .header("ETag", syntheticETag(request, "get", 0))
                         .body("mock-object-body")
-                        .build()));
+                        .build())));
     }
 
-    public static void registerBadDigestOn(S3Wiretap wiretap, Predicate<Request> where) {
-        wiretap.enqueueResponder(responder(where, (request, body) -> badDigest(request)));
+    public static void registerBadDigestOn(S3Server server, Predicate<Request> where) {
+        server.enqueueResponder(responder(where, (request, body) -> badDigest(request)));
+    }
+
+    public static void registerBadDigestIn200On(S3Server server, Predicate<Request> where) {
+        server.enqueueResponder(responder(where, (request, body) -> badDigestIn200(request)));
+    }
+
+    public static Response badDigestIn200(Request request) {
+        return S3ServiceHeader.apply(Response.builder())
+                .status(200)
+                .header("Content-Type", "application/xml")
+                .body("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + BAD_DIGEST_ERROR)
+                .build();
     }
 
     public static Response badDigest(Request request) {
         return S3ServiceHeader.apply(Response.builder())
                 .status(400)
                 .header("Content-Type", "application/xml")
-                .body("<Error><Code>BadDigest</Code>"
-                        + "<Message>The Content-MD5 or checksum value that you specified did not "
-                        + "match what the server received.</Message>"
-                        + "<RequestId>WIRETAPMOCKREQID0</RequestId>"
-                        + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
+                .body(BAD_DIGEST_ERROR)
                 .build();
     }
 
-    public static void registerRetryableErrorOnce(S3Wiretap wiretap, Predicate<Request> where) {
-        wiretap.enqueueResponder(new MockResponder() {
+    public static void registerRetryableErrorOnce(S3Server server, Predicate<Request> where) {
+        server.enqueueResponder(new MockResponder() {
             private final AtomicBoolean fired = new AtomicBoolean();
 
             @Override
@@ -145,25 +176,33 @@ public final class PutMpuMockResponders {
                 .header("Content-Type", "application/xml")
                 .body("<Error><Code>InternalError</Code>"
                         + "<Message>We encountered an internal error. Please try again.</Message>"
-                        + "<RequestId>WIRETAPMOCKREQID0</RequestId>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
                         + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
                 .build();
     }
 
-    public static void registerListParts(S3Wiretap wiretap, UploadedParts uploaded) {
-        wiretap.enqueueResponder(responder(
+    public static void registerListParts(S3Server server, UploadedParts uploaded) {
+        registerListParts(server, uploaded, AccessPointRegistry.EMPTY);
+    }
+
+    public static void registerListParts(S3Server server, UploadedParts uploaded, AccessPointRegistry accessPoints) {
+        server.enqueueResponder(responder(
                 RequestMatchers.method("GET").and(RequestMatchers.pathContains("uploadId")),
-                (request, body) -> listParts(request, uploaded)));
+                (request, body) -> accessPoints.refusalOr(request, () -> listParts(request, uploaded, accessPoints))));
     }
 
     public static Response listParts(Request request, UploadedParts uploaded) {
+        return listParts(request, uploaded, AccessPointRegistry.EMPTY);
+    }
+
+    public static Response listParts(Request request, UploadedParts uploaded, AccessPointRegistry accessPoints) {
         String key = key(request);
         int marker = intQueryParam(request, "part-number-marker", 0, 0);
         int maxParts = intQueryParam(request, "max-parts", 1000, 1);
 
         List<UploadedParts.Part> remaining = uploaded.parts().stream()
                 .filter(part -> part.partNumber() > marker)
-                .collect(Immutable.toList());
+                .collect(Collectors.toList());
         int limit = Math.min(maxParts, uploaded.pageSize());
         boolean truncated = remaining.size() > limit;
         List<UploadedParts.Part> page = truncated ? remaining.subList(0, limit) : remaining;
@@ -173,7 +212,7 @@ public final class PutMpuMockResponders {
         StringBuilder xml = new StringBuilder()
                 .append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
                 .append("<ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">")
-                .append("<Bucket>").append(bucket(request)).append("</Bucket>")
+                .append("<Bucket>").append(bucket(request, accessPoints)).append("</Bucket>")
                 .append("<Key>").append(key).append("</Key>")
                 .append("<UploadId>").append(queryParam(request, "uploadId")).append("</UploadId>")
                 .append("<Initiator><ID>").append(MOCK_INITIATOR_ARN).append("</ID>")
@@ -232,11 +271,21 @@ public final class PutMpuMockResponders {
     }
 
     public static Response createMultipartUpload(Request request, CapturedBody body) {
+        return createMultipartUpload(request, body, false);
+    }
+
+    public static Response createMultipartUpload(Request request, CapturedBody body,
+                                                 boolean versioned) {
+        return createMultipartUpload(request, body, versioned, AccessPointRegistry.EMPTY);
+    }
+
+    public static Response createMultipartUpload(Request request, CapturedBody body, boolean versioned,
+                                                 AccessPointRegistry accessPoints) {
         String key = key(request);
         Response.ResponseBuilder builder = S3ServiceHeader.apply(Response.builder()).body(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                         + "<InitiateMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
-                        + "<Bucket>" + bucket(request) + "</Bucket>"
+                        + "<Bucket>" + bucket(request, accessPoints) + "</Bucket>"
                         + "<Key>" + key + "</Key>"
                         + "<UploadId>" + uploadIdFor(request) + "</UploadId>"
                         + "</InitiateMultipartUploadResult>");
@@ -246,16 +295,27 @@ public final class PutMpuMockResponders {
             String type = header(request, "x-amz-checksum-type");
             builder.header("x-amz-checksum-type", type != null ? type : "COMPOSITE");
         }
+        if (versioned) {
+            builder.header("x-amz-version-id",
+                    syntheticVersionId(request, "create", body.fullLength()));
+        }
         return builder.build();
     }
 
     public static Response uploadPart(Request request, CapturedBody body) {
+        return uploadPart(request, body, false);
+    }
+
+    public static Response uploadPart(Request request, CapturedBody body, boolean versioned) {
+        String role = "part-" + queryParam(request, "partNumber");
         Response.ResponseBuilder builder = S3ServiceHeader.apply(Response.builder())
-                .header("ETag", syntheticETag(request,
-                        "part-" + queryParam(request, "partNumber"), body.fullLength()));
+                .header("ETag", syntheticETag(request, role, body.fullLength()));
         Checksum checksum = clientChecksum(request, body);
         if (checksum != null) {
             builder.header(checksum.header(), checksum.value());
+        }
+        if (versioned) {
+            builder.header("x-amz-version-id", syntheticVersionId(request, role, body.fullLength()));
         }
         return builder.build();
     }
@@ -266,6 +326,11 @@ public final class PutMpuMockResponders {
 
     public static Response completeMultipartUpload(Request request, CapturedBody body,
                                                    boolean versioned) {
+        return completeMultipartUpload(request, body, versioned, AccessPointRegistry.EMPTY);
+    }
+
+    public static Response completeMultipartUpload(Request request, CapturedBody body, boolean versioned,
+                                                   AccessPointRegistry accessPoints) {
         String key = key(request);
         String requestXml = new String(body.captured(), StandardCharsets.UTF_8);
         int parts = Math.max(countParts(requestXml), 1);
@@ -276,7 +341,7 @@ public final class PutMpuMockResponders {
                 .append("<Location>https://").append(endpoint(request)).append('/')
                 .append(percentEncode(key))
                 .append("</Location>")
-                .append("<Bucket>").append(bucket(request)).append("</Bucket>")
+                .append("<Bucket>").append(bucket(request, accessPoints)).append("</Bucket>")
                 .append("<Key>").append(key).append("</Key>")
                 .append("<ETag>\"").append(hex32(key + "|complete|" + parts))
                 .append('-').append(parts).append("\"</ETag>");
@@ -553,9 +618,21 @@ public final class PutMpuMockResponders {
         return "mock-upload-" + key(request);
     }
 
-    private static String bucket(Request request) {
-        Matcher matcher = hostMatcher(request);
-        return matcher != null ? matcher.group(1) : DEFAULT_BUCKET;
+    private static String bucket(Request request, AccessPointRegistry accessPoints) {
+        S3Host host = S3Host.of(request);
+        if (host == null || host.style() == S3Host.Style.UNRECOGNIZED) {
+            return DEFAULT_BUCKET;
+        }
+        if (host.style() == S3Host.Style.PATH_STYLE) {
+            String path = request.path();
+            int q = path.indexOf('?');
+            String noQuery = q < 0 ? path : path.substring(0, q);
+            String segment = noQuery.startsWith("/") ? noQuery.substring(1) : noQuery;
+            int slash = segment.indexOf('/');
+            segment = slash < 0 ? segment : segment.substring(0, slash);
+            return segment.isEmpty() ? DEFAULT_BUCKET : accessPoints.bucket(host, segment);
+        }
+        return accessPoints.bucket(host, host.bucket());
     }
 
     private static String endpoint(Request request) {
@@ -565,16 +642,6 @@ public final class PutMpuMockResponders {
         }
         int colon = host.indexOf(':');
         return colon < 0 ? host : host.substring(0, colon);
-    }
-
-    private static Matcher hostMatcher(Request request) {
-        String host = header(request, "Host");
-        if (host == null) {
-            return null;
-        }
-        int colon = host.indexOf(':');
-        Matcher matcher = VIRTUAL_HOSTED_HOST.matcher(colon < 0 ? host : host.substring(0, colon));
-        return matcher.matches() ? matcher : null;
     }
 
     private static String percentEncode(String key) {

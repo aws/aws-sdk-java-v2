@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.s3.mockserver.client.feature.transport;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
 import software.amazon.awssdk.s3.mockserver.client.ClientBuilder;
@@ -22,7 +24,6 @@ import software.amazon.awssdk.s3.mockserver.client.HttpClient;
 import software.amazon.awssdk.s3.mockserver.client.feature.AbstractFeature;
 import software.amazon.awssdk.s3.mockserver.client.feature.Category;
 import software.amazon.awssdk.s3.mockserver.client.feature.CategoryGroup;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 public final class HttpClientFeature extends AbstractFeature<HttpClient.Type> {
@@ -97,37 +98,37 @@ public final class HttpClientFeature extends AbstractFeature<HttpClient.Type> {
     public static final class All implements CategoryGroup<HttpClient.Type> {
         @Override
         public List<Category<HttpClient.Type>> categories() {
-            return Immutable.listOf(new Apache(), new Apache5(), new UrlConnection(), new AwsCrt(),
-                    new NettyNio(), new AwsCrtAsync(), new CrtCreate());
+            return Collections.unmodifiableList(Arrays.asList(new Apache(), new Apache5(), new UrlConnection(), new AwsCrt(),
+                    new NettyNio(), new AwsCrtAsync(), new CrtCreate()));
         }
     }
 
     public static final class AllSync implements CategoryGroup<HttpClient.Type> {
         @Override
         public List<Category<HttpClient.Type>> categories() {
-            return Immutable.listOf(new Apache(), new Apache5(), new UrlConnection(), new AwsCrt());
+            return Collections.unmodifiableList(Arrays.asList(new Apache(), new Apache5(), new UrlConnection(), new AwsCrt()));
         }
     }
 
     public static final class AllAsync implements CategoryGroup<HttpClient.Type> {
         @Override
         public List<Category<HttpClient.Type>> categories() {
-            return Immutable.listOf(new NettyNio(), new AwsCrtAsync(), new CrtCreate());
+            return Collections.unmodifiableList(Arrays.asList(new NettyNio(), new AwsCrtAsync(), new CrtCreate()));
         }
     }
 
     public static final class AllAsyncNonCrt implements CategoryGroup<HttpClient.Type> {
         @Override
         public List<Category<HttpClient.Type>> categories() {
-            return Immutable.listOf(new NettyNio(), new AwsCrtAsync());
+            return Collections.unmodifiableList(Arrays.asList(new NettyNio(), new AwsCrtAsync()));
         }
     }
 
     public static final class AllNonCrt implements CategoryGroup<HttpClient.Type> {
         @Override
         public List<Category<HttpClient.Type>> categories() {
-            return Immutable.listOf(new Apache(), new Apache5(), new UrlConnection(), new AwsCrt(),
-                    new NettyNio(), new AwsCrtAsync());
+            return Collections.unmodifiableList(Arrays.asList(new Apache(), new Apache5(), new UrlConnection(), new AwsCrt(),
+                    new NettyNio(), new AwsCrtAsync()));
         }
     }
 }

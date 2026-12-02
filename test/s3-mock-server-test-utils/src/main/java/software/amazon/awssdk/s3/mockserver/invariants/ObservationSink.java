@@ -17,7 +17,9 @@ package software.amazon.awssdk.s3.mockserver.invariants;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -26,9 +28,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public final class ObservationSink {
 
@@ -153,7 +155,7 @@ public final class ObservationSink {
     }
 
     public List<Observation> observations() {
-        return Immutable.copyOfList(observations);
+        return Collections.unmodifiableList(new ArrayList<>(observations));
     }
 
     public Map<Invariant, Long> checkCounts() {
@@ -180,11 +182,19 @@ public final class ObservationSink {
     }
 
     public List<String> harnessErrors() {
-        return Immutable.copyOfList(harnessErrors);
+        return Collections.unmodifiableList(new ArrayList<>(harnessErrors));
     }
 
     public List<Object> sources() {
-        return Immutable.copyOfList(sources.values());
+        return Collections.unmodifiableList(new ArrayList<>(sources.values()));
+    }
+
+    public Map<String, Object> sourcesByKey() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(sources));
+    }
+
+    public void carrySources(Map<String, Object> declared) {
+        declared.forEach(sources::putIfAbsent);
     }
 
     public void destination(Path path) {
@@ -194,7 +204,7 @@ public final class ObservationSink {
     }
 
     public List<Destination> destinations() {
-        return Immutable.copyOfList(destinations);
+        return Collections.unmodifiableList(new ArrayList<>(destinations));
     }
 
     public void destinationCheck(Consumer<Destination> check) {
@@ -206,7 +216,7 @@ public final class ObservationSink {
         if (sink == null || !sink.isOpen() || path == null) {
             return;
         }
-        List<Destination> stale = sink.destinations.stream().filter(d -> d.path().equals(path)).collect(Immutable.toList());
+        List<Destination> stale = sink.destinations.stream().filter(d -> d.path().equals(path)).collect(Collectors.toList());
         if (!stale.isEmpty() && sink.destinations.removeAll(stale)) {
             sink.destinations.add(Destination.of(path));
         }
@@ -221,7 +231,7 @@ public final class ObservationSink {
         if (check == null) {
             return;
         }
-        List<Destination> due = sink.destinations.stream().filter(d -> d.path().equals(path)).collect(Immutable.toList());
+        List<Destination> due = sink.destinations.stream().filter(d -> d.path().equals(path)).collect(Collectors.toList());
         sink.destinations.removeAll(due);
         for (Destination destination : due) {
             try {

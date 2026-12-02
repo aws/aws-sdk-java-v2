@@ -17,14 +17,14 @@ package software.amazon.awssdk.s3.mockserver.server.helpers;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.server.CapturedBody;
 import software.amazon.awssdk.s3.mockserver.server.MockResponder;
 import software.amazon.awssdk.s3.mockserver.server.Request;
 import software.amazon.awssdk.s3.mockserver.server.Response;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.server.ServedVersion;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 
@@ -47,13 +47,9 @@ public final class GatedResponder implements MockResponder, SdkAutoCloseable {
         return new GatedResponder(held, answer);
     }
 
-    public static GatedResponder register(S3Wiretap wiretap, Predicate<Request> held, MockResponder answer) {
-        if (wiretap.mode() != S3Wiretap.Mode.MOCK) {
-            throw new IllegalStateException("a GatedResponder needs a MOCK wiretap; in " + wiretap.mode()
-                    + " mode no responder is consulted, so nothing would ever be held");
-        }
+    public static GatedResponder register(S3Server server, Predicate<Request> held, MockResponder answer) {
         GatedResponder gate = holding(held, answer);
-        wiretap.enqueueResponder(gate);
+        server.enqueueResponder(gate);
         return gate;
     }
 
@@ -118,7 +114,7 @@ public final class GatedResponder implements MockResponder, SdkAutoCloseable {
 
     public List<Request> heldRequests() {
         synchronized (lock) {
-            return Immutable.copyOfList(heldSoFar);
+            return Collections.unmodifiableList(new ArrayList<>(heldSoFar));
         }
     }
 

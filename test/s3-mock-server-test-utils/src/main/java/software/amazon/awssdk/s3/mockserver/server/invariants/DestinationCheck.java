@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -32,7 +33,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
 import software.amazon.awssdk.s3.mockserver.helpers.ByteArrays;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.invariants.Destination;
 import software.amazon.awssdk.s3.mockserver.invariants.Invariant;
 import software.amazon.awssdk.s3.mockserver.invariants.Observation;
@@ -107,7 +107,7 @@ public final class DestinationCheck {
         int bestEnd = -1;
         for (ServedVersion version : served) {
             Set<Long> windows = windowsOf.apply(version.key());
-            Set<Long> raised = version.altered() ? windows : Immutable.setOf();
+            Set<Long> raised = version.altered() ? windows : Collections.emptySet();
             Set<Integer> starts = new TreeSet<>(Comparator.reverseOrder());
             for (int start = firstChange; start >= Math.max(0, firstChange - BACKTRACK); start--) {
                 starts.add(start);

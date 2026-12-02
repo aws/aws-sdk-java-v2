@@ -15,9 +15,11 @@
 
 package software.amazon.awssdk.s3.mockserver.client;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.s3.mockserver.client.feature.Feature;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 
@@ -41,15 +43,15 @@ public final class ClientSuccessOrFailure implements SdkAutoCloseable {
         this.config = config;
         this.client = client;
         this.failure = failure;
-        this.inapplicableFeatures = Immutable.copyOfList(inapplicableFeatures);
+        this.inapplicableFeatures = Collections.unmodifiableList(new ArrayList<>(inapplicableFeatures));
     }
 
     public static ClientSuccessOrFailure success(S3Client client, ClientConfig config) {
-        return new ClientSuccessOrFailure(Outcome.SUCCESS, config, client, null, Immutable.listOf());
+        return new ClientSuccessOrFailure(Outcome.SUCCESS, config, client, null, Collections.emptyList());
     }
 
     public static ClientSuccessOrFailure failure(ClientBuildFailed failure) {
-        return new ClientSuccessOrFailure(Outcome.BUILD_FAILURE, failure.config(), null, failure, Immutable.listOf());
+        return new ClientSuccessOrFailure(Outcome.BUILD_FAILURE, failure.config(), null, failure, Collections.emptyList());
     }
 
     public static ClientSuccessOrFailure notApplicable(ClientConfig config, List<Feature<?>> inapplicable) {
@@ -120,7 +122,7 @@ public final class ClientSuccessOrFailure implements SdkAutoCloseable {
                 break;
             case NOT_APPLICABLE:
                 detail = "notApplicable=" + inapplicableFeatures.stream()
-                        .map(Feature::name).collect(Immutable.toList());
+                        .map(Feature::name).collect(Collectors.toList());
                 break;
             default:
                 throw new IllegalStateException("unhandled outcome: " + outcome);

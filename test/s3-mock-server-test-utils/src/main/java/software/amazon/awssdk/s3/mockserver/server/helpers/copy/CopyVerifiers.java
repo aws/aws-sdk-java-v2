@@ -15,8 +15,8 @@
 
 package software.amazon.awssdk.s3.mockserver.server.helpers.copy;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,10 +26,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.s3.mockserver.server.CapturedRequest;
 import software.amazon.awssdk.s3.mockserver.server.S3RequestFilters;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.server.helpers.get.StoredObject;
 
 public final class CopyVerifiers {
@@ -106,13 +106,13 @@ public final class CopyVerifiers {
         }
     }
 
-    public static void awaitQuiescence(S3Wiretap wiretap) {
-        wiretap.awaitQuiescence(QUIESCENCE_IDLE_MILLIS, QUIESCENCE_TIMEOUT_MILLIS);
+    public static void awaitQuiescence(S3Server server) {
+        server.awaitQuiescence(QUIESCENCE_IDLE_MILLIS, QUIESCENCE_TIMEOUT_MILLIS);
     }
 
-    public static List<PartCopy> partCopies(S3Wiretap wiretap) {
+    public static List<PartCopy> partCopies(S3Server server) {
         Map<Integer, CapturedRequest> byPart = new LinkedHashMap<>();
-        for (CapturedRequest part : wiretap.requestsMatching(S3RequestFilters.uploadPartCopy())) {
+        for (CapturedRequest part : server.requestsMatching(S3RequestFilters.uploadPartCopy())) {
             int partNumber = Integer.parseInt(part.queryParameter("partNumber"));
             CapturedRequest earlier = byPart.put(partNumber, part);
             String range = single(part, CopyHeader.COPY_SOURCE_RANGE);
@@ -142,61 +142,64 @@ public final class CopyVerifiers {
     public static void assertPartCopiesTile(List<PartCopy> parts, StoredObject source, long partSize) {
         long size = source.size();
         long expectedParts = (size + partSize - 1) / partSize;
-        assertEquals(expectedParts, parts.size(), () -> "a " + size + "-byte source at a " + partSize
-                + "-byte part size should be copied in " + expectedParts + " parts: " + parts);
+        assertThat(parts.size()).as(() -> "a " + size + "-byte source at a " + partSize
+                + "-byte part size should be copied in " + expectedParts + " parts: " + parts).isEqualTo(expectedParts);
         long offset = 0;
         for (int i = 0; i < parts.size(); i++) {
             PartCopy part = parts.get(i);
             long at = offset;
-            assertEquals(i + 1, part.partNumber(), () -> "part numbers run 1..N with no gap: " + parts);
-            assertEquals(at, part.offset(), () -> "part " + part.partNumber()
-                    + " should start where the previous one ended: " + parts);
-            assertEquals(Math.min(partSize, size - at), part.length(), () -> "part "
-                    + part.partNumber() + " should be cut on the " + partSize + "-byte grid: " + parts);
+            assertThat(part.partNumber()).as(() -> "part numbers run 1..N with no gap: " + parts).isEqualTo(i + 1);
+            assertThat(part.offset()).as(() -> "part " + part.partNumber()
+                    + " should start where the previous one ended: " + parts).isEqualTo(at);
+            assertThat(part.length()).as(() -> "part "
+                    + part.partNumber() + " should be cut on the " + partSize + "-byte grid: " + parts)
+                            .isEqualTo(Math.min(partSize, size - at));
             offset += part.length();
         }
-        assertEquals(size, offset, () -> "the parts must together copy the whole source: " + parts);
+        assertThat(offset).as(() -> "the parts must together copy the whole source: " + parts).isEqualTo(size);
     }
 
-    public static void assertCopiedInParts(S3Wiretap wiretap, StoredObject source, long partSize) {
-        awaitQuiescence(wiretap);
-        assertCount(wiretap, S3RequestFilters.createMultipartUpload(), 1, "CreateMultipartUpload");
-        List<PartCopy> parts = partCopies(wiretap);
+    public static void assertCopiedInParts(S3Server server, StoredObject source, long partSize) {
+        awaitQuiescence(server);
+        assertCount(server, S3RequestFilters.createMultipartUpload(), 1, "CreateMultipartUpload");
+        List<PartCopy> parts = partCopies(server);
         assertPartCopiesTile(parts, source, partSize);
-        assertCount(wiretap, S3RequestFilters.completeMultipartUpload(), 1, "CompleteMultipartUpload");
-        CapturedRequest complete = wiretap.requestsMatching(S3RequestFilters.completeMultipartUpload())
+        assertCount(server, S3RequestFilters.completeMultipartUpload(), 1, "CompleteMultipartUpload");
+        CapturedRequest complete = server.requestsMatching(S3RequestFilters.completeMultipartUpload())
                 .get(0);
         assertCompleteListsTheParts(complete, parts, source);
         String uploadId = complete.queryParameter("uploadId");
-        for (CapturedRequest part : wiretap.requestsMatching(S3RequestFilters.uploadPartCopy())) {
-            assertEquals(uploadId, part.queryParameter("uploadId"),
-                    () -> "every part copy belongs to the upload that was completed: " + part.queryParameters());
+        for (CapturedRequest part : server.requestsMatching(S3RequestFilters.uploadPartCopy())) {
+            assertThat(part.queryParameter("uploadId"))
+                    .as(() -> "every part copy belongs to the upload that was completed: " + part.queryParameters())
+                    .isEqualTo(uploadId);
         }
-        assertCount(wiretap, S3RequestFilters.copyObject(), 0, "CopyObject");
-        assertCount(wiretap, S3RequestFilters.abortMultipartUpload(), 0, "AbortMultipartUpload");
-        assertNothingElse(wiretap);
-        wiretap.clearExchanges();
+        assertCount(server, S3RequestFilters.copyObject(), 0, "CopyObject");
+        assertCount(server, S3RequestFilters.abortMultipartUpload(), 0, "AbortMultipartUpload");
+        assertNothingElse(server);
+        server.clearExchanges();
     }
 
-    public static void assertCopiedInOneRequest(S3Wiretap wiretap) {
-        awaitQuiescence(wiretap);
-        assertCount(wiretap, S3RequestFilters.copyObject(), 1, "CopyObject");
-        assertCount(wiretap, S3RequestFilters.createMultipartUpload(), 0, "CreateMultipartUpload");
-        assertCount(wiretap, S3RequestFilters.uploadPartCopy(), 0, "UploadPartCopy");
-        assertCount(wiretap, S3RequestFilters.completeMultipartUpload(), 0, "CompleteMultipartUpload");
-        assertNothingElse(wiretap);
-        wiretap.clearExchanges();
+    public static void assertCopiedInOneRequest(S3Server server) {
+        awaitQuiescence(server);
+        assertCount(server, S3RequestFilters.copyObject(), 1, "CopyObject");
+        assertCount(server, S3RequestFilters.createMultipartUpload(), 0, "CreateMultipartUpload");
+        assertCount(server, S3RequestFilters.uploadPartCopy(), 0, "UploadPartCopy");
+        assertCount(server, S3RequestFilters.completeMultipartUpload(), 0, "CompleteMultipartUpload");
+        assertNothingElse(server);
+        server.clearExchanges();
     }
 
-    private static void assertNothingElse(S3Wiretap wiretap) {
+    private static void assertNothingElse(S3Server server) {
         java.util.function.Predicate<CapturedRequest> copyTraffic = S3RequestFilters.copyObject()
                 .or(S3RequestFilters.uploadPartCopy()).or(S3RequestFilters.createMultipartUpload())
                 .or(S3RequestFilters.completeMultipartUpload()).or(S3RequestFilters.head());
-        List<CapturedRequest> other = wiretap.requests().stream().filter(copyTraffic.negate()).collect(Immutable.toList());
-        assertEquals(Immutable.listOf(), other.stream().map(r -> r.method() + " " + r.path() + " "
-                + r.queryParameters()).collect(Immutable.toList()), "a copy sends nothing but HEAD, copies and the handshake");
-        assertTrue(wiretap.requestsMatching(S3RequestFilters.head()).size() <= 1,
-                () -> "at most one HEAD: " + wiretap.requestsMatching(S3RequestFilters.head()).size());
+        List<CapturedRequest> other = server.requests().stream().filter(copyTraffic.negate()).collect(Collectors.toList());
+        assertThat(other.stream().map(r -> r.method() + " " + r.path() + " "
+                + r.queryParameters()).collect(Collectors.toList())).as("a copy sends nothing but HEAD, copies and the handshake")
+                        .isEmpty();
+        assertThat(server.requestsMatching(S3RequestFilters.head()).size())
+                .as(() -> "at most one HEAD: " + server.requestsMatching(S3RequestFilters.head()).size()).isLessThanOrEqualTo(1);
     }
 
     static void assertCompleteListsTheParts(CapturedRequest complete, List<PartCopy> parts,
@@ -214,18 +217,19 @@ public final class CopyVerifiers {
         }
         List<String> copied = parts.stream()
                 .map(p -> p.partNumber() + ":" + source.payload().md5Hex((int) p.offset(), (int) p.length()))
-                .collect(Immutable.toList());
-        assertEquals(copied, listed, () -> "the CompleteMultipartUpload must list exactly the copied "
-                + "parts, in order, with the ETags their copies returned: " + xml);
+                .collect(Collectors.toList());
+        assertThat(listed).as(() -> "the CompleteMultipartUpload must list exactly the copied "
+                + "parts, in order, with the ETags their copies returned: " + xml).isEqualTo(copied);
     }
 
-    private static void assertCount(S3Wiretap wiretap,
+    private static void assertCount(S3Server server,
                                     java.util.function.Predicate<CapturedRequest> filter,
                                     int expected, String operation) {
-        List<CapturedRequest> seen = wiretap.requestsMatching(filter);
-        assertEquals(expected, seen.size(), () -> "expected " + expected + " " + operation
+        List<CapturedRequest> seen = server.requestsMatching(filter);
+        assertThat(seen.size()).as(() -> "expected " + expected + " " + operation
                 + ", saw " + seen.size() + ": " + seen.stream()
-                        .map(r -> r.method() + " " + r.path() + " " + r.queryParameters()).collect(Immutable.toList()));
+                        .map(r -> r.method() + " " + r.path() + " " + r.queryParameters()).collect(Collectors.toList()))
+                        .isEqualTo(expected);
     }
 
     private static String single(CapturedRequest request, String header) {

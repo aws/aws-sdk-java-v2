@@ -27,9 +27,17 @@ public final class CapturedExchange {
     private final long startNanos;
     private final long endNanos;
     private final ExchangeState state;
+    private final long handedOverNanos;
 
     public CapturedExchange(CapturedRequest request, CapturedResponse response, CapturedRequest manipulatedRequest,
                             CapturedResponse manipulatedResponse, long startNanos, long endNanos, ExchangeState state) {
+        this(request, response, manipulatedRequest, manipulatedResponse, startNanos, endNanos, state, -1);
+    }
+
+    public CapturedExchange(CapturedRequest request, CapturedResponse response, CapturedRequest manipulatedRequest,
+                            CapturedResponse manipulatedResponse, long startNanos, long endNanos, ExchangeState state,
+                            long handedOverNanos) {
+        this.handedOverNanos = handedOverNanos;
         this.request = request;
         this.response = response;
         this.manipulatedRequest = manipulatedRequest;
@@ -79,6 +87,10 @@ public final class CapturedExchange {
         return state;
     }
 
+    public long handedOverNanos() {
+        return handedOverNanos;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -94,7 +106,8 @@ public final class CapturedExchange {
                 && Objects.equals(manipulatedResponse, that.manipulatedResponse)
                 && startNanos == that.startNanos
                 && endNanos == that.endNanos
-                && Objects.equals(state, that.state);
+                && Objects.equals(state, that.state)
+                && handedOverNanos == that.handedOverNanos;
     }
 
     @Override
@@ -106,6 +119,7 @@ public final class CapturedExchange {
         result = 31 * result + Objects.hashCode(startNanos);
         result = 31 * result + Objects.hashCode(endNanos);
         result = 31 * result + Objects.hashCode(state);
+        result = 31 * result + Long.hashCode(handedOverNanos);
         return result;
     }
 
@@ -113,7 +127,8 @@ public final class CapturedExchange {
     public String toString() {
         return "CapturedExchange[request=" + request + ", response=" + response
                 + ", manipulatedRequest=" + manipulatedRequest + ", manipulatedResponse=" + manipulatedResponse
-                + ", startNanos=" + startNanos + ", endNanos=" + endNanos + ", state=" + state + "]";
+                + ", startNanos=" + startNanos + ", endNanos=" + endNanos + ", state=" + state
+                + ", handedOverNanos=" + handedOverNanos + "]";
     }
 
     public boolean overlaps(CapturedExchange other) {

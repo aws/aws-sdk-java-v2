@@ -22,7 +22,6 @@ import java.util.Map;
 import software.amazon.awssdk.checksums.DefaultChecksumAlgorithm;
 import software.amazon.awssdk.checksums.SdkChecksum;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.utils.StringUtils;
 
 public final class StoredObject {
@@ -83,8 +82,8 @@ public final class StoredObject {
         this.eTag = computeETag();
         this.storedChecksum = computeStoredChecksum();
         this.versionId = null;
-        this.tags = Immutable.mapOf();
-        this.userMetadata = Immutable.mapOf();
+        this.tags = Collections.emptyMap();
+        this.userMetadata = Collections.emptyMap();
     }
 
     private StoredObject(StoredObject source, String versionId, Map<String, String> tags,
@@ -169,6 +168,10 @@ public final class StoredObject {
     public static StoredObject singlePutCrc32(int size) {
         return new StoredObject(Payload.ofSize(size), 0, false,
                 Algorithm.CRC32, ChecksumType.FULL_OBJECT);
+    }
+
+    public static StoredObject singlePutCrc32(Payload payload) {
+        return new StoredObject(payload, 0, false, Algorithm.CRC32, ChecksumType.FULL_OBJECT);
     }
 
     public static StoredObject multipartCrc32Composite() {

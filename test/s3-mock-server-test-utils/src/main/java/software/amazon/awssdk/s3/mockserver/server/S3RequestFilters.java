@@ -15,9 +15,9 @@
 
 package software.amazon.awssdk.s3.mockserver.server;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 
 public final class S3RequestFilters {
 
@@ -72,7 +72,7 @@ public final class S3RequestFilters {
 
     public static Predicate<CapturedRequest> listObjectsV2() {
         return r -> "GET".equals(r.method())
-                && Immutable.listOf("2").equals(r.queryParameters().get("list-type"));
+                && Collections.singletonList("2").equals(r.queryParameters().get("list-type"));
     }
 
     public static Predicate<CapturedRequest> get() {

@@ -16,10 +16,13 @@
 package software.amazon.awssdk.s3.mockserver.client;
 
 import java.util.function.Consumer;
+import java.util.function.Function;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3AsyncClientBuilder;
@@ -46,7 +49,8 @@ public class ClientBuilder {
     private HttpClient.Type httpType;
     private AwsCredentialsProvider credentialsOverride;
     private Region regionOverride;
-    private boolean inMemoryTransport;
+    private SdkAsyncHttpClient.Builder<?> mockTransportClient;
+    private Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport;
     private Consumer<SdkAutoCloseable> built = client -> { };
 
     public ClientBuilder(int proxyPort) {
@@ -106,12 +110,30 @@ public class ClientBuilder {
         this.httpType = httpType;
     }
 
-    public boolean isInMemoryTransport() {
-        return inMemoryTransport;
+    public SdkAsyncHttpClient.Builder<?> mockTransportClient() {
+        return mockTransportClient;
     }
 
-    public void setInMemoryTransport(boolean inMemoryTransport) {
-        this.inMemoryTransport = inMemoryTransport;
+    public boolean isMockTransport() {
+        return mockTransportClient != null;
+    }
+
+    public void setMockTransportClient(SdkAsyncHttpClient.Builder<?> mockTransportClient) {
+        this.mockTransportClient = mockTransportClient;
+    }
+
+    public Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport() {
+        return syncTransport;
+    }
+
+    public void setSyncTransport(Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport) {
+        this.syncTransport = syncTransport;
+    }
+
+    private void refuseWithSyncTransport(String kind) {
+        if (syncTransport != null) {
+            throw new IllegalStateException("this builder's sync transport cannot carry " + kind);
+        }
     }
 
     public ClientBuilder onBuilt(Consumer<SdkAutoCloseable> listener) {
@@ -155,6 +177,7 @@ public class ClientBuilder {
     }
 
     public S3AsyncClient buildAsync() {
+        refuseWithSyncTransport("an async client");
         asyncClient.region(region());
         asyncClient.credentialsProvider(creds());
         asyncClient.serviceConfiguration(config.build());
@@ -165,6 +188,7 @@ public class ClientBuilder {
     }
 
     public S3AsyncClient buildCrtAsync() {
+        refuseWithSyncTransport("a managed CRT client");
         crtAsyncClient.region(region());
         crtAsyncClient.credentialsProvider(creds());
         S3AsyncClient built = crtAsyncClient.build();

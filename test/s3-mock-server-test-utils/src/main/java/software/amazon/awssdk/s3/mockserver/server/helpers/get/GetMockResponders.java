@@ -18,41 +18,48 @@ package software.amazon.awssdk.s3.mockserver.server.helpers.get;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import software.amazon.awssdk.s3.mockserver.server.MockResponder;
 import software.amazon.awssdk.s3.mockserver.server.Request;
 import software.amazon.awssdk.s3.mockserver.server.Response;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.server.ServedVersion;
+import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3ServiceHeader;
 
 public final class GetMockResponders {
+
+    private static final Pattern CONTENT_RANGE_START = Pattern.compile("bytes\\s+(\\d+)-");
 
     private static final int MD5_LENGTH = 16;
 
     private GetMockResponders() {
     }
 
-    public static void register(S3Wiretap wiretap, String key, StoredObject object) {
-        wiretap.enqueueResponder(responderFor(key, object));
+    public static void register(S3Server server, String key, StoredObject object) {
+        server.enqueueResponder(responderFor(key, object));
     }
 
     public static MockResponder responderFor(String key, StoredObject object) {
-        return serving(Immutable.listOf(new ServedVersion(key, object.payload(), false)),
+        return serving(Collections.singletonList(new ServedVersion(key, object.payload(), false)),
                 request -> ("GET".equalsIgnoreCase(request.method())
                         || "HEAD".equalsIgnoreCase(request.method()))
                         && matchesKey(request, key),
                 (request, body) -> respond(request, object));
     }
 
-    public static void register(S3Wiretap wiretap, String key, VersionedObject stack) {
-        wiretap.enqueueResponder(responderFor(key, stack));
+    public static void register(S3Server server, String key, VersionedObject stack) {
+        server.enqueueResponder(responderFor(key, stack));
     }
 
     public static MockResponder responderFor(String key, VersionedObject stack) {
@@ -63,35 +70,61 @@ public final class GetMockResponders {
                 (request, body) -> respond(request, stack));
     }
 
-    public static void registerCorrupting(S3Wiretap wiretap, String key, StoredObject object) {
-        wiretap.enqueueResponder(corruptingResponderFor(key, object));
+    public static void registerCorrupting(S3Server server, String key, StoredObject object) {
+        server.enqueueResponder(corruptingResponderFor(key, object));
     }
 
-    public static void registerSwitchingAfterFirstRequest(S3Wiretap wiretap, String key,
+    public static void registerCorruptingChunkAt(S3Server server, String key, StoredObject object, int chunkStart) {
+        server.enqueueResponder(serving(Collections.singletonList(new ServedVersion(key, object.payload(), true)),
+                request -> ("GET".equalsIgnoreCase(request.method())
+                        || "HEAD".equalsIgnoreCase(request.method()))
+                        && matchesKey(request, key),
+                (request, body) -> {
+                    Response response = respond(request, object);
+                    return bodyStart(response) == chunkStart ? corrupt(response) : response;
+                }));
+    }
+
+    private static long bodyStart(Response response) {
+        if (response.body() == null || response.body().length == 0) {
+            return -1;
+        }
+        List<String> range = response.headers().get("Content-Range");
+        if (range == null || range.isEmpty()) {
+            range = response.headers().get("x-amz-content-range");
+        }
+        if (range == null || range.isEmpty()) {
+            return response.statusCode() == 200 ? 0 : -1;
+        }
+        Matcher m = CONTENT_RANGE_START.matcher(range.get(0));
+        return m.find() ? Long.parseLong(m.group(1)) : -1;
+    }
+
+    public static void registerSwitchingAfterFirstRequest(S3Server server, String key,
                                                           StoredObject before, StoredObject after) {
         AtomicBoolean served = new AtomicBoolean();
-        wiretap.enqueueResponder(serving(versionsOf(key, Immutable.listOf(before, after), false),
+        server.enqueueResponder(serving(versionsOf(key, Collections.unmodifiableList(Arrays.asList(before, after)), false),
                 request -> ("GET".equalsIgnoreCase(request.method())
                         || "HEAD".equalsIgnoreCase(request.method()))
                         && matchesKey(request, key),
                 (request, body) -> respond(request, served.getAndSet(true) ? after : before)));
     }
 
-    public static void registerSwitchingAfterFirstRequest(S3Wiretap wiretap, String key,
+    public static void registerSwitchingAfterFirstRequest(S3Server server, String key,
                                                           VersionedObject before,
                                                           VersionedObject after) {
         AtomicBoolean served = new AtomicBoolean();
         List<StoredObject> versions = new java.util.ArrayList<>(before.versions());
         versions.addAll(after.versions());
-        wiretap.enqueueResponder(serving(versionsOf(key, versions, false),
+        server.enqueueResponder(serving(versionsOf(key, versions, false),
                 request -> ("GET".equalsIgnoreCase(request.method())
                         || "HEAD".equalsIgnoreCase(request.method()))
                         && matchesKey(request, key),
                 (request, body) -> respond(request, served.getAndSet(true) ? after : before)));
     }
 
-    public static void registerMissing(S3Wiretap wiretap, String key) {
-        wiretap.enqueueResponder(missingResponderFor(key));
+    public static void registerMissing(S3Server server, String key) {
+        server.enqueueResponder(missingResponderFor(key));
     }
 
     public static MockResponder missingResponderFor(String key) {
@@ -160,7 +193,7 @@ public final class GetMockResponders {
                         + "<Message>At least one of the pre-conditions you specified did not hold"
                         + "</Message>"
                         + "<Condition>If-Match</Condition>"
-                        + "<RequestId>WIRETAPMOCKREQID0</RequestId>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
                         + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
                 .build();
     }
@@ -175,7 +208,7 @@ public final class GetMockResponders {
                 .body("<Error><Code>NoSuchKey</Code>"
                         + "<Message>The specified key does not exist.</Message>"
                         + "<Key>" + key + "</Key>"
-                        + "<RequestId>WIRETAPMOCKREQID0</RequestId>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
                         + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
                 .build();
     }
@@ -190,13 +223,13 @@ public final class GetMockResponders {
                 .body("<Error><Code>NoSuchVersion</Code>"
                         + "<Message>The specified version does not exist.</Message>"
                         + "<VersionId>" + versionId + "</VersionId>"
-                        + "<RequestId>WIRETAPMOCKREQID0</RequestId>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
                         + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
                 .build();
     }
 
     public static MockResponder corruptingResponderFor(String key, StoredObject object) {
-        return serving(Immutable.listOf(new ServedVersion(key, object.payload(), true)),
+        return serving(Collections.singletonList(new ServedVersion(key, object.payload(), true)),
                 request -> ("GET".equalsIgnoreCase(request.method())
                         || "HEAD".equalsIgnoreCase(request.method()))
                         && matchesKey(request, key),
@@ -230,7 +263,7 @@ public final class GetMockResponders {
             byContent.putIfAbsent(version.payload().contentKey(),
                     new ServedVersion(key, version.payload(), altered));
         }
-        return Immutable.copyOfList(byContent.values());
+        return Collections.unmodifiableList(new ArrayList<>(byContent.values()));
     }
 
     private static Response corrupt(Response response) {
@@ -373,7 +406,11 @@ public final class GetMockResponders {
         if (host == null) {
             return virtualHosted;
         }
-        return host.contains(".s3.") || host.contains(".s3-") ? virtualHosted : pathStyle;
+        S3Host parsed = S3Host.parse(host);
+        if (parsed.style() == S3Host.Style.UNRECOGNIZED) {
+            return host.contains(".s3.") || host.contains(".s3-") ? virtualHosted : pathStyle;
+        }
+        return parsed.pathIsKey() ? virtualHosted : pathStyle;
     }
 
     private static String headerOrNull(Request request, String name) {

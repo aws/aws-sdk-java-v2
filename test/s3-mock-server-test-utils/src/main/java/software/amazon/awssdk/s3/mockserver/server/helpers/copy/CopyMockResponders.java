@@ -18,18 +18,20 @@ package software.amazon.awssdk.s3.mockserver.server.helpers.copy;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
 import software.amazon.awssdk.s3.mockserver.helpers.ByteArrays;
-import software.amazon.awssdk.s3.mockserver.helpers.Immutable;
 import software.amazon.awssdk.s3.mockserver.server.CapturedBody;
 import software.amazon.awssdk.s3.mockserver.server.MockResponder;
 import software.amazon.awssdk.s3.mockserver.server.Request;
 import software.amazon.awssdk.s3.mockserver.server.Response;
-import software.amazon.awssdk.s3.mockserver.server.S3Wiretap;
+import software.amazon.awssdk.s3.mockserver.server.S3Server;
+import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPointRegistry;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3ServiceHeader;
 import software.amazon.awssdk.s3.mockserver.server.helpers.get.GetMockResponders;
 import software.amazon.awssdk.s3.mockserver.server.helpers.get.StoredObject;
@@ -38,15 +40,15 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 public final class CopyMockResponders {
 
-    private static final List<String> UNMODELLED_CONDITIONALS = Immutable.listOf(
+    private static final List<String> UNMODELLED_CONDITIONALS = Collections.unmodifiableList(Arrays.asList(
             "x-amz-copy-source-if-none-match",
             "x-amz-copy-source-if-modified-since",
-            "x-amz-copy-source-if-unmodified-since");
+            "x-amz-copy-source-if-unmodified-since"));
 
-    private static final List<String> UNMODELLED_HEADER_PREFIXES = Immutable.listOf(
+    private static final List<String> UNMODELLED_HEADER_PREFIXES = Collections.unmodifiableList(Arrays.asList(
             "x-amz-checksum-algorithm",
             "x-amz-server-side-encryption",
-            "x-amz-copy-source-server-side-encryption");
+            "x-amz-copy-source-server-side-encryption"));
 
     private static final Pattern LISTED_ETAG =
             Pattern.compile("<ETag>(?:\"|&quot;)?([0-9a-fA-F]{32})(?:\"|&quot;)?</ETag>");
@@ -58,14 +60,14 @@ public final class CopyMockResponders {
     private CopyMockResponders() {
     }
 
-    public static void register(S3Wiretap wiretap, String sourceKey, StoredObject source) {
-        wiretap.enqueueResponder(responderFor(sourceKey, source));
-        wiretap.enqueueResponder(GetMockResponders.responderFor(sourceKey, source));
+    public static void register(S3Server server, String sourceKey, StoredObject source) {
+        server.enqueueResponder(responderFor(sourceKey, source));
+        server.enqueueResponder(GetMockResponders.responderFor(sourceKey, source));
     }
 
-    public static void register(S3Wiretap wiretap, String sourceKey, StoredObject source,
+    public static void register(S3Server server, String sourceKey, StoredObject source,
                                 String destinationKey) {
-        wiretap.enqueueResponder(new MockResponder() {
+        server.enqueueResponder(new MockResponder() {
             @Override
             public boolean matches(Request request) {
                 return isCompleteMultipartUpload(request)
@@ -82,7 +84,7 @@ public final class CopyMockResponders {
                 return completeMultipartCopy(request, body, source);
             }
         });
-        register(wiretap, sourceKey, source);
+        register(server, sourceKey, source);
     }
 
     public static MockResponder responderFor(String sourceKey, StoredObject source) {
@@ -156,6 +158,10 @@ public final class CopyMockResponders {
     }
 
     public static Response completeMultipartCopy(Request request, CapturedBody body, StoredObject source) {
+        String accessPoint = AccessPointRegistry.accessPointAddressedBy(request);
+        if (accessPoint != null) {
+            return AccessPointRegistry.notModelled(request, "a multipart copy into an access point, at " + accessPoint);
+        }
         Response complete = PutMpuMockResponders.completeMultipartUpload(request, body);
         String xml = new String(complete.body(), StandardCharsets.UTF_8);
         xml = xml.replaceFirst("<ETag>\"[^<]*\"</ETag>",
@@ -271,7 +277,7 @@ public final class CopyMockResponders {
                         + "<Message>At least one of the pre-conditions you specified did not hold"
                         + "</Message>"
                         + "<Condition>x-amz-copy-source-If-Match</Condition>"
-                        + "<RequestId>WIRETAPMOCKREQID0</RequestId>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
                         + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
                 .build();
     }
