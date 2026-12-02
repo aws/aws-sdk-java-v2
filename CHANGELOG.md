@@ -1,4 +1,294 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.59.16__ __2026-12-02__
+## __AWS DevOps Agent Service__
+  - ### Features
+    - AWS DevOps Agent adds Agent Space constellations, letting you link Agent Spaces as lead, member, dependency, or consumer so their agents can coordinate investigations across teams.
+
+## __AWS Network Manager__
+  - ### Features
+    - Add new API operations for AWS Ops Agent for Networking, a networking specialist that runs inside AWS DevOps Agent to help you investigate and troubleshoot AWS networking issues. The new operations surface network security findings, look into network resources, manage network scope, and more.
+
+## __Amazon Relational Database Service__
+  - ### Features
+    - Adding support for AuroraPostgreSQL Integrations with S3Tables, Aurora Branching, Aurora DB Cluster Groups, and Aurora Data groups.
+
+# __2.59.15__ __2026-12-01__
+## __AWS Assurance__
+  - ### Features
+    - Released on December 1, 2026, this SDK introduces AWS Assurance, a new continuous compliance and audit readiness service
+
+## __AWS Budgets__
+  - ### Features
+    - AI Cost Governance - Account-level and user-based cost budgets
+
+## __AWS Certificate Manager Private Certificate Authority__
+  - ### Features
+    - AWS Private CA adds a service-affiliated usage mode for CAs that only issues certificates to an affiliated AWS service. Today, we support AWS IAM for agents and workloads (in preview), which includes APIs to replicate a CA to multiple Regions and list CA replicas.
+
+## __AWS Context__
+  - ### Features
+    - Initial release of AWS Context. AWS Context helps agents understand how your business works. It connects to your data where it lives, maps what it means, and gets smarter every time agents and experts use it.
+
+## __AWS Continuum__
+  - ### Features
+    - Adds Continuum for Software Supply Chain APIs to check open source packages against known malicious packages and your own policies, and to manage those policies and their exceptions.
+
+## __AWS Cost Explorer Service__
+  - ### Features
+    - Cost Explorer adds dimensions for, IAM center user, IAM principal and IAM Identity Center group, and an estimated contracted cost metric.
+
+## __AWS Identity and Access Management__
+  - ### Features
+    - Adds support for agent and workload identity (preview). New APIs let you create and manage workload identity providers, workload identity templates and their attestation policies, outbound signers, and tags, and turn on organization-level resources.
+
+## __AWS Security Token Service__
+  - ### Features
+    - Adds support for agent and workload identity (preview). AWS services can attest workloads and obtain verified identities for them from AWS STS. These identities are carried into role sessions, can be used to request JWT-SVIDs and X.509-SVIDs, and can be referenced in IAM policy conditions.
+
+## __Agent Registry Control__
+  - ### Features
+    - Adds QuarantineRegisteredWorkload and UnquarantineRegisteredWorkload, registry record visibility, account-scoped auto-detection, auto-detection of Amazon Quick agents, AWS DevOps Agent agent spaces and Amazon EKS deployments with workload identity template ARN, and publisher associations on records.
+
+## __Amazon Athena__
+  - ### Features
+    - Amazon Athena, powered by DuckDB, is now in preview. Applications can submit DuckDB queries to new or existing workgroups and get results in Apache Arrow format with the new GetQueryResultStream API. The AWS SDKs for Athena now use the REST-JSON format.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Amazon Bedrock AgentCore adds IAM for agents support in Gateway and Runtime, third-party guardrail providers in Policy, and a quarantineStatus field in Runtime.
+
+## __Amazon Elastic Kubernetes Service__
+  - ### Features
+    - Adds workload identity support for EKS Pod Identity associations. Use the new workloadIdentityConfig field to give each workload a SPIFFE ID in addition to its IAM role permissions. The SPIFFE ID is delivered in the workload's AWS credentials, or as an X.509 certificate or JWT.
+
+## __Redshift Serverless__
+  - ### Features
+    - Added support for Amazon Redshift Serverless with express configuration. Use GetExpressConfiguration and UpdateExpressConfiguration to manage its settings, and CreateRoleAssociation, DeleteRoleAssociation, and ListRoleAssociations to grant system-defined roles.
+
+# __2.59.14__ __2026-11-30__
+## __AWS Amplify Gen 3__
+  - ### Features
+    - Release of AWS Amplify - reimagined service provides webapp hosting, database, and user sign-in.
+
+## __AWS Compute Optimizer__
+  - ### Features
+    - This release adds Amazon EBS gp3a and io2a volume types to Compute Optimizer EBS volume and idle recommendations, and adds the VolumeConsumedBytes utilization metric to EBS recommendation and export APIs.
+
+## __AWS Lake Formation__
+  - ### Features
+    - AWS Lake Formation introduces AnalyzeAccess to inspect effective permissions, contributing grants, and restrictions on rows, columns, and cells. PutDataLakeSettings now support identity provider settings to configure trusted external accounts, organizations, and organizational units.
+
+## __AWS WAFV2__
+  - ### Features
+    - AWS WAFv2 added support for associating AWS WAFv2 web ACLs with AWS Amplify Gen 3 apps. You can now use AssociateWebACL, DisassociateWebACL, GetWebACLForResource, and ListResourcesForWebACL to protect your Amplify Gen 3 apps with AWS WAFv2.
+
+## __Agents for Amazon Bedrock__
+  - ### Features
+    - Adds support for identity-enhanced retrieval in Amazon Bedrock Knowledge Bases. CreateKnowledgeBase and UpdateKnowledgeBase now accept userContextModeForRetrieval and trustedIdentitySources to control which end-user identity is used for document access filtering.
+
+## __Amazon Data Lifecycle Manager__
+  - ### Features
+    - Amazon Data Lifecycle Manager now supports MultiAvailabilityZone policies for Amazon EBS Multi-AZ volumes. One policy per Region automatically snapshots every Multi-AZ volume every 15 minutes and keeps the latest snapshot, with optional cross-Region copy for disaster recovery.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Amazon EBS now supports multi-AZ volumes that synchronously replicate writes across two AZs, with RPO 0 and sub-10-second failover. New Adaptive Volumes (gp3a, io2a) charge only for data stored, not provisioned size, so you can size for growth. Adds TRIM support for all volume types.
+
+## __Application Migration Service__
+  - ### Features
+    - Adds support for the gp3a and io2a EBS volume types in launch configuration templates and launch configuration defaults.
+
+## __Elastic Disaster Recovery Service__
+  - ### Features
+    - AWS Elastic Disaster Recovery now supports Amazon EC2 source servers with Amazon EBS Multi-AZ volumes. After the volumes fail over to a standby instance in another Availability Zone, the same source server keeps replicating. DescribeSourceServers returns the new multiAzEnabledType field.
+
+## __S3 Transfer Manager__
+  - ### Bugfixes
+    - Updated resumed file downloads to write the remaining bytes starting at the position recorded in the resume token.
+
+# __2.59.13__ __2026-11-29__
+## __AWS CloudFormation__
+  - ### Features
+    - AWS CloudFormation ListHookResults adds a HookCategory filter. MANAGED for results from Hooks managed by AWS, CUSTOM for all other Hooks. ListTypes adds the AWS MANAGED category to list Hooks managed by Amazon (Type HOOK, Visibility PUBLIC).
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Amazon Bedrock AgentCore payments now supports traditional commerce. Your shopping agent or app can take buyer-approved payments through your own Payment Service Provider, with AgentCore handling credentials, buyer approval, and the audit trail.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Amazon Bedrock AgentCore payments now supports traditional commerce. Your shopping agent or app can take buyer-approved payments through your own Payment Service Provider, with AgentCore handling credentials, buyer approval, and the audit trail. The CPU configurations for Runtime now have x86
+
+## __Amazon Connect Customer Profiles__
+  - ### Features
+    - Amazon Connect Customer Profiles now supports PredictiveIntent, AI-powered model delivering four real-time customer intent Web Session Summary, Price Sensitivity, Upgrade,Upsell Propensity, and Last Search Intent enabling personalized customer interactions.
+
+## __Amazon Connect Service__
+  - ### Features
+    - This is the combined reInvent release for Amazon Connect.
+
+## __Amazon Elastic Container Registry__
+  - ### Features
+    - ECR Pull Through Cache Support for ECR Public release
+
+## __Amazon Elastic Container Registry Public__
+  - ### Features
+    - ECR Public now supports premium content.
+
+## __Amazon Q Connect__
+  - ### Features
+    - Adding support for Context reuse
+
+## __Amazon QuickSight__
+  - ### Features
+    - This release adds Kiro identity propagation support for AWS Quick customers using IAM Identity Center
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Amazon SageMaker Studio - UI-based, evaluation-driven model optimization platform
+
+# __2.59.12__ __2026-11-29__
+## __AWS App Monetization__
+  - ### Features
+    - Initial release of AWS AppMonetization, a service that helps developers charge for applications built on AWS. Define pricing plans and usage metrics, record usage, check entitlements, manage subscriptions and checkout, and view revenue, usage, and infrastructure cost analytics.
+
+## __AWS AppConfig Cloud Extension__
+  - ### Features
+    - Initial release of SDK for Cloud Extension support
+
+## __AWS Backup__
+  - ### Features
+    - AWS Backup adds support for on-premises and self-managed workloads.
+
+## __AWS Backup External__
+  - ### Features
+    - AWS Backup adds support for on-premises and self-managed workloads.
+
+## __AWS Certificate Manager__
+  - ### Features
+    - AWS Certificate Manager (ACM) now offers ACM plans, Essentials and Pro. With Certificate inventory for organizations and Certificate actions for organizations, you can view and manage certificates across your AWS organization.
+
+## __AWS Cloud Extensions__
+  - ### Features
+    - Initial release of Cloud Extensions. Cloud Extensions extends AWS service capabilities by running logic that AWS builds and maintains directly in your compute environments. See documentation for more information.
+
+## __AWS Glue__
+  - ### Features
+    - This release adds support for data lineage in AWS Glue, support for managing operational system tables for Glue ETL, support for synchronizing federated catalog metadata with AWS Glue Data Catalog using the configured connection and support for the new auto-discovery APIs for the Glue Data Catalog.
+
+## __AWS IAM CredentialBroker__
+  - ### Features
+    - Initial release of AWS IAM CredentialBroker Data Plane API reference, which enables your applications and agents on AWS to securely access external systems through OAuth access tokens and API keys, including on behalf of users, without storing long-lived secrets in code.
+
+## __AWS IAM CredentialBroker Control__
+  - ### Features
+    - Initial release of AWS IAM CredentialBroker API reference, which enables you to create and configure credential broker resources that enable your applications and agents on AWS to securely access external systems through OAuth access tokens and API keys, without storing long-lived secrets in code.
+
+## __AWS Network Manager__
+  - ### Features
+    - This release adds Amazon VPC SSE connect, which connects your AWS Transit Gateway or AWS Cloud WAN network to a Security Service Edge (SSE) provider. Use the new SSE connect operations to create and manage SSE connects and their attachments.
+
+## __AWS S3 Control__
+  - ### Features
+    - DIRECTORY USER and DIRECTORY GROUP grantees in S3 Access Grants now accept usernames and group names in addition to the user and group IDs provided by AWS IAM Identity Center. This release also adds the ATTRIBUTE grantee type, so you can grant access based on identity provider runtime claims.
+
+## __Amazon EMR__
+  - ### Features
+    - Added support for EMR system tables, which automatically capture your usage data in Amazon S3 Tables, making it available for observability, usage analysis, and audit use cases.
+
+## __Amazon EMR Containers__
+  - ### Features
+    - This feature adds more states to the virtual cluster as well as stateDetails and failureReason fields to communicate errors
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - This release adds APIs to support Virtual Edge Network and Transit Gateway SSE connect attachment integration
+
+## __Amazon Elastic File System__
+  - ### Features
+    - Amazon EFS file systems supports mounting from outside your virtual private cloud (VPC).
+
+## __Amazon Redshift__
+  - ### Features
+    - Added support for trusted identity propagation for IAM federation and AWS IAM Identity Center federation access path.
+
+## __Amazon S3__
+  - ### Features
+    - Added support for pre-signing the S3 `GetPart` operation. `S3Presigner` now exposes `presignGetPart`, along with the `GetPartPresignRequest` and `PresignedGetPartRequest` models.
+
+## __Amazon S3 Files__
+  - ### Features
+    - Amazon S3 file systems supports mounting from outside your virtual private cloud (VPC).
+
+## __Amazon S3 Tables__
+  - ### Features
+    - Adds support for S3 Tables metrics in S3 Storage Lens and adds support for direct streaming ingestion with PutRows
+
+## __Amazon Simple Storage Service__
+  - ### Features
+    - Added S3 API GetPart allowing users to retrieve individual parts of in-progress and complete multipart uploads. Also introduced bucket default storage classes for users to change bucket default to intelligent tiering, and apply to all new objects stored in the bucket.
+
+## __Amazon WorkSpaces__
+  - ### Features
+    - Amazon WorkSpaces adds agentic WorkSpaces - WorkSpaces with a built-in AI agent that you configure with models, MCP connectors, contexts, and enforced policies
+
+## __AmazonMWAAServerless__
+  - ### Features
+    - Add support of Onbehalf of scheduling
+
+## __CloudWatch Omni__
+  - ### Features
+    - Amazon CloudWatch Omni adds SLOs, agent and application evaluation experiments, and lookup tables. It also introduces a preview of Observations for anomaly monitoring, in-service feedback, and an operation to create the IAM roles required before setting up a space in an organization member account.
+
+## __Redshift Serverless__
+  - ### Features
+    - Added support for trusted identity propagation for IAM federation and AWS IAM Identity Center federation access path.
+
+## __S3 Event Notification__
+  - ### Features
+    - Add support for MultipartUpload to S3EventNotifications.
+
+# __2.59.11__ __2026-11-27__
+## __AWS CRT HTTP Client__
+  - ### Features
+    - Add `maxPendingConnectionAcquires` to `AwsCrtHttpClient.Builder` and `AwsCrtAsyncHttpClient.Builder`. Unbounded by default.
+
+  - ### Bugfixes
+    - `AwsCrtAsyncHttpClient` now applies `connectionAcquisitionTimeout` to HTTP/2 requests waiting for a stream when all `maxConcurrency` streams are in use, or for a new connection, matching the Netty client. Previously these requests waited without a time limit. Requests that wait longer than the acquisition timeout (10 seconds by default) now fail with an `IOException`, like the HTTP/1.1 acquisition timeout. To allow longer waits, increase `maxConcurrency` or `connectionAcquisitionTimeout`.
+    - `AwsCrtHttpClient` and `AwsCrtAsyncHttpClient` now report a connection acquisition timeout with a message that explains the cause and how to mitigate it.
+
+## __AWS Marketplace Agreement Service__
+  - ### Features
+    - This release adds per-Region pricing to AWS Marketplace usage-based pricing terms. Rate card items can now include Region-specific price overrides. When a Regional price is present for an AWS Region, it replaces the default price for that dimension.
+
+## __AWS SDK for Java v2__
+  - ### Performance Improvements
+    - Reduced the memory allocated while signing requests with SigV4.
+
+## __Amazon CloudWatch__
+  - ### Features
+    - CloudWatch OTel enrichment supports a free basic option and a paid tag enrichment option, using the EnableTagEnrichment flag. Set it to true (default) to enrich vended metrics with resource ARN and tag labels for PromQL queries. Set it to false to get the free basic option without resource tags.
+
+## __Amazon Elasticsearch Service__
+  - ### Features
+    - Catalog APIs for Optimized engine domains
+
+## __Amazon Neptune Graph__
+  - ### Features
+    - Adds support for Graph Sessions, a new offering backed by on-demand ephemeral compute.
+
+## __Amazon OpenSearch Service__
+  - ### Features
+    - Catalog APIs for Optimized engine domains
+
+## __Amazon Relational Database Service__
+  - ### Features
+    - Aurora PostgreSQL and Aurora MySQL now let you delete a DB cluster and all its instances in a single API call or console action, without deleting each instance first. Cluster deletion also completes faster.
+
+## __Amazon S3__
+  - ### Bugfixes
+    - Fixed a race in parallel multipart downloads where `getObject` could complete with a `null` response and a paused download's resume token could be missing part 1.
+
 # __2.59.10__ __2026-11-25__
 ## __AWS SDK for Java v2__
   - ### Features
