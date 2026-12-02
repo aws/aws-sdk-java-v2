@@ -18,6 +18,7 @@ package software.amazon.awssdk.http.auth.aws.internal.signer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.ChecksumUtil.checksummer;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.CredentialUtils.sanitizeCredentials;
+import static software.amazon.awssdk.http.auth.aws.signer.AwsV4FamilyHttpSigner.CHECKSUM_ALGORITHM;
 import static software.amazon.awssdk.http.auth.aws.signer.AwsV4FamilyHttpSigner.DOUBLE_URL_ENCODE;
 import static software.amazon.awssdk.http.auth.aws.signer.AwsV4FamilyHttpSigner.NORMALIZE_PATH;
 import static software.amazon.awssdk.http.auth.aws.signer.AwsV4FamilyHttpSigner.PAYLOAD_SIGNING_ENABLED;
@@ -36,6 +37,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import software.amazon.awssdk.checksums.DefaultChecksumAlgorithm;
+import software.amazon.awssdk.checksums.spi.ChecksumAlgorithm;
 import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
@@ -95,8 +98,9 @@ class DirectHeaderSigningTest {
                                                                          .putProperty(DOUBLE_URL_ENCODE, true)
                                                                          .putProperty(NORMALIZE_PATH, true)
                                                                          .putProperty(PAYLOAD_SIGNING_ENABLED, payloadSigning);
-        if (payload != null) {
-            builder.payload(ContentStreamProvider.fromByteArrayUnsafe(payload));
+        ContentStreamProvider provider = payload == null ? null : ContentStreamProvider.fromByteArrayUnsafe(payload);
+        if (provider != null) {
+            builder.payload(provider);
         }
         SignRequest<AwsCredentialsIdentity> request = builder.build();
 
@@ -105,7 +109,56 @@ class DirectHeaderSigningTest {
 
         assertThat(direct.request().headers()).isEqualTo(composed.headers());
         assertThat(direct.request().getUri()).isEqualTo(composed.getUri());
-        assertThat(direct.payload().isPresent()).isEqualTo(payload != null);
+        assertThat(direct.payload().orElse(null)).isSameAs(provider);
+    }
+
+    /**
+     * Expected signatures come from the signer before the direct path existed. The non-ASCII case was also checked
+     * against an independent SigV4 implementation.
+     */
+    private static Stream<Arguments> fixedVectors() {
+        return Stream.of(
+            Arguments.of("X-Amz-Meta-Name", "caf\u00e9 \u20ac", null,
+                         "content-type;host;x-amz-content-sha256;x-amz-date;x-amz-meta-name;x-amz-security-token",
+                         "da415e1c3398924b084b50d9437e276601d4cb46c085e0949957ed6bc0218cf7"),
+            Arguments.of("x-amz-trailer", "x-amz-checksum-crc32", null,
+                         "content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token;x-amz-trailer",
+                         "febd142d4db23d84b1c49e908f6ed8fd5e56a13ff31ba492c9b05baec89654cd"),
+            Arguments.of("x-amz-checksum-crc32", "AAAAAA==", DefaultChecksumAlgorithm.CRC32,
+                         "content-type;host;x-amz-checksum-crc32;x-amz-content-sha256;x-amz-date;x-amz-security-token",
+                         "e12969a6cc3704b0595bb015d50a165312d18a0d68d2911e32224dff658c192e"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("fixedVectors")
+    void sign_headerRequest_matchesFixedSignature(String headerName, String headerValue, ChecksumAlgorithm checksumAlgorithm,
+                                                  String signedHeaders, String signature) {
+        SdkHttpRequest httpRequest = SdkHttpRequest.builder()
+                                                   .protocol("https")
+                                                   .host("dynamodb.us-east-1.amazonaws.com")
+                                                   .encodedPath("/")
+                                                   .method(SdkHttpMethod.POST)
+                                                   .putHeader("Content-Type", "application/x-amz-json-1.0")
+                                                   .putHeader(headerName, headerValue)
+                                                   .build();
+        SignRequest.Builder<AwsCredentialsIdentity> builder =
+            SignRequest.builder((AwsCredentialsIdentity) AwsSessionCredentialsIdentity.create("akid", "skid", "session-token"))
+                       .request(httpRequest)
+                       .payload(ContentStreamProvider.fromUtf8String("{\"TableName\":\"t\"}"))
+                       .putProperty(REGION_NAME, "us-east-1")
+                       .putProperty(SERVICE_SIGNING_NAME, "dynamodb")
+                       .putProperty(SIGNING_CLOCK, CLOCK);
+        if (checksumAlgorithm != null) {
+            builder.putProperty(CHECKSUM_ALGORITHM, checksumAlgorithm);
+        }
+
+        SdkHttpRequest signed = new DefaultAwsV4HttpSigner().sign(builder.build()).request();
+
+        assertThat(signed.firstMatchingHeader("x-amz-content-sha256"))
+            .hasValue("f28af92fc15f446717e10364e12f5128ef4611dfaeb8469b0ca93776dd9d3f5a");
+        assertThat(signed.firstMatchingHeader("Authorization"))
+            .hasValue("AWS4-HMAC-SHA256 Credential=akid/20261123/us-east-1/dynamodb/aws4_request, SignedHeaders="
+                      + signedHeaders + ", Signature=" + signature);
     }
 
     /**
