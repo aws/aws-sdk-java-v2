@@ -1422,6 +1422,24 @@
       ],
       "documentation":"<p>Deactivates an evaluation form in the specified Connect Customer instance. After a form is deactivated, it is no longer available for users to start new evaluations based on the form. </p>"
     },
+    "DeleteAllEntitySessions":{
+      "name":"DeleteAllEntitySessions",
+      "http":{
+        "method":"POST",
+        "requestUri":"/auth/sessions/delete-all-entity-sessions"
+      },
+      "input":{"shape":"DeleteAllEntitySessionsRequest"},
+      "output":{"shape":"DeleteAllEntitySessionsResponse"},
+      "errors":[
+        {"shape":"InvalidRequestException"},
+        {"shape":"InvalidParameterException"},
+        {"shape":"ResourceNotFoundException"},
+        {"shape":"InternalServiceException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"AccessDeniedException"}
+      ],
+      "documentation":"<p>Deletes all active sessions for the specified entity in the specified Connect Customer instance. The operation supports only the <code>USER</code> entity type, so you can use it to sign out all of a user's active sessions. Use it when you need to end a user's access right away, for example when they leave your organization or you suspect that their credentials are compromised.</p>"
+    },
     "DeleteAttachedFile":{
       "name":"DeleteAttachedFile",
       "http":{
@@ -4742,7 +4760,7 @@
         {"shape":"LimitExceededException"},
         {"shape":"ConflictException"}
       ],
-      "documentation":"<p>Allows pausing an ongoing task contact.</p>"
+      "documentation":"<p>Pauses an ongoing task or email contact.</p>"
     },
     "PutUserStatus":{
       "name":"PutUserStatus",
@@ -4817,7 +4835,7 @@
         {"shape":"ThrottlingException"},
         {"shape":"ConflictException"}
       ],
-      "documentation":"<p>Allows resuming a task contact in a paused state.</p>"
+      "documentation":"<p>Resumes a task or email contact in a paused state.</p>"
     },
     "ResumeContactRecording":{
       "name":"ResumeContactRecording",
@@ -7231,6 +7249,7 @@
         "UPDATE_CASE",
         "ASSIGN_SLA",
         "END_ASSOCIATED_TASKS",
+        "END_ASSOCIATED_EMAILS",
         "SUBMIT_AUTO_EVALUATION",
         "EXTRACT_INFORMATION",
         "SEND_IN_APP_NOTIFICATION"
@@ -7312,7 +7331,7 @@
       "members":{
         "AfterContactWorkTimeLimit":{
           "shape":"AfterContactWorkTimeLimit",
-          "documentation":"<p>The ACW timeout duration in seconds. Minimum: 1 second. Maximum: 2,000,000 seconds (24 days). Enter 0 for indefinite ACW time.</p>"
+          "documentation":"<p>The after contact work (ACW) timeout duration in seconds. Minimum: 1 second. Maximum: 2,000,000 seconds (24 days). For the CHAT channel, the maximum for a specific duration is 5,400 seconds (90 minutes); higher values end ACW after 90 minutes. For all channels, including chat, you can enter 0 for an indefinite amount of time, meaning agents must manually choose to end ACW.</p>"
         }
       },
       "documentation":"<p>Configuration settings for after contact work (ACW) timeout.</p>"
@@ -9358,6 +9377,53 @@
       },
       "documentation":"<p>Details about automated evaluations.</p>"
     },
+    "AutoEvaluationParticipantIdentifier":{
+      "type":"string",
+      "max":500,
+      "min":1
+    },
+    "AutoEvaluationParticipantIdentifierList":{
+      "type":"list",
+      "member":{"shape":"AutoEvaluationParticipantIdentifier"},
+      "max":100,
+      "min":1
+    },
+    "AutoEvaluationParticipantSelection":{
+      "type":"structure",
+      "required":[
+        "ParticipantType",
+        "SelectionMode"
+      ],
+      "members":{
+        "ParticipantType":{
+          "shape":"AutoEvaluationParticipantType",
+          "documentation":"<p>The type of automated participant to evaluate. If the evaluation form specifies an automated participant role, this value must match it.</p>"
+        },
+        "SelectionMode":{
+          "shape":"AutoEvaluationParticipantSelectionMode",
+          "documentation":"<p>Whether to evaluate all participants of the specified type in the contact (<code>ALL</code>) or only the participants listed in <code>ParticipantIdentifiers</code> (<code>SPECIFIC</code>).</p>"
+        },
+        "ParticipantIdentifiers":{
+          "shape":"AutoEvaluationParticipantIdentifierList",
+          "documentation":"<p>The identifiers of the participants to evaluate. Each entry can be a resource ID or an ARN of an AI agent or an Amazon Lex bot alias; version qualifiers are ignored. This field is required when <code>SelectionMode</code> is <code>SPECIFIC</code>, and is not supported when <code>SelectionMode</code> is <code>ALL</code>.</p>"
+        }
+      },
+      "documentation":"<p>Specifies which automated participants in a contact to evaluate with an automated evaluation.</p>"
+    },
+    "AutoEvaluationParticipantSelectionMode":{
+      "type":"string",
+      "enum":[
+        "ALL",
+        "SPECIFIC"
+      ]
+    },
+    "AutoEvaluationParticipantType":{
+      "type":"string",
+      "enum":[
+        "AI_AGENT",
+        "LEX_BOT"
+      ]
+    },
     "AutoEvaluationStatus":{
       "type":"string",
       "enum":[
@@ -10126,6 +10192,35 @@
       "max":100,
       "min":1
     },
+    "CaseEntries":{
+      "type":"list",
+      "member":{"shape":"CaseEntry"},
+      "documentation":"<p>A list of cases associated with the contact.</p>"
+    },
+    "CaseEntry":{
+      "type":"structure",
+      "members":{
+        "CaseId":{
+          "shape":"CaseId",
+          "documentation":"<p>Unique identifier of the case in UUID format.</p>"
+        },
+        "CaseReferenceNumber":{
+          "shape":"CaseReferenceNumber",
+          "documentation":"<p>A friendly number for the case. Reference numbers are not guaranteed to be unique.</p>"
+        }
+      },
+      "documentation":"<p>Information about a case associated with a contact.</p>"
+    },
+    "CaseId":{
+      "type":"string",
+      "max":36,
+      "min":1
+    },
+    "CaseReferenceNumber":{
+      "type":"string",
+      "max":50,
+      "min":1
+    },
     "CaseSlaConfiguration":{
       "type":"structure",
       "required":[
@@ -10814,6 +10909,10 @@
           "shape":"TaskTemplateInfoV2",
           "documentation":"<p>If this contact was created using a task template, this contains information about the task template.</p>"
         },
+        "Cases":{
+          "shape":"CaseEntries",
+          "documentation":"<p>A list of cases associated with the contact. This field is populated when one or more cases have been linked to the contact.</p>"
+        },
         "ContactDetails":{
           "shape":"ContactDetails",
           "documentation":"<p>A map of string key/value pairs that contain user-defined attributes which are lightly typed within the contact. This object is used only for task contacts.</p>"
@@ -10833,6 +10932,14 @@
         "GlobalResiliencyMetadata":{
           "shape":"GlobalResiliencyMetadata",
           "documentation":"<p>Information about the global resiliency configuration for the contact, including traffic distribution details.</p>"
+        },
+        "ContactLens":{
+          "shape":"ContactLens",
+          "documentation":"<p>Information about the conversational analytics configuration applied to the contact. This field is present only for contacts where conversational analytics is enabled in the contact flow.</p>"
+        },
+        "VoicemailInfo":{
+          "shape":"VoicemailInfo",
+          "documentation":"<p>If one or more voicemails were recorded for the contact, this contains information about the voicemails.</p>"
         }
       },
       "documentation":"<p>Contains information about a contact.</p>"
@@ -10876,6 +10983,20 @@
         }
       },
       "documentation":"<p>Information about a reference when the <code>referenceType</code> is <code>CONTACT_ANALYSIS</code>. Otherwise, null.</p>"
+    },
+    "ContactAnalysisReferenceState":{
+      "type":"structure",
+      "members":{
+        "Status":{
+          "shape":"String",
+          "documentation":"<p>The status of conversational analytics processing for the contact. Valid values:</p> <ul> <li> <p> <code>REQUESTED</code> – Analysis has been requested for the contact and has not finished.</p> </li> <li> <p> <code>COMPLETED</code> – Analysis finished successfully.</p> </li> <li> <p> <code>FAILED</code> – Analysis did not finish successfully. See <code>StatusReason</code> for the cause.</p> </li> </ul>"
+        },
+        "StatusReason":{
+          "shape":"String",
+          "documentation":"<p>The reason for the current analysis status. This value is populated only when the status is <code>FAILED</code>.</p>"
+        }
+      },
+      "documentation":"<p>The current processing state of conversational analytics for a contact, including the analysis status and, when applicable, the reason for that status.</p>"
     },
     "ContactConfiguration":{
       "type":"structure",
@@ -11737,6 +11858,80 @@
         "CUSTOMER"
       ]
     },
+    "ContactLens":{
+      "type":"structure",
+      "members":{
+        "ConversationalAnalytics":{
+          "shape":"ConversationalAnalytics",
+          "documentation":"<p>The conversational analytics configuration applied to the contact.</p>"
+        }
+      },
+      "documentation":"<p>Information about the conversational analytics configuration applied to the contact. This field is present only for contacts where conversational analytics is enabled in the contact flow.</p>"
+    },
+    "ContactLensAnalyticsModeList":{
+      "type":"list",
+      "member":{"shape":"String"}
+    },
+    "ContactLensChannelConfiguration":{
+      "type":"structure",
+      "members":{
+        "AnalyticsModes":{
+          "shape":"ContactLensAnalyticsModeList",
+          "documentation":"<p>The conversational analytics modes enabled for the channel. Valid values:</p> <ul> <li> <p> <code>RealTime</code> – Real-time analysis is enabled during the contact. Voice channel only.</p> </li> <li> <p> <code>PostContact</code> – Post-contact analysis is enabled after the contact ends. Voice channel only.</p> </li> <li> <p> <code>ContactLens</code> – Conversational analytics is enabled for the contact. Chat channel only.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>The per-channel conversational analytics configuration for a contact.</p>"
+    },
+    "ContactLensRedactionConfiguration":{
+      "type":"structure",
+      "members":{
+        "Behavior":{
+          "shape":"String",
+          "documentation":"<p>Specifies whether redaction is enabled for sensitive data, such as personal information, in the conversational analytics output. Valid values:</p> <ul> <li> <p> <code>Enable</code> – Redaction is applied according to the other values in this object.</p> </li> <li> <p> <code>Disable</code> – Redaction is not applied, and all other values in this object are ignored.</p> </li> </ul>"
+        },
+        "Policy":{
+          "shape":"String",
+          "documentation":"<p>The redaction policy that determines which versions of the transcript are stored. Valid values:</p> <ul> <li> <p> <code>None</code> – No redaction is applied.</p> </li> <li> <p> <code>RedactedOnly</code> – Only the redacted transcript is stored.</p> </li> <li> <p> <code>RedactedAndOriginal</code> – Both the redacted and the original transcript are stored.</p> </li> </ul>"
+        },
+        "Entities":{
+          "shape":"ContactLensRedactionEntitiesList",
+          "documentation":"<p>The entity types to redact from the transcript (for example, <code>NAME</code>, <code>EMAIL</code>, <code>ADDRESS</code>).</p>"
+        },
+        "MaskMode":{
+          "shape":"String",
+          "documentation":"<p>How sensitive information is masked in the transcript. Valid values:</p> <ul> <li> <p> <code>PII</code> – All redacted entities are replaced with the <code>[PII]</code> string.</p> </li> <li> <p> <code>EntityType</code> – All redacted entities are replaced with the label of the entity. For example, when the <code>EMAIL</code> entity is configured for redaction, emails in the transcript are replaced with the <code>[EMAIL]</code> string.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>The redaction configuration for conversational analytics transcripts.</p>"
+    },
+    "ContactLensRedactionEntitiesList":{
+      "type":"list",
+      "member":{"shape":"String"}
+    },
+    "ContactLensSentimentConfiguration":{
+      "type":"structure",
+      "members":{
+        "Behavior":{
+          "shape":"String",
+          "documentation":"<p>Specifies whether sentiment analysis is enabled for the contact. The default value is <code>Disable</code>. Valid values:</p> <ul> <li> <p> <code>Enable</code> – Sentiment analysis is performed on the contact.</p> </li> <li> <p> <code>Disable</code> – Sentiment analysis is not performed on the contact.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>The conversational analytics sentiment analysis configuration for a contact.</p>"
+    },
+    "ContactLensSummaryConfiguration":{
+      "type":"structure",
+      "members":{
+        "SummaryModes":{
+          "shape":"ContactLensSummaryModeList",
+          "documentation":"<p>The conversational analytics summary modes enabled for the contact. Valid values: <code>PostContact</code> | <code>AutomatedInteraction</code> | <code>ContactChain</code>.</p>"
+        }
+      },
+      "documentation":"<p>The conversational analytics summary configuration for a contact.</p>"
+    },
+    "ContactLensSummaryModeList":{
+      "type":"list",
+      "member":{"shape":"String"}
+    },
     "ContactMediaProcessingFailureMode":{
       "type":"string",
       "enum":[
@@ -11827,7 +12022,9 @@
         "AGENT",
         "SYSTEM",
         "CUSTOM_BOT",
-        "CUSTOMER"
+        "CUSTOMER",
+        "LEX_BOT",
+        "AI_AGENT"
       ]
     },
     "ContactRecordingType":{
@@ -12106,6 +12303,55 @@
         "HierarchyGroupCondition":{"shape":"HierarchyGroupCondition"}
       },
       "documentation":"<p>An object that can be used to specify Tag conditions or Hierarchy Group conditions inside the <code>SearchFilter</code>.</p> <p>This accepts an <code>OR</code> of <code>AND</code> (List of List) input where:</p> <ul> <li> <p>The top level list specifies conditions that need to be applied with <code>OR</code> operator</p> </li> <li> <p>The inner list specifies conditions that need to be applied with <code>AND</code> operator.</p> </li> </ul> <note> <p>Only one field can be populated. Maximum number of allowed Tag conditions is 25. Maximum number of allowed Hierarchy Group conditions is 20.</p> </note>"
+    },
+    "ConversationalAnalytics":{
+      "type":"structure",
+      "members":{
+        "Configuration":{
+          "shape":"ConversationalAnalyticsConfiguration",
+          "documentation":"<p>The conversational analytics settings that apply to the contact.</p>"
+        },
+        "ContactAnalysisReferenceState":{
+          "shape":"ContactAnalysisReferenceState",
+          "documentation":"<p>The current state of conversational analytics processing for the contact.</p>"
+        }
+      },
+      "documentation":"<p>Contains the conversational analytics configuration and state for a contact.</p>"
+    },
+    "ConversationalAnalyticsConfiguration":{
+      "type":"structure",
+      "members":{
+        "Enabled":{
+          "shape":"Boolean",
+          "documentation":"<p>Specifies whether conversational analytics is enabled for the contact.</p>",
+          "box":true
+        },
+        "LanguageLocale":{
+          "shape":"String",
+          "documentation":"<p>The language locale that conversational analytics uses to analyze the contact (for example, <code>en-US</code>).</p>"
+        },
+        "LanguageLocales":{
+          "shape":"LanguageLocales",
+          "documentation":"<p>The language locales that conversational analytics uses to analyze the contact (for example, <code>en-US</code> and <code>es-ES</code>).</p>"
+        },
+        "ChannelConfiguration":{
+          "shape":"ContactLensChannelConfiguration",
+          "documentation":"<p>The per-channel conversational analytics settings for the contact.</p>"
+        },
+        "RedactionConfiguration":{
+          "shape":"ContactLensRedactionConfiguration",
+          "documentation":"<p>The redaction configuration for the contact transcript.</p>"
+        },
+        "SummaryConfiguration":{
+          "shape":"ContactLensSummaryConfiguration",
+          "documentation":"<p>The summary configuration for the contact.</p>"
+        },
+        "SentimentConfiguration":{
+          "shape":"ContactLensSentimentConfiguration",
+          "documentation":"<p>The sentiment analysis configuration for the contact.</p>"
+        }
+      },
+      "documentation":"<p>The conversational analytics configuration settings for a contact.</p>"
     },
     "Count":{"type":"integer"},
     "CreateAgentStatusRequest":{
@@ -13982,6 +14228,10 @@
           "shape":"TestCaseInitializationData",
           "documentation":"<p>Defines the initial custom attributes for your test.</p>"
         },
+        "SyntheticCustomerConfiguration":{
+          "shape":"SyntheticCustomerConfiguration",
+          "documentation":"<p>The configuration of an AI-driven synthetic customer that you use to simulate the customer side of the test. If you set <code>Enabled</code> to <code>true</code> and the test case status to <code>PUBLISHED</code>, you must provide a <code>Persona</code> with a <code>Name</code>, and a <code>Scenario</code> with a <code>Name</code>, <code>Goal</code>, and <code>ExpectedOutcome</code>. If the test case status is <code>SAVED</code>, you can provide a partial configuration.</p>"
+        },
         "Status":{
           "shape":"TestCaseStatus",
           "documentation":"<p>Indicates the test status as either SAVED or PUBLISHED. The PUBLISHED status will initiate validation on the content. The SAVED status does not initiate validation of the content.</p>"
@@ -15377,6 +15627,32 @@
       "type":"integer",
       "max":9999,
       "min":0
+    },
+    "DeleteAllEntitySessionsRequest":{
+      "type":"structure",
+      "required":[
+        "InstanceId",
+        "EntityId",
+        "EntityType"
+      ],
+      "members":{
+        "InstanceId":{
+          "shape":"InstanceId",
+          "documentation":"<p>The identifier of the Connect Customer instance. You can <a href=\"https://docs.aws.amazon.com/connect/latest/adminguide/find-instance-arn.html\">find the instance ID</a> in the Amazon Resource Name (ARN) of the instance.</p>"
+        },
+        "EntityId":{
+          "shape":"EntityId",
+          "documentation":"<p>The identifier of the entity whose sessions you want to delete. For <code>USER</code>, use the user ID or the user ARN.</p>"
+        },
+        "EntityType":{
+          "shape":"SessionEntityType",
+          "documentation":"<p>The type of entity whose sessions you want to delete.</p> <note> <p>The only valid value is <code>USER</code>, which signs out a user in your Connect Customer instance.</p> </note>"
+        }
+      }
+    },
+    "DeleteAllEntitySessionsResponse":{
+      "type":"structure",
+      "members":{}
     },
     "DeleteAttachedFileRequest":{
       "type":"structure",
@@ -18707,6 +18983,11 @@
       "type":"string",
       "enum":["KMS"]
     },
+    "EndAssociatedEmailsActionDefinition":{
+      "type":"structure",
+      "members":{},
+      "documentation":"<p>End associated emails related to a case.</p>"
+    },
     "EndAssociatedTasksActionDefinition":{
       "type":"structure",
       "members":{},
@@ -18926,6 +19207,18 @@
         "Tags":{
           "shape":"TagMap",
           "documentation":"<p>The tags used to organize, track, or control access for this resource. For example, { \"Tags\": {\"key1\":\"value1\", \"key2\":\"value2\"} }.</p>"
+        },
+        "ItemEnablementStatus":{
+          "shape":"EvaluationEnablementStatusMap",
+          "documentation":"<p>A map of item (section or question) identifiers to their enablement status, computed by the service from each item's conditional enablement configuration. Disabled items are excluded from scoring. Valid values: <code>ENABLED</code> | <code>DISABLED</code>.</p>"
+        },
+        "SourceResolutionStatus":{
+          "shape":"EvaluationItemResolutionStatus",
+          "documentation":"<p>The aggregate status of resolving the external source data (such as Contact Lens analysis and AI metrics) that is used by conditional enablement in the evaluation. Source data is resolved asynchronously after the evaluation is started. While a source is pending or after it fails to resolve, conditions that depend on it evaluate to the item's <code>DefaultAction</code>. Valid values:</p> <ul> <li> <p> <code>PENDING</code> - One or more sources have not been resolved yet. Call <code>DescribeContactEvaluation</code> again to get updated <code>ItemEnablementStatus</code> values.</p> </li> <li> <p> <code>RESOLVED</code> - All sources have been resolved.</p> </li> <li> <p> <code>FAILED</code> - One or more sources could not be resolved. Dependent conditions use the item's <code>DefaultAction</code>.</p> </li> </ul>"
+        },
+        "SourceValues":{
+          "shape":"EvaluationResolvedSourceList",
+          "documentation":"<p>The resolved values of the external sources (such as contact data, evaluation metadata, form metadata, and AI metrics) that are used by the conditions in the evaluation form. You can use these values to evaluate the conditions against the current answers without calling <code>DescribeContactEvaluation</code> again.</p>"
         }
       },
       "documentation":"<p>Information about a contact evaluation.</p>"
@@ -19103,6 +19396,19 @@
       },
       "documentation":"<p>Information about a contact participant in the evaluation.</p>"
     },
+    "EvaluationEnablementStatus":{
+      "type":"string",
+      "enum":[
+        "ENABLED",
+        "DISABLED"
+      ]
+    },
+    "EvaluationEnablementStatusMap":{
+      "type":"map",
+      "key":{"shape":"ReferenceId"},
+      "value":{"shape":"EvaluationEnablementStatus"},
+      "max":100
+    },
     "EvaluationForm":{
       "type":"structure",
       "required":[
@@ -19264,6 +19570,23 @@
       "type":"list",
       "member":{"shape":"EvaluationFormAIVersionSummary"}
     },
+    "EvaluationFormAiMetricsField":{
+      "type":"string",
+      "enum":[
+        "AI_SESSION_IS_HANDED_OFF",
+        "AI_SESSION_SELF_SERVICE_DURATION",
+        "AI_SESSION_GOAL_SUCCESS_RATE",
+        "AI_SESSION_COMPLETENESS_SCORE",
+        "AI_SESSION_FAITHFULNESS_SCORE",
+        "AI_AGENT_MAX_PROMPT_LATENCY",
+        "AI_AGENT_INVOCATION_SUCCESS",
+        "AI_AGENT_GOAL_SUCCESS",
+        "AI_TOOL_MAX_LATENCY",
+        "AI_TOOL_SELECTION_ACCURACY",
+        "AI_TOOL_PARAMETER_ACCURACY",
+        "AI_TOOL_UTILIZATION_ACCURACY"
+      ]
+    },
     "EvaluationFormAutoEvaluationConfiguration":{
       "type":"structure",
       "required":["Enabled"],
@@ -19274,6 +19597,45 @@
         }
       },
       "documentation":"<p>The automatic evaluation configuration of an evaluation form.</p>"
+    },
+    "EvaluationFormAutomatedParticipantRole":{
+      "type":"string",
+      "enum":[
+        "LEX_BOT",
+        "AI_AGENT",
+        "SYSTEM"
+      ]
+    },
+    "EvaluationFormContactAttributeKey":{
+      "type":"string",
+      "max":32767,
+      "min":1
+    },
+    "EvaluationFormContactField":{
+      "type":"string",
+      "enum":[
+        "CATEGORIES",
+        "AGENT_ARN",
+        "QUEUE_ARN",
+        "ROUTING_PROFILE_ARN",
+        "CHANNEL",
+        "INITIATION_METHOD",
+        "IS_QUEUED",
+        "OVERALL_CUSTOMER_SENTIMENT_SCORE",
+        "OVERALL_AGENT_SENTIMENT_SCORE",
+        "CUSTOMER_SENTIMENT_SCORE_WITHOUT_AGENT",
+        "CUSTOMER_SENTIMENT_SCORE_WITH_AGENT",
+        "NON_TALK_TIME",
+        "NON_TALK_TIME_PERCENTAGE",
+        "NUMBER_OF_INTERRUPTIONS",
+        "CONTACT_DURATION",
+        "AGENT_INTERACTION_DURATION",
+        "CUSTOMER_HOLD_TIME",
+        "LONGEST_HOLD_DURATION",
+        "NUMBER_OF_HOLDS",
+        "AGENT_INTERACTION_AND_HOLD_DURATION",
+        "RECORDING_MEDIA_STREAM_TYPES"
+      ]
     },
     "EvaluationFormContent":{
       "type":"structure",
@@ -19337,6 +19699,17 @@
       "documentation":"<p>Information about an evaluation form used in a contact evaluation.</p>"
     },
     "EvaluationFormDescription":{"type":"string"},
+    "EvaluationFormEnablementBooleanValue":{"type":"boolean"},
+    "EvaluationFormEnablementNumericValue":{"type":"double"},
+    "EvaluationFormEnablementStringValue":{
+      "type":"string",
+      "max":512,
+      "min":0
+    },
+    "EvaluationFormEvaluationMetadataField":{
+      "type":"string",
+      "enum":["EVALUATION_TYPE"]
+    },
     "EvaluationFormId":{
       "type":"string",
       "max":256,
@@ -19374,7 +19747,7 @@
         },
         "Operator":{
           "shape":"EvaluationFormItemEnablementOperator",
-          "documentation":"<p>The operator to be used to be applied to operands if more than one provided. </p>"
+          "documentation":"<p>The operator to apply to the operands when more than one operand is provided.</p>"
         }
       },
       "documentation":"<p>A condition for item enablement.</p>"
@@ -19411,11 +19784,11 @@
         },
         "Action":{
           "shape":"EvaluationFormItemEnablementAction",
-          "documentation":"<p>An enablement action that if condition is satisfied. </p>"
+          "documentation":"<p>The enablement action to apply if the condition is satisfied.</p>"
         },
         "DefaultAction":{
           "shape":"EvaluationFormItemEnablementAction",
-          "documentation":"<p>An enablement action that if condition is not satisfied. </p>"
+          "documentation":"<p>The enablement action to apply if the condition is not satisfied. This action is also applied when the condition depends on an external source that is still pending or could not be resolved.</p>"
         }
       },
       "documentation":"<p>An item enablement configuration.</p>"
@@ -19438,7 +19811,7 @@
         },
         "Comparator":{
           "shape":"EvaluationFormItemSourceValuesComparator",
-          "documentation":"<p>A comparator to be used against list of values. </p>"
+          "documentation":"<p>A comparator to be used against a list of values. <code>IN</code>, <code>NOT_IN</code>, <code>ALL_IN</code>, and <code>EXACT</code> compare sets of values. <code>GREATER_THAN</code>, <code>LESS_THAN</code>, <code>GREATER_THAN_OR_EQUAL_TO</code>, and <code>LESS_THAN_OR_EQUAL_TO</code> compare a single numeric or date and time value. <code>EQUAL_TO</code> and <code>NOT_EQUAL_TO</code> compare a single value.</p>"
         }
       },
       "documentation":"<p>An expression that defines a basic building block of conditional enablement.</p>"
@@ -19456,18 +19829,44 @@
       "members":{
         "Type":{
           "shape":"EvaluationFormItemEnablementSourceType",
-          "documentation":"<p>A type of source item. </p>"
+          "documentation":"<p>A type of source item. Valid values:</p> <ul> <li> <p> <code>QUESTION_REF_ID</code> - The answer to another question in the evaluation form.</p> </li> <li> <p> <code>CONTACT</code> - Data from the evaluated contact.</p> </li> <li> <p> <code>EVALUATION_METADATA</code> - Metadata of the evaluation, such as the evaluation type.</p> </li> <li> <p> <code>AI_METRICS</code> - Metrics about AI agents, AI sessions, and AI tools on the contact.</p> </li> </ul>"
         },
         "RefId":{
           "shape":"ReferenceId",
-          "documentation":"<p>A referenceId of the source item.</p>"
+          "documentation":"<p>A referenceId of the source item. Use when <code>Type</code> is <code>QUESTION_REF_ID</code>.</p>"
+        },
+        "ContactField":{
+          "shape":"EvaluationFormContactField",
+          "documentation":"<p>The contact field to use as the source, such as <code>CHANNEL</code>, <code>QUEUE_ARN</code>, <code>OVERALL_CUSTOMER_SENTIMENT_SCORE</code>, or <code>RECORDING_MEDIA_STREAM_TYPES</code>. Use when <code>Type</code> is <code>CONTACT</code>.</p>"
+        },
+        "ContactAttributeKey":{
+          "shape":"EvaluationFormContactAttributeKey",
+          "documentation":"<p>The key of the contact attribute to use as the source. Use when <code>Type</code> is <code>CONTACT</code>.</p>"
+        },
+        "SegmentAttributeKey":{
+          "shape":"EvaluationFormSegmentAttributeKey",
+          "documentation":"<p>The key of the contact segment attribute to use as the source. Use when <code>Type</code> is <code>CONTACT</code>.</p>"
+        },
+        "EvaluationMetadataField":{
+          "shape":"EvaluationFormEvaluationMetadataField",
+          "documentation":"<p>The evaluation metadata field to use as the source. Use when <code>Type</code> is <code>EVALUATION_METADATA</code>.</p>"
+        },
+        "AiMetricsField":{
+          "shape":"EvaluationFormAiMetricsField",
+          "documentation":"<p>The AI metrics field to use as the source. Use when <code>Type</code> is <code>AI_METRICS</code>.</p>"
         }
       },
       "documentation":"<p>An enablement expression source item.</p>"
     },
     "EvaluationFormItemEnablementSourceType":{
       "type":"string",
-      "enum":["QUESTION_REF_ID"]
+      "enum":[
+        "QUESTION_REF_ID",
+        "CONTACT",
+        "EVALUATION_METADATA",
+        "FORM_METADATA",
+        "AI_METRICS"
+      ]
     },
     "EvaluationFormItemEnablementSourceValue":{
       "type":"structure",
@@ -19475,14 +19874,32 @@
       "members":{
         "Type":{
           "shape":"EvaluationFormItemEnablementSourceValueType",
-          "documentation":"<p>A type of source item value. </p>"
+          "documentation":"<p>A type of source item value. Valid values: <code>OPTION_REF_ID</code> | <code>STRING_VALUE</code> | <code>NUMERIC_VALUE</code> | <code>BOOLEAN_VALUE</code> | <code>DATETIME_VALUE</code>.</p>"
         },
         "RefId":{
           "shape":"ReferenceId",
-          "documentation":"<p>A referenceId of the source value.</p>"
+          "documentation":"<p>A referenceId of the source value. Use when <code>Type</code> is <code>OPTION_REF_ID</code>.</p>"
+        },
+        "StringValue":{
+          "shape":"EvaluationFormEnablementStringValue",
+          "documentation":"<p>A string value to compare against the source. Use when <code>Type</code> is <code>STRING_VALUE</code>.</p>"
+        },
+        "NumericValue":{
+          "shape":"EvaluationFormEnablementNumericValue",
+          "documentation":"<p>A numeric value to compare against the source. Use when <code>Type</code> is <code>NUMERIC_VALUE</code>.</p>",
+          "box":true
+        },
+        "BooleanValue":{
+          "shape":"EvaluationFormEnablementBooleanValue",
+          "documentation":"<p>A Boolean value to compare against the source. Use when <code>Type</code> is <code>BOOLEAN_VALUE</code>.</p>",
+          "box":true
+        },
+        "DateTimeValue":{
+          "shape":"Timestamp",
+          "documentation":"<p>A date and time value to compare against the source. Use when <code>Type</code> is <code>DATETIME_VALUE</code>.</p>"
         }
       },
-      "documentation":"<p>An enablement expression source value.</p>"
+      "documentation":"<p>An enablement expression source value. Provide only the value member that matches the specified <code>Type</code>.</p>"
     },
     "EvaluationFormItemEnablementSourceValueList":{
       "type":"list",
@@ -19490,7 +19907,13 @@
     },
     "EvaluationFormItemEnablementSourceValueType":{
       "type":"string",
-      "enum":["OPTION_REF_ID"]
+      "enum":[
+        "OPTION_REF_ID",
+        "STRING_VALUE",
+        "NUMERIC_VALUE",
+        "BOOLEAN_VALUE",
+        "DATETIME_VALUE"
+      ]
     },
     "EvaluationFormItemSourceValuesComparator":{
       "type":"string",
@@ -19498,7 +19921,13 @@
         "IN",
         "NOT_IN",
         "ALL_IN",
-        "EXACT"
+        "EXACT",
+        "GREATER_THAN",
+        "LESS_THAN",
+        "GREATER_THAN_OR_EQUAL_TO",
+        "LESS_THAN_OR_EQUAL_TO",
+        "EQUAL_TO",
+        "NOT_EQUAL_TO"
       ]
     },
     "EvaluationFormItemWeight":{"type":"double"},
@@ -19518,7 +19947,103 @@
         "ja-JP",
         "ko-KR",
         "zh-CN",
-        "ms-MY"
+        "ms-MY",
+        "af-ZA",
+        "sq-AL",
+        "am-ET",
+        "ar-AE",
+        "ar-SA",
+        "hy-AM",
+        "eu-ES",
+        "be-BY",
+        "bs-BA",
+        "bg-BG",
+        "ca-ES",
+        "ckb-IR",
+        "ckb-IQ",
+        "zh-TW",
+        "hr-HR",
+        "cs-CZ",
+        "da-DK",
+        "nl-BE",
+        "nl-NL",
+        "en-AU",
+        "en-IN",
+        "en-IE",
+        "en-NZ",
+        "en-AB",
+        "en-SG",
+        "en-ZA",
+        "en-GB",
+        "en-WL",
+        "fa-IR",
+        "fa-AF",
+        "fi-FI",
+        "fr-BE",
+        "fr-CA",
+        "ga-IE",
+        "gl-ES",
+        "ka-GE",
+        "de-AT",
+        "de-CH",
+        "el-GR",
+        "gu-IN",
+        "ht-HT",
+        "he-IL",
+        "hi-IN",
+        "hu-HU",
+        "is-IS",
+        "id-ID",
+        "jv-ID",
+        "km-KH",
+        "kn-IN",
+        "kk-KZ",
+        "lo-LA",
+        "lv-LV",
+        "lt-LT",
+        "mk-MK",
+        "ml-IN",
+        "mr-IN",
+        "ne-NP",
+        "no-NO",
+        "or-IN",
+        "ps-AF",
+        "pl-PL",
+        "pt-PT",
+        "pa-IN",
+        "ro-RO",
+        "ru-RU",
+        "sr-RS",
+        "si-LK",
+        "sk-SK",
+        "sl-SI",
+        "es-MX",
+        "es-US",
+        "su-ID",
+        "sw-BI",
+        "sw-KE",
+        "sw-RW",
+        "sw-TZ",
+        "sw-UG",
+        "sv-SE",
+        "tl-PH",
+        "ta-IN",
+        "te-IN",
+        "th-TH",
+        "tr-TR",
+        "uk-UA",
+        "uz-UZ",
+        "vi-VN",
+        "zu-ZA",
+        "my-MM",
+        "so-SO",
+        "yue-HK",
+        "et-EE",
+        "hmn",
+        "lg-UG",
+        "cy-GB",
+        "xh-ZA",
+        "bn-BD"
       ]
     },
     "EvaluationFormLanguageConfiguration":{
@@ -19570,7 +20095,10 @@
           "shape":"ReferenceIdList",
           "documentation":"<p>Reference IDs of default options.</p>"
         },
-        "AnswerSource":{"shape":"EvaluationFormQuestionAutomationAnswerSource"}
+        "AnswerSource":{
+          "shape":"EvaluationFormQuestionAutomationAnswerSource",
+          "documentation":"<p>Automation answer source.</p>"
+        }
       },
       "documentation":"<p>Automation configuration for multi-select questions.</p>"
     },
@@ -19792,7 +20320,7 @@
       "members":{
         "SourceType":{
           "shape":"EvaluationFormQuestionAutomationAnswerSourceType",
-          "documentation":"<p>The automation answer source type.</p>"
+          "documentation":"<p>The automation answer source type. Valid values:</p> <ul> <li> <p> <code>CONTACT_LENS_DATA</code> - The answer is based on Contact Lens data, such as rule categories and metrics.</p> </li> <li> <p> <code>GEN_AI</code> - The answer is generated by generative AI.</p> </li> <li> <p> <code>CONDITION</code> - The answer is determined by evaluating the conditions defined in the automation rules of the question.</p> </li> </ul>"
         }
       },
       "documentation":"<p>A question automation answer.</p>"
@@ -19801,7 +20329,8 @@
       "type":"string",
       "enum":[
         "CONTACT_LENS_DATA",
-        "GEN_AI"
+        "GEN_AI",
+        "CONDITION"
       ]
     },
     "EvaluationFormQuestionInstructions":{"type":"string"},
@@ -20032,6 +20561,10 @@
           "shape":"ContactInteractionType",
           "documentation":"<p>The contact interaction type for this evaluation form.</p>"
         },
+        "AutomatedParticipantRole":{
+          "shape":"EvaluationFormAutomatedParticipantRole",
+          "documentation":"<p>The role of the automated participant that this evaluation form targets. This applies when the <code>ContactInteractionType</code> is <code>AUTOMATED</code>, and identifies which automated participant the evaluation is for, such as an Amazon Lex bot (<code>LEX_BOT</code>), an AI agent (<code>AI_AGENT</code>), or the system (<code>SYSTEM</code>).</p>"
+        },
         "Tags":{
           "shape":"TagMap",
           "documentation":"<p>The tags used to organize, track, or control access for this resource. For example, { \"Tags\": {\"key1\":\"value1\", \"key2\":\"value2\"} }.</p>"
@@ -20082,11 +20615,20 @@
         "ScoreThresholds":{
           "shape":"EvaluationFormScoreThresholdList",
           "documentation":"<p>The score thresholds for performance categories.</p>"
+        },
+        "Enablement":{
+          "shape":"EvaluationFormItemEnablementConfiguration",
+          "documentation":"<p>The conditional enablement configuration of the section. Sections use the same enablement model as questions.</p>"
         }
       },
       "documentation":"<p>Information about a section from an evaluation form. A section can contain sections and/or questions. Evaluation forms can only contain sections and subsections (two level nesting).</p>"
     },
     "EvaluationFormSectionTitle":{"type":"string"},
+    "EvaluationFormSegmentAttributeKey":{
+      "type":"string",
+      "max":128,
+      "min":1
+    },
     "EvaluationFormSingleSelectQuestionAutomation":{
       "type":"structure",
       "members":{
@@ -20111,6 +20653,10 @@
         "RuleCategory":{
           "shape":"SingleSelectQuestionRuleCategoryAutomation",
           "documentation":"<p>The automation option based on a rule category for the single select question.</p>"
+        },
+        "AutomationRule":{
+          "shape":"SingleSelectQuestionAutomationRule",
+          "documentation":"<p>The automation option based on a condition for the single select question. Use with the <code>CONDITION</code> answer source type.</p>"
         }
       },
       "documentation":"<p>Information about the automation option of a single select question.</p>",
@@ -20257,6 +20803,10 @@
         "ContactInteractionType":{
           "shape":"ContactInteractionType",
           "documentation":"<p>The contact interaction type for this evaluation form.</p>"
+        },
+        "AutomatedParticipantRole":{
+          "shape":"EvaluationFormAutomatedParticipantRole",
+          "documentation":"<p>The role of the automated participant that this evaluation form targets. This applies when the <code>ContactInteractionType</code> is <code>AUTOMATED</code>, and identifies which automated participant the evaluation is for, such as an Amazon Lex bot (<code>LEX_BOT</code>), an AI agent (<code>AI_AGENT</code>), or the system (<code>SYSTEM</code>).</p>"
         }
       },
       "documentation":"<p>Configuration that specifies the target for an evaluation form.</p>"
@@ -20435,6 +20985,14 @@
       "documentation":"<p>An analysis for a generative AI answer to the question.</p>"
     },
     "EvaluationId":{"type":"string"},
+    "EvaluationItemResolutionStatus":{
+      "type":"string",
+      "enum":[
+        "PENDING",
+        "RESOLVED",
+        "FAILED"
+      ]
+    },
     "EvaluationMetadata":{
       "type":"structure",
       "required":[
@@ -20525,7 +21083,8 @@
       "type":"string",
       "enum":[
         "CONTACT_LENS_DATA",
-        "GEN_AI"
+        "GEN_AI",
+        "CONDITION"
       ]
     },
     "EvaluationQuestionInputDetails":{
@@ -20537,6 +21096,38 @@
         }
       },
       "documentation":"<p>Details of the input data used for automated question processing.</p>"
+    },
+    "EvaluationResolvedSource":{
+      "type":"structure",
+      "required":[
+        "Source",
+        "Status"
+      ],
+      "members":{
+        "Source":{
+          "shape":"EvaluationFormItemEnablementSource",
+          "documentation":"<p>The external source, such as contact data, evaluation metadata, form metadata, or AI metrics.</p>"
+        },
+        "Status":{
+          "shape":"EvaluationItemResolutionStatus",
+          "documentation":"<p>The status of resolving the source. Valid values:</p> <ul> <li> <p> <code>PENDING</code> - The source has not been resolved yet.</p> </li> <li> <p> <code>RESOLVED</code> - The source has been resolved.</p> </li> <li> <p> <code>FAILED</code> - The source could not be resolved.</p> </li> </ul>"
+        },
+        "Values":{
+          "shape":"EvaluationResolvedSourceValueList",
+          "documentation":"<p>The resolved values of the source. Present when <code>Status</code> is <code>RESOLVED</code>. Contains one value for a single-valued source, any number of values for a multi-valued source, and no values when the source is not present on the contact.</p>"
+        }
+      },
+      "documentation":"<p>The resolved value of an external source that is used by the conditions in an evaluation form.</p>"
+    },
+    "EvaluationResolvedSourceList":{
+      "type":"list",
+      "member":{"shape":"EvaluationResolvedSource"},
+      "max":100
+    },
+    "EvaluationResolvedSourceValueList":{
+      "type":"list",
+      "member":{"shape":"EvaluationFormItemEnablementSourceValue"},
+      "max":100
     },
     "EvaluationReviewConfiguration":{
       "type":"structure",
@@ -20920,7 +21511,7 @@
         },
         "AnalysisType":{
           "shape":"EvaluationQuestionAnswerAnalysisType",
-          "documentation":"<p>Type of analysis used to provide suggested answer.</p>"
+          "documentation":"<p>Type of analysis used to provide suggested answer. Valid values: <code>CONTACT_LENS_DATA</code> | <code>GEN_AI</code> | <code>CONDITION</code>.</p>"
         },
         "AnalysisDetails":{
           "shape":"EvaluationQuestionAnswerAnalysisDetails",
@@ -21123,7 +21714,8 @@
         "OnAlertUpdate",
         "OnSchedulePublish",
         "OnScheduleUpdate",
-        "OnScheduleTimeOffRequestActivity"
+        "OnScheduleTimeOffRequestActivity",
+        "OnAIAgentLogAvailable"
       ]
     },
     "ExecutionRecord":{
@@ -21144,6 +21736,10 @@
         "Record":{
           "shape":"ExecutionRecordString",
           "documentation":"<p>The details of the executed record.</p>"
+        },
+        "RecordType":{
+          "shape":"RecordType",
+          "documentation":"<p>The type of the execution record. Valid values:</p> <ul> <li> <p> <code>INITIATION</code> - The test case execution was requested. If the execution couldn't start, the record includes an error message.</p> </li> <li> <p> <code>EXECUTION_START</code> - The test case execution started.</p> </li> <li> <p> <code>OBSERVATION</code> - An observation in the test case was evaluated.</p> </li> <li> <p> <code>MESSAGE</code> - A message was exchanged during the test, such as a turn between the synthetic customer and your flow.</p> </li> <li> <p> <code>COMPLETION</code> - The test case execution ended. This includes executions that passed, failed, timed out, or were stopped. The record includes the final status.</p> </li> </ul>"
         }
       },
       "documentation":"<p>Contains information about a test case execution record.</p>"
@@ -21552,7 +22148,11 @@
         "EMAIL_MESSAGE_REDACTED",
         "EMAIL_MESSAGE_PLAIN_TEXT_REDACTED",
         "ATTACHMENT",
-        "VOICE_RECORDING"
+        "VOICE_RECORDING",
+        "VOICEMAIL_RECORDING",
+        "VOICEMAIL_RECORDING_REDACTED",
+        "VOICEMAIL_ANALYSIS",
+        "VOICEMAIL_ANALYSIS_REDACTED"
       ]
     },
     "FilterId":{
@@ -23799,6 +24399,14 @@
         "SourceType":{
           "shape":"SourceType",
           "documentation":"<p>The name of the source.</p>"
+        },
+        "LastModifiedTime":{
+          "shape":"Timestamp",
+          "documentation":"<p>The timestamp when the integration association was last modified.</p>"
+        },
+        "LastModifiedRegion":{
+          "shape":"RegionName",
+          "documentation":"<p>The Amazon Web Services Region where the integration association was last modified.</p>"
         }
       },
       "documentation":"<p>Contains summary information about the associated AppIntegrations.</p>"
@@ -24046,6 +24654,12 @@
       "documentation":"<p>The language configuration for conversational analytics.</p>"
     },
     "LanguageLocale":{"type":"string"},
+    "LanguageLocales":{
+      "type":"list",
+      "member":{"shape":"LanguageLocale"},
+      "max":5,
+      "min":0
+    },
     "LargeNextToken":{
       "type":"string",
       "max":100000,
@@ -28797,7 +29411,7 @@
           "documentation":"<p>The additional CC email address recipients. You can specify up to 50 addresses. Provide an empty list to clear the existing CC recipients.</p>"
         }
       },
-      "documentation":"Additional recipients for UpdateContact, allowing an empty list to clear CC recipients."
+      "documentation":"<p>The additional recipients of an outbound email that you can update. An empty list of <code>CcEmailAddresses</code> clears the existing CC recipients.</p>"
     },
     "NullableBoolean":{"type":"boolean"},
     "NullableDouble":{"type":"double"},
@@ -28841,6 +29455,11 @@
       },
       "documentation":"<p>A leaf node condition which can be used to specify a numeric condition.</p> <note> <p>The currently supported value for <code>FieldName</code> is <code>limit</code>.</p> </note>"
     },
+    "NumberOfVoicemails":{
+      "type":"integer",
+      "max":3,
+      "min":1
+    },
     "NumberReference":{
       "type":"structure",
       "members":{
@@ -28876,7 +29495,19 @@
         "CUSTOMER_HOLD_TIME",
         "LONGEST_HOLD_DURATION",
         "NUMBER_OF_HOLDS",
-        "AGENT_INTERACTION_AND_HOLD_DURATION"
+        "AGENT_INTERACTION_AND_HOLD_DURATION",
+        "AI_SESSION_SELF_SERVICE_DURATION",
+        "AI_SESSION_GOAL_SUCCESS_RATE",
+        "AI_SESSION_COMPLETENESS_SCORE",
+        "AI_SESSION_FAITHFULNESS_SCORE",
+        "AI_AGENT_MAX_PROMPT_LATENCY",
+        "AI_TOOL_MAX_LATENCY",
+        "AI_TOOL_SELECTION_ACCURACY",
+        "AI_TOOL_PARAMETER_ACCURACY",
+        "AI_TOOL_UTILIZATION_ACCURACY",
+        "AI_AGENT_CONVERSATION_TURNS",
+        "AI_AGENT_CONTEXT_FIDELITY_SCORE",
+        "LEX_BOT_INTENTS_SUCCESS_RATE"
       ]
     },
     "NumericQuestionPropertyValueAutomation":{
@@ -28888,7 +29519,7 @@
           "documentation":"<p>The property label of the automation.</p>"
         }
       },
-      "documentation":"<p>Information about the property value used in automation of a numeric questions. Label values are associated with minimum and maximum values for the numeric question.</p> <ul> <li> <p>Sentiment scores have a minimum value of -5 and maximum value of 5.</p> </li> <li> <p> Duration labels, such as <code>NON_TALK_TIME</code>, <code>CONTACT_DURATION</code>, <code>AGENT_INTERACTION_DURATION</code>, <code>CUSTOMER_HOLD_TIME</code> have a minimum value of 0 and maximum value of 63072000.</p> </li> <li> <p>Percentages have a minimum value of 0 and maximum value of 100. </p> </li> <li> <p> <code>NUMBER_OF_INTERRUPTIONS</code> has a minimum value of 0 and maximum value of 1000.</p> </li> </ul>"
+      "documentation":"<p>Information about the property value used in automation of a numeric question. Label values are associated with minimum and maximum values for the numeric question.</p> <ul> <li> <p>Sentiment scores have a minimum value of -5 and maximum value of 5.</p> </li> <li> <p> Duration labels, such as <code>NON_TALK_TIME</code>, <code>CONTACT_DURATION</code>, <code>AGENT_INTERACTION_DURATION</code>, <code>CUSTOMER_HOLD_TIME</code> have a minimum value of 0 and maximum value of 63072000.</p> </li> <li> <p>Percentages have a minimum value of 0 and maximum value of 100. </p> </li> <li> <p> <code>NUMBER_OF_INTERRUPTIONS</code> has a minimum value of 0 and maximum value of 1000.</p> </li> </ul>"
     },
     "ObservationSummary":{
       "type":"structure",
@@ -29595,6 +30226,59 @@
       "type":"list",
       "member":{"shape":"PersistentConnectionConfig"},
       "documentation":"<p>The list of persistent connection configuration settings for each channel.</p>"
+    },
+    "PersonaCommunicationStyle":{
+      "type":"string",
+      "enum":[
+        "STANDARD",
+        "VERBOSE",
+        "CONCISE",
+        "TERSE"
+      ]
+    },
+    "PersonaCooperativeness":{
+      "type":"string",
+      "enum":[
+        "NEUTRAL",
+        "COOPERATIVE",
+        "UNCOOPERATIVE"
+      ]
+    },
+    "PersonaDomainKnowledge":{
+      "type":"string",
+      "max":1024
+    },
+    "PersonaEmotionalState":{
+      "type":"string",
+      "enum":[
+        "NEUTRAL",
+        "FRUSTRATED",
+        "ANGRY",
+        "ANXIOUS",
+        "HAPPY",
+        "CONFUSED"
+      ]
+    },
+    "PersonaLanguage":{
+      "type":"string",
+      "max":256
+    },
+    "PersonaName":{
+      "type":"string",
+      "max":64,
+      "min":1
+    },
+    "PersonaVoice":{
+      "type":"string",
+      "max":256
+    },
+    "PersonaVoiceEngine":{
+      "type":"string",
+      "enum":[
+        "STANDARD",
+        "NEURAL",
+        "GENERATIVE"
+      ]
     },
     "PersonalizeDomainName":{
       "type":"string",
@@ -31738,6 +32422,16 @@
       },
       "documentation":"<p>A record primary value.</p>"
     },
+    "RecordType":{
+      "type":"string",
+      "enum":[
+        "INITIATION",
+        "EXECUTION_START",
+        "OBSERVATION",
+        "COMPLETION",
+        "MESSAGE"
+      ]
+    },
     "RecordingDeletionReason":{"type":"string"},
     "RecordingInfo":{
       "type":"structure",
@@ -31977,7 +32671,23 @@
           "shape":"EmailReference",
           "documentation":"<p>Information about a reference when the <code>referenceType</code> is <code>EMAIL</code>. Otherwise, null.</p>"
         },
-        "ContactAnalysis":{"shape":"ContactAnalysisReference"}
+        "ContactAnalysis":{"shape":"ContactAnalysisReference"},
+        "VoicemailRecording":{
+          "shape":"VoicemailRecordingReference",
+          "documentation":"<p>Information about the reference when the <code>referenceType</code> is <code>VOICEMAIL_RECORDING</code>. Otherwise, null.</p>"
+        },
+        "VoicemailRecordingRedacted":{
+          "shape":"VoicemailRecordingReference",
+          "documentation":"<p>Information about the reference when the <code>referenceType</code> is <code>VOICEMAIL_RECORDING_REDACTED</code>. Otherwise, null.</p>"
+        },
+        "VoicemailAnalysis":{
+          "shape":"VoicemailAnalysisReference",
+          "documentation":"<p>Information about the reference when the <code>referenceType</code> is <code>VOICEMAIL_ANALYSIS</code>. Otherwise, null.</p>"
+        },
+        "VoicemailAnalysisRedacted":{
+          "shape":"VoicemailAnalysisReference",
+          "documentation":"<p>Information about the reference when the <code>referenceType</code> is <code>VOICEMAIL_ANALYSIS_REDACTED</code>. Otherwise, null.</p>"
+        }
       },
       "documentation":"<p>Contains summary information about a reference. <code>ReferenceSummary</code> contains only one non null field between the URL and attachment based on the reference type.</p>",
       "union":true
@@ -31999,7 +32709,11 @@
         "EMAIL_MESSAGE",
         "EMAIL_MESSAGE_PLAIN_TEXT",
         "EMAIL_MESSAGE_PLAIN_TEXT_REDACTED",
-        "EMAIL_MESSAGE_REDACTED"
+        "EMAIL_MESSAGE_REDACTED",
+        "VOICEMAIL_RECORDING",
+        "VOICEMAIL_RECORDING_REDACTED",
+        "VOICEMAIL_ANALYSIS",
+        "VOICEMAIL_ANALYSIS_REDACTED"
       ]
     },
     "ReferenceTypes":{
@@ -32909,6 +33623,10 @@
           "shape":"EndAssociatedTasksActionDefinition",
           "documentation":"<p>Information about the end associated tasks action.</p> <p>Supported only for <code>TriggerEventSource</code> values: <code>OnCaseUpdate</code>.</p>"
         },
+        "EndAssociatedEmailsAction":{
+          "shape":"EndAssociatedEmailsActionDefinition",
+          "documentation":"<p>Information about the end associated emails action.</p> <p>Supported only for <code>TriggerEventSource</code> values: <code>OnCaseUpdate</code>.</p>"
+        },
         "SubmitAutoEvaluationAction":{
           "shape":"SubmitAutoEvaluationActionDefinition",
           "documentation":"<p>Information about the submit automated evaluation action.</p>"
@@ -33218,6 +33936,75 @@
       "max":2000,
       "min":1,
       "pattern":"s3://\\S+/.+|https://\\\\S+\\\\.s3\\\\.\\\\S+\\\\.amazonaws\\\\.com/\\\\S+"
+    },
+    "ScenarioExpectedOutcome":{
+      "type":"string",
+      "max":512,
+      "min":1
+    },
+    "ScenarioGoal":{
+      "type":"string",
+      "max":512,
+      "min":1
+    },
+    "ScenarioInitialQuery":{
+      "type":"string",
+      "max":512
+    },
+    "ScenarioKnownInput":{
+      "type":"structure",
+      "required":[
+        "InputName",
+        "InputValue"
+      ],
+      "members":{
+        "InputName":{
+          "shape":"ScenarioKnownInputName",
+          "documentation":"<p>The name of the input, for example <code>ReservationId</code>.</p>"
+        },
+        "InputValue":{
+          "shape":"ScenarioKnownInputValue",
+          "documentation":"<p>The value of the input.</p>"
+        }
+      },
+      "documentation":"<p>Contains a named value that the synthetic customer provides when asked.</p>"
+    },
+    "ScenarioKnownInputName":{
+      "type":"string",
+      "max":32,
+      "min":1,
+      "sensitive":true
+    },
+    "ScenarioKnownInputValue":{
+      "type":"string",
+      "max":256,
+      "min":1,
+      "sensitive":true
+    },
+    "ScenarioKnownInputsList":{
+      "type":"list",
+      "member":{"shape":"ScenarioKnownInput"},
+      "max":20
+    },
+    "ScenarioMaxTurns":{
+      "type":"integer",
+      "max":50,
+      "min":1
+    },
+    "ScenarioName":{
+      "type":"string",
+      "max":256,
+      "min":1
+    },
+    "ScenarioStopConditions":{
+      "type":"structure",
+      "members":{
+        "MaxTurns":{
+          "shape":"ScenarioMaxTurns",
+          "documentation":"<p>The maximum number of exchanges between the synthetic customer and your flow. If you don't specify a value, the default is 50.</p>"
+        }
+      },
+      "documentation":"<p>Contains the limits that end a synthetic customer simulation.</p>"
     },
     "ScreenShareCapability":{
       "type":"string",
@@ -35318,6 +36105,11 @@
       "documentation":"<p>The reason for the exception.</p>",
       "union":true
     },
+    "SessionEntityType":{
+      "type":"string",
+      "documentation":"<p>Specifies the type of entity whose sessions you delete when you call <code>DeleteAllEntitySessions</code>. The only valid value is <code>USER</code>, which targets a user in your Connect Customer instance.</p>",
+      "enum":["USER"]
+    },
     "SessionId":{
       "type":"string",
       "max":36
@@ -35363,6 +36155,24 @@
     "SingleSelectOptions":{
       "type":"list",
       "member":{"shape":"TaskTemplateSingleSelectOption"}
+    },
+    "SingleSelectQuestionAutomationRule":{
+      "type":"structure",
+      "required":[
+        "Condition",
+        "OptionRefId"
+      ],
+      "members":{
+        "Condition":{
+          "shape":"EvaluationFormItemEnablementCondition",
+          "documentation":"<p>The condition that must be satisfied for the answer option to be selected. The condition uses the same sources, comparators, and operators as item enablement conditions.</p>"
+        },
+        "OptionRefId":{
+          "shape":"ReferenceId",
+          "documentation":"<p>The identifier of the answer option to select when the condition is satisfied.</p>"
+        }
+      },
+      "documentation":"<p>Information about a condition-based automation rule for a single select question. When the condition is satisfied, the specified answer option is selected.</p>"
     },
     "SingleSelectQuestionRuleCategoryAutomation":{
       "type":"structure",
@@ -35816,6 +36626,10 @@
         "EvaluationFormId":{
           "shape":"ResourceId",
           "documentation":"<p>The unique identifier for the evaluation form.</p>"
+        },
+        "ContactParticipant":{
+          "shape":"EvaluationContactParticipant",
+          "documentation":"<p>The target contact participant in this evaluation. Specify this when you need to evaluate a particular automated participant, such as an AI agent or an Amazon Lex bot.</p>"
         },
         "AutoEvaluationConfiguration":{
           "shape":"AutoEvaluationConfiguration",
@@ -36738,6 +37552,10 @@
         "EvaluationFormId":{
           "shape":"EvaluationFormId",
           "documentation":"<p>The identifier of the auto-evaluation enabled form.</p>"
+        },
+        "ParticipantSelection":{
+          "shape":"AutoEvaluationParticipantSelection",
+          "documentation":"<p>The automated participants in the contact to evaluate. Amazon Connect submits one evaluation for each selected participant. This field is required when <code>TriggerEventSource</code> is <code>OnAIAgentLogAvailable</code>, and is not supported for any other event source.</p>"
         }
       },
       "documentation":"<p>Information about the submit automated evaluation action.</p>"
@@ -36903,6 +37721,93 @@
     "SuspendContactRecordingResponse":{
       "type":"structure",
       "members":{}
+    },
+    "SyntheticCustomerConfiguration":{
+      "type":"structure",
+      "required":["Enabled"],
+      "members":{
+        "Enabled":{
+          "shape":"NullableBoolean",
+          "documentation":"<p>Specifies whether the test case runs with the AI-driven synthetic customer. If you set this to <code>true</code>, the synthetic customer interacts with your flow, and you must include a <code>Persona</code> with a <code>Name</code>, and a <code>Scenario</code> with a <code>Name</code>, <code>Goal</code>, and <code>ExpectedOutcome</code>, before you publish the test case. If you set this to <code>false</code>, the test case runs from its observations. Your <code>Persona</code> and <code>Scenario</code> remain part of the test case, so you can turn the synthetic customer back on later, but they aren't used in the test.</p>"
+        },
+        "Persona":{
+          "shape":"SyntheticCustomerPersona",
+          "documentation":"<p>Who the synthetic customer is.</p>"
+        },
+        "Scenario":{
+          "shape":"SyntheticCustomerScenario",
+          "documentation":"<p>The situation and goal of the synthetic customer.</p>"
+        }
+      },
+      "documentation":"<p>Contains the configuration of an AI-driven synthetic customer that you use to simulate the customer side of a test case.</p>"
+    },
+    "SyntheticCustomerPersona":{
+      "type":"structure",
+      "members":{
+        "Name":{
+          "shape":"PersonaName",
+          "documentation":"<p>The name of the persona.</p>"
+        },
+        "CommunicationStyle":{
+          "shape":"PersonaCommunicationStyle",
+          "documentation":"<p>How the synthetic customer communicates.</p>"
+        },
+        "Language":{
+          "shape":"PersonaLanguage",
+          "documentation":"<p>The language that the synthetic customer uses, for example <code>en-US</code>.</p>"
+        },
+        "Voice":{
+          "shape":"PersonaVoice",
+          "documentation":"<p>The Amazon Polly voice for the synthetic customer, for example <code>Joanna</code>.</p>"
+        },
+        "VoiceEngine":{
+          "shape":"PersonaVoiceEngine",
+          "documentation":"<p>The Amazon Polly engine that synthesizes the speech of the synthetic customer. Choose an engine that the selected <code>Voice</code> supports. If you don't specify an engine, Amazon Polly uses the standard engine.</p>"
+        },
+        "DomainKnowledge":{
+          "shape":"PersonaDomainKnowledge",
+          "documentation":"<p>The background knowledge that the synthetic customer brings to the conversation.</p>"
+        },
+        "EmotionalState":{
+          "shape":"PersonaEmotionalState",
+          "documentation":"<p>How the synthetic customer feels during the conversation.</p>"
+        },
+        "Cooperativeness":{
+          "shape":"PersonaCooperativeness",
+          "documentation":"<p>How cooperative the synthetic customer is.</p>"
+        }
+      },
+      "documentation":"<p>Defines who the synthetic customer is, including how they communicate, what they know, and how they behave.</p>"
+    },
+    "SyntheticCustomerScenario":{
+      "type":"structure",
+      "members":{
+        "Name":{
+          "shape":"ScenarioName",
+          "documentation":"<p>The name of the scenario.</p>"
+        },
+        "Goal":{
+          "shape":"ScenarioGoal",
+          "documentation":"<p>What the synthetic customer is trying to accomplish.</p>"
+        },
+        "ExpectedOutcome":{
+          "shape":"ScenarioExpectedOutcome",
+          "documentation":"<p>The result that counts as a successful test.</p>"
+        },
+        "InitialQuery":{
+          "shape":"ScenarioInitialQuery",
+          "documentation":"<p>The opening message of the synthetic customer.</p>"
+        },
+        "StopConditions":{
+          "shape":"ScenarioStopConditions",
+          "documentation":"<p>The limits that end the simulation if the expected outcome isn't reached.</p>"
+        },
+        "KnownInputs":{
+          "shape":"ScenarioKnownInputsList",
+          "documentation":"<p>The information that the synthetic customer knows and provides when asked, such as a reservation number. You can specify up to 20 inputs.</p>"
+        }
+      },
+      "documentation":"<p>Defines the situation of the synthetic customer, what they're trying to accomplish, and the result that counts as success.</p>"
     },
     "TagAndConditionList":{
       "type":"list",
@@ -37413,6 +38318,10 @@
           "shape":"TestCaseInitializationData",
           "documentation":"<p>Defines the test attributes for precise data representation. The value must be a valid JSON string.</p>"
         },
+        "SyntheticCustomerConfiguration":{
+          "shape":"SyntheticCustomerConfiguration",
+          "documentation":"<p>The configuration of the AI-driven synthetic customer that you use to simulate the customer side of the test.</p>"
+        },
         "Description":{
           "shape":"TestCaseDescription",
           "documentation":"<p>The description of the test case.</p>"
@@ -37862,6 +38771,17 @@
       "member":{"shape":"TranscriptCriteria"},
       "max":6,
       "min":0
+    },
+    "TranscriptionLanguageCode":{
+      "type":"string",
+      "max":20,
+      "min":1,
+      "pattern":"^[a-z]{2,3}-[A-Z]{2}$"
+    },
+    "TranscriptionLanguageCodeList":{
+      "type":"list",
+      "member":{"shape":"TranscriptionLanguageCode"},
+      "max":5
     },
     "TransferContactRequest":{
       "type":"structure",
@@ -40187,6 +41107,10 @@
           "shape":"TestCaseInitializationData",
           "documentation":"<p>Defines the test attributes for precise data representation.</p>"
         },
+        "SyntheticCustomerConfiguration":{
+          "shape":"SyntheticCustomerConfiguration",
+          "documentation":"<p>The configuration of an AI-driven synthetic customer that you use to simulate the customer side of the test. If you specify this parameter, it replaces your entire existing configuration. If you omit it, Amazon Connect keeps your existing configuration. If you set <code>Enabled</code> to <code>true</code> and the test case status to <code>PUBLISHED</code>, you must provide a <code>Persona</code> with a <code>Name</code>, and a <code>Scenario</code> with a <code>Name</code>, <code>Goal</code>, and <code>ExpectedOutcome</code>.</p>"
+        },
         "Name":{
           "shape":"TestCaseName",
           "documentation":"<p>The name of the test case.</p>"
@@ -40258,7 +41182,7 @@
         },
         "AfterContactWorkConfigs":{
           "shape":"AfterContactWorkConfigs",
-          "documentation":"<p>The list of after contact work (ACW) timeout configuration settings for each channel. ACW timeout specifies how many seconds agents have for after contact work, such as entering notes about the contact. The minimum setting is 1 second, and the maximum is 2,000,000 seconds (24 days). Enter 0 for an indefinite amount of time, meaning agents must manually choose to end ACW.</p>"
+          "documentation":"<p>The list of after contact work (ACW) timeout configuration settings for each channel. ACW timeout specifies how many seconds agents have for after contact work, such as entering notes about the contact. The minimum setting is 1 second, and the maximum is 2,000,000 seconds (24 days). For the CHAT channel, the maximum for a specific duration is 5,400 seconds (90 minutes); higher values end ACW after 90 minutes. For all channels, including chat, you can enter 0 for an indefinite amount of time, meaning agents must manually choose to end ACW.</p>"
         },
         "PhoneNumberConfigs":{
           "shape":"PhoneNumberConfigs",
@@ -40745,7 +41669,7 @@
         },
         "Visibility":{
           "shape":"Visibility",
-          "documentation":"<p>The visibility setting for the workspace. Valid values are: <code>ALL</code> (available to all users), <code>ASSIGNED</code> (available only to assigned users and routing profiles), and <code>NONE</code> (not visible to any users).</p>"
+          "documentation":"<p>The visibility setting for the workspace. Valid values are: <code>ALL</code> (available to all users), <code>ASSIGNED</code> (available only to assigned users and routing profiles), <code>PUBLIC</code> (available to end customers who sign in with a customer profile), and <code>NONE</code> (not visible to any users).</p>"
         }
       }
     },
@@ -41147,7 +42071,7 @@
         },
         "AfterContactWorkTimeLimit":{
           "shape":"AfterContactWorkTimeLimit",
-          "documentation":"<p>The After Call Work (ACW) timeout setting, in seconds. This parameter has a minimum value of 0 and a maximum value of 2,000,000 seconds (24 days). Enter 0 if you don't want to allocate a specific amount of ACW time. It essentially means an indefinite amount of time. When the conversation ends, ACW starts; the agent must choose Close contact to end ACW. </p> <note> <p>When returned by a <code>SearchUsers</code> call, <code>AfterContactWorkTimeLimit</code> is returned in milliseconds. </p> </note>"
+          "documentation":"<p>The After Call Work (ACW) timeout setting, in seconds. This parameter has a minimum value of 0 and a maximum value of 2,000,000 seconds (24 days). For the CHAT channel, the maximum for a specific duration is 5,400 seconds (90 minutes); higher values end ACW after 90 minutes. For all channels, including chat, you can enter 0 if you don't want to allocate a specific amount of ACW time. It essentially means an indefinite amount of time. When the conversation ends, ACW starts; the agent must choose Close contact to end ACW. </p> <note> <p>When returned by a <code>SearchUsers</code> call, <code>AfterContactWorkTimeLimit</code> is returned in milliseconds. </p> </note>"
         },
         "DeskPhoneNumber":{
           "shape":"SensitivePhoneNumber",
@@ -41757,6 +42681,7 @@
       "enum":[
         "ALL",
         "ASSIGNED",
+        "PUBLIC",
         "NONE"
       ]
     },
@@ -41941,6 +42866,10 @@
         "FlowId":{
           "shape":"ContactFlowId",
           "documentation":"<p>The flow identifier for the test.</p>"
+        },
+        "TranscriptionLanguageCodes":{
+          "shape":"TranscriptionLanguageCodeList",
+          "documentation":"<p>The language codes that Amazon Connect uses to transcribe the voice call during the test, for example <code>en-US</code>. You can specify up to 5 unique codes. If you specify more than one code, Amazon Connect identifies the language automatically from those codes.</p>"
         }
       },
       "documentation":"<p>Parameters for initiating a voice call test.</p>"
@@ -41997,6 +42926,60 @@
         "TO_AGENT",
         "ALL"
       ]
+    },
+    "VoicemailAnalysisReference":{
+      "type":"structure",
+      "members":{
+        "Name":{
+          "shape":"ReferenceKey",
+          "documentation":"<p>Identifier of the voicemail analysis reference.</p>"
+        },
+        "Value":{
+          "shape":"ReferenceValue",
+          "documentation":"<p>The location path of the voicemail analysis reference.</p>"
+        },
+        "Status":{
+          "shape":"ReferenceStatus",
+          "documentation":"<p>Status of the voicemail analysis reference type.</p>"
+        },
+        "Arn":{
+          "shape":"ARN",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the voicemail analysis reference.</p>"
+        }
+      },
+      "documentation":"<p>Information about a reference when the <code>referenceType</code> is <code>VOICEMAIL_ANALYSIS</code> or <code>VOICEMAIL_ANALYSIS_REDACTED</code>. Otherwise, null.</p>"
+    },
+    "VoicemailInfo":{
+      "type":"structure",
+      "members":{
+        "NumberOfVoicemails":{
+          "shape":"NumberOfVoicemails",
+          "documentation":"<p>The number of voicemails recorded for the contact. Valid range is 1-3.</p>"
+        }
+      },
+      "documentation":"<p>Information about the voicemails recorded for a voice contact.</p>"
+    },
+    "VoicemailRecordingReference":{
+      "type":"structure",
+      "members":{
+        "Name":{
+          "shape":"ReferenceKey",
+          "documentation":"<p>Identifier of the voicemail recording reference.</p>"
+        },
+        "Value":{
+          "shape":"ReferenceValue",
+          "documentation":"<p>The location path of the voicemail recording reference.</p>"
+        },
+        "Status":{
+          "shape":"ReferenceStatus",
+          "documentation":"<p>Status of the voicemail recording reference type.</p>"
+        },
+        "Arn":{
+          "shape":"ARN",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the voicemail recording reference.</p>"
+        }
+      },
+      "documentation":"<p>Information about a reference when the <code>referenceType</code> is <code>VOICEMAIL_RECORDING</code> or <code>VOICEMAIL_RECORDING_REDACTED</code>. Otherwise, null.</p>"
     },
     "WebBrowserId":{
       "type":"string",
@@ -42146,7 +43129,7 @@
       "members":{
         "Visibility":{
           "shape":"Visibility",
-          "documentation":"<p>Controls who can access the workspace. Valid values are: <code>ALL</code> (all users), <code>ASSIGNED</code> (only assigned users and routing profiles), and <code>NONE</code> (not visible).</p>"
+          "documentation":"<p>Controls who can access the workspace. Valid values are: <code>ALL</code> (all users), <code>ASSIGNED</code> (only assigned users and routing profiles), <code>PUBLIC</code> (end customers who sign in with a customer profile), and <code>NONE</code> (not visible).</p>"
         },
         "Id":{
           "shape":"WorkspaceId",
