@@ -54,8 +54,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      * Maximum time to wait for a blocking refresh lock before calling refresh again. This is to rate limit how many times we call
      * refresh. In the ideal case, refresh always occurs in a timely fashion and only one thread actually does the refresh.
      *
-     * <p>Not used in {@link StaleValueBehavior#ALLOW} mode once a value is cached; see
-     * {@link #acquireRefreshLock(boolean, boolean)}.
+     * <p>Not used in {@link StaleValueBehavior#ALLOW} mode; see {@link #acquireRefreshLock(boolean, boolean)}.
      */
     private static final Duration BLOCKING_REFRESH_MAX_WAIT = Duration.ofSeconds(5);
 
@@ -473,14 +472,17 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
     /**
      * Perform a blocking refresh of the cached value. How a caller waits for a refresh that is already in flight is described
      * in {@link #acquireRefreshLock(boolean, boolean)}. A caller that waited for the lock re-checks the cached value, the
-     * cached non-recoverable error and the refresh backoff, so it reuses the result of the refresh it waited for.
+     * cached non-recoverable error and the refresh backoff, so it reuses the result of the refresh it waited for. In
+     * {@link StaleValueBehavior#ALLOW} mode, a caller that waited for the initial fetch uses the value it cached, even if
+     * that value is already stale.
      *
      * @param mandatory {@code true} if the cached value is stale (the mandatory refresh window), {@code false} if it has
      *                  reached its prefetch time (the advisory refresh window).
      */
     private void refreshCache(boolean mandatory) {
         try {
-            boolean singleFlight = staleValueBehavior == StaleValueBehavior.ALLOW && cachedValue != null;
+            boolean singleFlight = staleValueBehavior == StaleValueBehavior.ALLOW;
+            RefreshResult<T> valueBeforeLock = cachedValue;
             boolean lockAcquired = acquireRefreshLock(singleFlight, mandatory);
             if (!lockAcquired && singleFlight) {
                 // An advisory caller found a refresh in flight. Use the cached value instead of waiting.
@@ -488,6 +490,11 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
             }
 
             try {
+                if (singleFlight && valueBeforeLock == null && cachedValue != null) {
+                    // The initial fetch completed while this caller waited for the lock.
+                    return;
+                }
+
                 // Make sure the value was not refreshed while we waited for the lock.
                 if (cacheIsStale() || shouldInitiateCachePrefetch()) {
                     // Check if a non-recoverable error is still cached. If so, re-raise it without
@@ -533,13 +540,13 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
     /**
      * Acquire the {@link #refreshLock} before refreshing.
      *
-     * <p>In {@link StaleValueBehavior#ALLOW} mode with a value cached ({@code singleFlight}), only one refresh is ever in
-     * flight. A mandatory caller waits for the in-flight refresh to complete, however long it takes, and an advisory caller
-     * doesn't wait at all: if the lock is held, it returns {@code false} and the caller uses the cached value.
+     * <p>In {@link StaleValueBehavior#ALLOW} mode ({@code singleFlight}), only one refresh is ever in flight, including the
+     * initial fetch. A mandatory caller, which includes every caller when no value is cached, waits for the in-flight refresh
+     * to complete, however long it takes. An advisory caller doesn't wait at all: if the lock is held, it returns
+     * {@code false} and the caller uses the cached value.
      *
-     * <p>Otherwise ({@link StaleValueBehavior#STRICT} mode, or no value cached yet), a caller waits at most
-     * {@link #BLOCKING_REFRESH_MAX_WAIT} and then refreshes without the lock. This rate limits calls to the underlying supplier
-     * while giving it a reasonable time to respond.
+     * <p>In {@link StaleValueBehavior#STRICT} mode, a caller waits at most {@link #BLOCKING_REFRESH_MAX_WAIT} and then refreshes
+     * without the lock. This rate limits calls to the underlying supplier while giving it a reasonable time to respond.
      *
      * @return {@code true} if the lock was acquired and must be released by the caller.
      */

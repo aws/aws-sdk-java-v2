@@ -341,6 +341,53 @@ public class CachedSupplierTest {
         }
     }
 
+    /**
+     * In ALLOW mode, callers that arrive during a slow initial fetch wait for it, however long it takes, instead of calling the
+     * source themselves, and all of them receive the value it fetched.
+     */
+    @Test
+    public void get_whenAllowModeInitialFetchIsSlow_otherCallersWaitAndReuseIt() throws Exception {
+        try (WaitingSupplier waitingSupplier = new WaitingSupplier(future(), future());
+             CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
+                                                                   .staleValueBehavior(ALLOW)
+                                                                   .build()) {
+            List<Future<?>> futures = performAsyncGets(cachedSupplier, 3);
+            waitingSupplier.waitForGetsToHaveStarted(1);
+
+            // Longer than the 5 seconds that STRICT mode callers wait for the lock.
+            Thread.sleep(6_000);
+            assertThat(waitingSupplier.startedGetPermits.availablePermits()).isZero();
+            assertThat(futures).allMatch(f -> !f.isDone());
+
+            waitingSupplier.permits.release(50);
+            waitFor(futures);
+            assertThat(waitingSupplier.startedGetPermits.availablePermits()).isZero();
+            waitingSupplier.waitForGetsToHaveFinished(1);
+            assertThat(waitingSupplier.finishedGetPermits.availablePermits()).isZero();
+        }
+    }
+
+    /**
+     * In ALLOW mode, a caller that waited for the initial fetch uses the value it cached even if that value is already stale,
+     * rather than calling the source again.
+     */
+    @Test
+    public void get_whenAllowModeInitialFetchReturnsStaleValue_waitingCallerReusesIt() throws Exception {
+        try (WaitingSupplier waitingSupplier = new WaitingSupplier(past(), past());
+             CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
+                                                                   .staleValueBehavior(ALLOW)
+                                                                   .prefetchJitterEnabled(false)
+                                                                   .build()) {
+            List<Future<?>> futures = performAsyncGets(cachedSupplier, 2);
+            waitingSupplier.waitForGetsToHaveStarted(1);
+            Thread.sleep(500);
+
+            waitingSupplier.permits.release(1);
+            waitFor(futures);
+            assertThat(waitingSupplier.startedGetPermits.availablePermits()).isZero();
+        }
+    }
+
     @Test
     public void firstRetrieveFailureThrowsForStrictStaleMode() {
         firstRetrievalFails(STRICT);
