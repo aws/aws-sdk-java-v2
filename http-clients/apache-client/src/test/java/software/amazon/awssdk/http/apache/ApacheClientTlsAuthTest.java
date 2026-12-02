@@ -17,6 +17,9 @@ package software.amazon.awssdk.http.apache;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
+import static com.github.tomakehurst.wiremock.client.WireMock.request;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -143,9 +146,12 @@ public class ApacheClientTlsAuthTest extends ClientTlsAuthTestBase {
                 .tlsKeyManagersProvider(keyManagersProvider)
                 .build();
 
+        // The catch-all stub would answer the proxy CONNECT with a 200 and the client would then try to tunnel TLS
+        // through WireMock. Answer CONNECT with a 404 so the test stops after the TLS handshake with the proxy.
+        wireMockServer.stubFor(request("CONNECT", anyUrl()).atPriority(1).willReturn(notFound()));
+
         HttpExecuteResponse httpExecuteResponse = makeRequestWithHttpClient(client);
 
-        // WireMock doesn't mock 'CONNECT' methods and will return a 404 for this
         assertThat(httpExecuteResponse.httpResponse().statusCode()).isEqualTo(404);
     }
 
