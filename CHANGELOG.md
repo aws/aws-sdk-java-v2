@@ -1,4 +1,17 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.59.16__ __2026-12-02__
+## __AWS DevOps Agent Service__
+  - ### Features
+    - AWS DevOps Agent adds Agent Space constellations, letting you link Agent Spaces as lead, member, dependency, or consumer so their agents can coordinate investigations across teams.
+
+## __AWS Network Manager__
+  - ### Features
+    - Add new API operations for AWS Ops Agent for Networking, a networking specialist that runs inside AWS DevOps Agent to help you investigate and troubleshoot AWS networking issues. The new operations surface network security findings, look into network resources, manage network scope, and more.
+
+## __Amazon Relational Database Service__
+  - ### Features
+    - Adding support for AuroraPostgreSQL Integrations with S3Tables, Aurora Branching, Aurora DB Cluster Groups, and Aurora Data groups.
+
 # __2.59.15__ __2026-12-01__
 ## __AWS Assurance__
   - ### Features
