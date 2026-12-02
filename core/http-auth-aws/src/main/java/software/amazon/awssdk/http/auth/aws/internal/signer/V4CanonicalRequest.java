@@ -85,8 +85,10 @@ public final class V4CanonicalRequest {
      * Create a canonical request that reads the request from a builder, so signing does not need to build an intermediate
      * request.
      * <p>
-     * Each value is computed from the builder's state when it is first requested. The signer computes all of them before
-     * it adds the signature to the builder.
+     * Each value is read from the builder when it is first needed, so it reflects the builder's state at that moment.
+     * {@link DefaultV4RequestSigner} writes the canonical request with {@link #writeAndRetainCanonicalRequest} before it
+     * returns, so the canonical request of a signing result is what was signed even after a signer adds headers to the
+     * builder.
      */
     public V4CanonicalRequest(SdkHttpRequest.Builder requestBuilder, String contentHash, Options options) {
         this.request = null;
@@ -149,6 +151,16 @@ public final class V4CanonicalRequest {
         result.append(SignerConstant.LINE_SEPARATOR)
               .append(signedHeadersString).append(SignerConstant.LINE_SEPARATOR)
               .append(contentHash);
+        return result;
+    }
+
+    /**
+     * Writes the canonical request like {@link #writeCanonicalRequest} and keeps it as the value of
+     * {@link #getCanonicalRequestString()}, so later reads do not depend on later changes to the builder.
+     */
+    StringBuilder writeAndRetainCanonicalRequest(SigningScratch scratch) {
+        StringBuilder result = writeCanonicalRequest(scratch);
+        canonicalRequestString = result.toString();
         return result;
     }
 

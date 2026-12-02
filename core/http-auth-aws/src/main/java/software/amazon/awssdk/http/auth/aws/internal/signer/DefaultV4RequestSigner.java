@@ -52,7 +52,8 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
         String signature;
         SigningScratch scratch = SigningScratch.acquire();
         try {
-            signature = computeSignature(scratch, canonicalRequest, properties.getCredentialScope(), signingKey);
+            // The result exposes the canonical request, so keep it as signed: the caller may add headers to the builder.
+            signature = computeSignature(scratch, canonicalRequest, true, properties.getCredentialScope(), signingKey);
         } finally {
             scratch.release();
         }
@@ -69,12 +70,15 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
 
     /**
      * Returns the signature for a canonical request: steps 1 to 4 of SigV4 signing. Uses the scratch for every
-     * intermediate value.
+     * intermediate value. With {@code retainCanonicalRequest}, the canonical request also keeps its string, for callers
+     * that hand the canonical request out after signing.
      */
     static String computeSignature(SigningScratch scratch, V4CanonicalRequest canonicalRequest,
-                                   CredentialScope credentialScope, byte[] signingKey) {
+                                   boolean retainCanonicalRequest, CredentialScope credentialScope, byte[] signingKey) {
         // Step 1: Create a canonical request
-        StringBuilder canonicalRequestString = canonicalRequest.writeCanonicalRequest(scratch);
+        StringBuilder canonicalRequestString = retainCanonicalRequest
+                                               ? canonicalRequest.writeAndRetainCanonicalRequest(scratch)
+                                               : canonicalRequest.writeCanonicalRequest(scratch);
         if (LOG.isLoggingLevelEnabled("debug")) {
             LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequestString);
         }

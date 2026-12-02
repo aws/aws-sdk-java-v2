@@ -175,7 +175,9 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
 
             V4CanonicalRequest canonicalRequest = new V4CanonicalRequest(requestBuilder, contentHash, options);
             byte[] signingKey = deriveSigningKey(credentials, credentialScope);
-            String signature = DefaultV4RequestSigner.computeSignature(scratch, canonicalRequest, credentialScope, signingKey);
+            // The canonical request does not leave this method, so it does not need to keep its string.
+            String signature = DefaultV4RequestSigner.computeSignature(scratch, canonicalRequest, false, credentialScope,
+                                                                       signingKey);
             requestBuilder.putHeader(AUTHORIZATION, authorizationHeader(credentials.accessKeyId(), credentialScope.scope(),
                                                                         canonicalRequest.getSignedHeadersString(), signature));
         } finally {
