@@ -30,6 +30,7 @@ import javax.crypto.ShortBufferException;
 import javax.crypto.spec.SecretKeySpec;
 import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.annotations.SdkTestInternalApi;
 
 /**
  * Reusable working memory for one SigV4 signing step: a text buffer, its encoded bytes, a SHA-256 digest, an
@@ -304,7 +305,18 @@ public final class SigningScratch {
         }
     }
 
-    private void clear() {
+    @SdkTestInternalApi
+    byte[] encodedBuffer() {
+        return encoded;
+    }
+
+    @SdkTestInternalApi
+    char[] charBuffer() {
+        return chars;
+    }
+
+    @SdkTestInternalApi
+    void clear() {
         Arrays.fill(encoded, 0, encodedUsed, (byte) 0);
         Arrays.fill(chars, 0, Math.min(encodedUsed, chars.length), '\0');
         encodedLength = 0;

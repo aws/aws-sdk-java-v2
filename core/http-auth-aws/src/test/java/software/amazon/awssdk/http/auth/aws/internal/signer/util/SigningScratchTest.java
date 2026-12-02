@@ -149,18 +149,22 @@ class SigningScratchTest {
     }
 
     @Test
-    void release_thenAcquire_returnsEmptyScratch() {
+    void clear_afterSigningText_overwritesEncodedTextAndHeaders() {
         SigningScratch scratch = SigningScratch.acquire();
-        scratch.text().append("x-amz-security-token:secret-token");
-        scratch.addHeader("x-amz-security-token", Collections.singletonList("secret-token"));
-        scratch.release();
-
-        SigningScratch next = SigningScratch.acquire();
         try {
-            assertThat(next.headerCount()).isZero();
-            assertThat(next.text()).isEmpty();
+            scratch.sha256(scratch.text().append("x-amz-security-token:secret-token"));
+            scratch.hmacSha256("caf\u00e9 secret-token", new byte[32]);
+            scratch.addHeader("x-amz-security-token", Collections.singletonList("secret-token"));
+
+            scratch.clear();
+
+            assertThat(scratch.encodedBuffer()).containsOnly((byte) 0);
+            assertThat(scratch.charBuffer()).containsOnly('\0');
+            assertThat(scratch.headerCount()).isZero();
+            assertThat(scratch.headerName(0)).isNull();
+            assertThat(scratch.headerValues(0)).isNull();
         } finally {
-            next.release();
+            scratch.release();
         }
     }
 
