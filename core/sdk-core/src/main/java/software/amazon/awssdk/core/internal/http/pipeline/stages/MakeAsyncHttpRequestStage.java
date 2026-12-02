@@ -119,6 +119,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
 
                 executeFuture.whenComplete((r, t) -> {
                     if (t != null) {
+                        // Mark before toReturn fails, so late headers or body can't reach state the retry stage cleans up.
                         attempt.markFailed();
                         toReturn.completeExceptionally(t);
                     } else {
@@ -213,8 +214,8 @@ public final class MakeAsyncHttpRequestStage<OutputT>
                                                          Attempt attempt) {
         MetricCollector metricCollector = context.attemptMetricCollector();
         AtomicBoolean responseBodyComplete = new AtomicBoolean(false);
-        CurrentAttemptResponseHandler<Response<OutputT>> wrappedResponseHandler =
-            new CurrentAttemptResponseHandler<>(
+        StaleAttemptFilteringResponseHandler<Response<OutputT>> wrappedResponseHandler =
+            new StaleAttemptFilteringResponseHandler<>(
                 new ReadMetricsTrackingResponseHandler<>(
                     new BodyCompletionTrackingResponseHandler<>(responseHandler, responseBodyComplete), context),
                 attempt);
@@ -351,13 +352,13 @@ public final class MakeAsyncHttpRequestStage<OutputT>
      * One request attempt, tracked so that events the HTTP client delivers for it after the SDK has moved on can be dropped.
      */
     private static final class Attempt {
-        private final int number;
-        private final AtomicInteger newestAttempt;
+        private final int attemptNumber;
+        private final AtomicInteger latestAttemptNumber;
         private volatile boolean failed;
 
-        private Attempt(int number, AtomicInteger newestAttempt) {
-            this.number = number;
-            this.newestAttempt = newestAttempt;
+        private Attempt(int attemptNumber, AtomicInteger latestAttemptNumber) {
+            this.attemptNumber = attemptNumber;
+            this.latestAttemptNumber = latestAttemptNumber;
         }
 
         private void markFailed() {
@@ -368,7 +369,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
          * Headers and body are accepted only while the attempt is live: it has not failed and no newer attempt has started.
          */
         private boolean acceptsResponse() {
-            return !failed && isNewest();
+            return !failed && !isSuperseded();
         }
 
         /**
@@ -376,18 +377,18 @@ public final class MakeAsyncHttpRequestStage<OutputT>
          * handler.
          */
         private boolean acceptsError() {
-            return isNewest();
+            return !isSuperseded();
         }
 
-        private boolean isNewest() {
-            return newestAttempt.get() == number;
+        private boolean isSuperseded() {
+            return latestAttemptNumber.get() != attemptNumber;
         }
 
         @Override
         public String toString() {
             return ToString.builder("Attempt")
-                           .add("number", number)
-                           .add("newestAttempt", newestAttempt.get())
+                           .add("attemptNumber", attemptNumber)
+                           .add("latestAttemptNumber", latestAttemptNumber.get())
                            .add("failed", failed)
                            .build();
         }
@@ -397,11 +398,11 @@ public final class MakeAsyncHttpRequestStage<OutputT>
      * Decorator response handler that drops events the HTTP client delivers for an attempt the SDK no longer waits on, so they
      * cannot act on response handler state shared with a newer attempt.
      */
-    private static final class CurrentAttemptResponseHandler<ResultT>
+    private static final class StaleAttemptFilteringResponseHandler<ResultT>
         extends FilterTransformingAsyncHttpResponseHandler<ResultT> {
         private final Attempt attempt;
 
-        private CurrentAttemptResponseHandler(TransformingAsyncResponseHandler<ResultT> delegate, Attempt attempt) {
+        private StaleAttemptFilteringResponseHandler(TransformingAsyncResponseHandler<ResultT> delegate, Attempt attempt) {
             super(delegate);
             this.attempt = attempt;
         }
