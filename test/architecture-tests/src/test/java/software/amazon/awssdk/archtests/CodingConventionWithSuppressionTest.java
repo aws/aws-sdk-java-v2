@@ -76,7 +76,12 @@ public class CodingConventionWithSuppressionTest {
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.warmup.TargetedWarmUpInvoker"),
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.retry.MaxAttemptsResolver"),
                       Pattern.compile(".*/software/amazon/awssdk/core/retry/RetryMode\\$Resolver\\.class"),
-                      ArchUtils.classNameToPattern("software.amazon.awssdk.retries.internal.BaseRetryStrategy")));
+                      ArchUtils.classNameToPattern("software.amazon.awssdk.retries.internal.BaseRetryStrategy"),
+                      ArchUtils.classNameToPattern("software.amazon.awssdk.mapper.dynamodb.ConversionSchemas"),
+                      ArchUtils.classNameToPattern(
+                          "software.amazon.awssdk.mapper.dynamodb.internal.marshallers.ObjectSetToStringSetMarshaller"),
+                      ArchUtils.classWithInnerClassesToPattern(
+                          "software.amazon.awssdk.mapper.dynamodb.StandardModelFactories")));
 
     private static final Set<Pattern> ALLOWED_ERROR_LOG_SUPPRESSION = new HashSet<>(
         Arrays.asList(
