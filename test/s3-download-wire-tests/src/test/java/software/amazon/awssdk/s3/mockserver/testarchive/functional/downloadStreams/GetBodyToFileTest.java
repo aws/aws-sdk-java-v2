@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -66,7 +65,7 @@ public class GetBodyToFileTest extends S3TestBase {
 
     private static final String KEY = "get-body-to-file/object";
 
-    private static final int OBJECT_SIZE = 1024 * 1024;
+    static final int OBJECT_SIZE = 1024 * 1024;
 
     private static final int EXISTING_SIZE = 6 * 1024 * 1024;
 
@@ -184,32 +183,6 @@ public class GetBodyToFileTest extends S3TestBase {
                         builder -> applyTo(builder, fileConfig)))));
     }
 
-    @Test
-    void observe_refusalAfterTruncatingDestination_isNotReportedAsKept() throws IOException {
-        Path directory = Files.createTempDirectory("get-body-to-file-observe");
-        Path file = directory.resolve("destination");
-        StoredObject object = StoredObject.singlePutCrc32(OBJECT_SIZE);
-        FileAlreadyExistsException refusal = new FileAlreadyExistsException(file.toString());
-        try {
-            byte[] before = seed(file, Destination.EXISTS_NON_EMPTY);
-            Files.write(file, new byte[0]);
-            assertThat(observe(refusal, file, before, object)).as("truncated, then refused")
-                    .isEqualTo(Outcome.REFUSED_FILE_ALTERED);
-            Files.write(file, Arrays.copyOf(before, before.length - 1));
-            assertThat(observe(refusal, file, before, object)).as("one byte short, then refused")
-                    .isEqualTo(Outcome.REFUSED_FILE_ALTERED);
-            Files.write(file, before);
-            assertThat(observe(refusal, file, before, object)).as("left as it was, then refused")
-                    .isEqualTo(Outcome.REFUSED_FILE_KEPT);
-            Files.delete(file);
-            assertThat(observe(refusal, file, before, object)).as("deleted, then refused")
-                    .isEqualTo(Outcome.REFUSED_FILE_DELETED);
-        } finally {
-            Files.deleteIfExists(file);
-            Files.deleteIfExists(directory);
-        }
-    }
-
     private interface Download {
         void into(GetObjectRequest request, Path file) throws Exception;
     }
@@ -224,13 +197,13 @@ public class GetBodyToFileTest extends S3TestBase {
         MISSING
     }
 
-    private enum Destination {
+    enum Destination {
         ABSENT,
         EXISTS_EMPTY,
         EXISTS_NON_EMPTY
     }
 
-    private enum Outcome {
+    enum Outcome {
         WROTE_OBJECT,
         REPLACED_EXISTING,
         APPENDED_TO_EXISTING,
@@ -345,7 +318,7 @@ public class GetBodyToFileTest extends S3TestBase {
         }
     }
 
-    private static byte[] seed(Path file, Destination state) throws IOException {
+    static byte[] seed(Path file, Destination state) throws IOException {
         switch (state) {
             case ABSENT:
                 return null;
@@ -424,7 +397,7 @@ public class GetBodyToFileTest extends S3TestBase {
         return Outcome.REFUSED_FILE_KEPT;
     }
 
-    private static Outcome observe(Throwable raised, Path file, byte[] before, StoredObject object)
+    static Outcome observe(Throwable raised, Path file, byte[] before, StoredObject object)
             throws IOException {
         if (raised instanceof FileAlreadyExistsException) {
             if (Files.notExists(file)) {

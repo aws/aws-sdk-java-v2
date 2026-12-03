@@ -71,7 +71,12 @@ public class GetRetryOnCorruptionTest extends AbstractGetBodyTest<S3Client> {
         readOrFail(s3, request, (client, req) ->
                 client.getObject(req, ResponseTransformer.toBytes()).asByteArray(), "clean pass");
         GetVerifiers.Read cleanRead = singleRead(object);
-        GetVerifiers.Integrity integrity = cleanRead.integrity();
+        GetVerifiers.Integrity integrity = expectedIntegrity(config, checksumMode, object,
+                GetVerifiers.Scope.WHOLE_OBJECT, null, 0, SIZE);
+        assertThat(cleanRead.scope()).as(() -> "decoded scope of " + cleanRead).isEqualTo(GetVerifiers.Scope.WHOLE_OBJECT);
+        assertThat(cleanRead.integrity()).as(() -> "the read the client sent (" + cleanRead + ") can be checked against "
+                + cleanRead.integrity() + ", and its configuration [" + config.describe() + "], checksumMode="
+                + checksumMode.label() + ", predicts " + integrity).isEqualTo(integrity);
         assertTotalRequests(1);
 
         assertThat(integrity == GetVerifiers.Integrity.TRANSFER_MD5

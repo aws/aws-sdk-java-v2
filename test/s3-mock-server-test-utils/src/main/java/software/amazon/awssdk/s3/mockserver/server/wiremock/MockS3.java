@@ -21,6 +21,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
+import com.github.tomakehurst.wiremock.common.NetworkAddressRules;
 import com.github.tomakehurst.wiremock.core.Options;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.stubbing.StubMapping;
@@ -124,6 +125,7 @@ public final class MockS3 implements S3Server {
                 .gzipDisabled(true)
                 .stubRequestLoggingDisabled(true)
                 .adminAuthenticator(request -> false)
+                .limitProxyTargets(NetworkAddressRules.builder().deny("*").deny("0.0.0.0-255.255.255.255").build())
                 .useChunkedTransferEncoding(Options.ChunkedEncodingPolicy.ALWAYS)
                 .containerThreads(CONTAINER_THREADS);
     }

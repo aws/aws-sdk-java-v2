@@ -37,7 +37,6 @@
     <dependencies>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3-transfer-manager</artifactId><version>${project.version}</version></dependency>
-        <dependency><groupId>software.amazon.awssdk</groupId><artifactId>sts</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>sdk-core</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>aws-core</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>utils</artifactId><version>${project.version}</version></dependency>

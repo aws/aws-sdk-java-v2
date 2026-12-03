@@ -13,20 +13,20 @@
  * permissions and limitations under the License.
  */
 
-package software.amazon.awssdk.s3.mockserver.server;
+package software.amazon.awssdk.s3.mockserver.testarchive.helpers;
 
-import java.util.function.Predicate;
+import software.amazon.awssdk.regions.Region;
 
-public final class RequestMatchers {
+public final class MockBucket {
 
-    private RequestMatchers() {
-    }
+    public static final String ACCOUNT_ID = "000000000000";
 
-    public static Predicate<Request> method(String method) {
-        return req -> req.method().equalsIgnoreCase(method);
-    }
+    public static final Region REGION = Region.US_WEST_2;
 
-    public static Predicate<Request> pathContains(String substring) {
-        return req -> req.path() != null && req.path().contains(substring);
+    public static final String NAME = "mockserver-sdk-testing-" + ACCOUNT_ID + "-" + REGION.id() + "-an";
+
+    public static final String VERSIONED_NAME = "mockserver-sdk-versioned-" + ACCOUNT_ID + "-" + REGION.id() + "-an";
+
+    private MockBucket() {
     }
 }

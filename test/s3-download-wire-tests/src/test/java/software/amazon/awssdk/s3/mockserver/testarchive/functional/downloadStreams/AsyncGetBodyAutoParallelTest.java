@@ -168,10 +168,12 @@ public class AsyncGetBodyAutoParallelTest extends AbstractGetBodyTest<S3AsyncCli
         };
         Runnable removed = () -> {
             Path file = destination.get();
-            boolean left = Files.exists(file);
-            Payload.deleteQuietly(file);
-            assertThat(left).as(() -> "the failed download of " + object.describe() + " to " + file
-                    + " should have removed the file (the overload's failure behaviour is DELETE)").isFalse();
+            try {
+                assertThat(file).as(() -> "the failed download of " + object.describe()
+                        + " should have removed the file (the overload's failure behaviour is DELETE)").doesNotExist();
+            } finally {
+                Payload.deleteQuietly(file);
+            }
         };
 
         GetMockResponders.register(mockServer(), KEY, object);

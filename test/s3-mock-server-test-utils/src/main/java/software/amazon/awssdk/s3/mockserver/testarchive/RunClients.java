@@ -102,6 +102,12 @@ public final class RunClients implements BeforeEachCallback {
         return failure;
     }
 
+    static void requeue(AssertionError failure) {
+        if (failure != null) {
+            FAILED_CLOSES.add(failure);
+        }
+    }
+
     public static final class RunEnd implements ExtensionContext.Store.CloseableResource {
         @Override
         public void close() throws InterruptedException {
@@ -176,7 +182,7 @@ public final class RunClients implements BeforeEachCallback {
                 for (Object client : toClose) {
                     try {
                         closeClient(client);
-                    } catch (RuntimeException | Error e) {
+                    } catch (RuntimeException | LinkageError | AssertionError e) {
                         LOG.warn("closing a client of row {} failed", row, e);
                         AssertionError failed = new AssertionError("closing a client of row " + row + " failed: " + e);
                         failed.initCause(e);

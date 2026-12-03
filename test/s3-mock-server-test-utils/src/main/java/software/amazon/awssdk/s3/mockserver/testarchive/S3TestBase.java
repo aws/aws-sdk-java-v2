@@ -17,8 +17,9 @@ package software.amazon.awssdk.s3.mockserver.testarchive;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.fail;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -66,7 +67,7 @@ import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPointRegistry;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
 import software.amazon.awssdk.s3.mockserver.server.invariants.DestinationCheck;
 import software.amazon.awssdk.s3.mockserver.server.invariants.WireInvariants;
-import software.amazon.awssdk.s3.mockserver.testarchive.helpers.AccountRegionalBucket;
+import software.amazon.awssdk.s3.mockserver.testarchive.helpers.MockBucket;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -185,15 +186,15 @@ public abstract class S3TestBase {
     }
 
     protected String bucket() {
-        return AccountRegionalBucket.MOCK.name();
+        return MockBucket.NAME;
     }
 
     protected String versionedBucket() {
-        return AccountRegionalBucket.MOCK_VERSIONED.name();
+        return MockBucket.VERSIONED_NAME;
     }
 
     protected Region region() {
-        return AccountRegionalBucket.MOCK.region();
+        return MockBucket.REGION;
     }
 
     protected ResolvedTarget target(S3Target target) {
@@ -201,7 +202,7 @@ public abstract class S3TestBase {
         switch (target.kind()) {
             case S3_ACCESS_POINT:
                 return ResolvedTarget.of(target, AccessPoint.of(MOCK_ACCESS_POINT_NAME,
-                        AccountRegionalBucket.MOCK.accountId(), region().id(), MOCK_ACCESS_POINT_ALIAS, bucket()));
+                        MockBucket.ACCOUNT_ID, region().id(), MOCK_ACCESS_POINT_ALIAS, bucket()));
             default:
                 throw new IllegalArgumentException("no MOCK access point for a target of kind " + target.kind());
         }
@@ -678,21 +679,17 @@ public abstract class S3TestBase {
     }
 
     protected static void expectS3Error(String errorCode, ThrowingCallable action) {
-        Throwable thrown = catchThrowable(action);
-        assertThat(thrown).as("the action throws").isNotNull();
+        Throwable thrown = assertThatExceptionOfType(Throwable.class).isThrownBy(action).actual();
         Throwable cause = (thrown instanceof ExecutionException || thrown instanceof CompletionException)
                 && thrown.getCause() != null
                 ? thrown.getCause()
                 : thrown;
-        assertThat(cause).isInstanceOf(S3Exception.class);
-        S3Exception ex = (S3Exception) cause;
+        S3Exception ex = assertThat(cause).asInstanceOf(type(S3Exception.class)).actual();
         assertThat(ex.awsErrorDetails().errorCode()).isEqualTo(errorCode);
     }
 
     protected static <T extends Throwable> T expectThrows(Class<T> expected, ThrowingCallable action) {
-        Throwable caught = catchThrowable(action);
-        assertThat(caught).isInstanceOf(expected);
-        T thrown = expected.cast(caught);
+        T thrown = assertThatExceptionOfType(expected).isThrownBy(action).actual();
         if (!(thrown instanceof S3Exception)) {
             LOG.info("SDK rejected the request/response client-side: {}", thrown.toString());
         }
