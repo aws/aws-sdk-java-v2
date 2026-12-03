@@ -37,6 +37,16 @@ import software.amazon.awssdk.utils.Validate;
  * and {@link ScanEnhancedRequest#nestedAttributesToProject()}, and indirectly by
  * {@link QueryEnhancedRequest#attributesToProject()} and {@link ScanEnhancedRequest#attributesToProject()}.
  * <p>
+ * Each element is a raw DynamoDB attribute name. Do not pass ExpressionAttributeNames aliases such as
+ * {@code "#type"}; use {@code "type"} and let the SDK build placeholders. A leading {@code #} is treated as
+ * part of the literal attribute name.
+ * <p>
+ * A trailing list index on an element, such as {@code [0]} or {@code [1][2]}, is treated as a DynamoDB list
+ * dereference, not as characters in the attribute name. For example,
+ * {@code NestedAttributeName.create("ListAttribute[0]")} projects list element {@code 0} of
+ * {@code ListAttribute}. An attribute whose literal name is {@code x[0]} therefore cannot be projected by
+ * passing {@code "x[0]"}—that form always means list access on {@code x}.
+ * <p>
  * Examples of creating NestedAttributeNames:
  * <ul>
  *     <li>Simple attribute {@code Level0} can be created as {@code NestedAttributeName.create("Level0")}</li>
@@ -44,6 +54,8 @@ import software.amazon.awssdk.utils.Validate;
  *     <li>Nested attribute {@code Level0.Level-2} can be created as {@code NestedAttributeName.create("Level0", "Level-2")}</li>
  *     <li>List item 0 of {@code ListAttribute} can be created as {@code NestedAttributeName.create("ListAttribute[0]")}
  *     </li>
+ *     <li>Field {@code type} of list item 1 of {@code phoneNumbers} can be created as
+ *     {@code NestedAttributeName.create("phoneNumbers[1]", "type")}</li>
  * </ul>
  */
 @SdkPublicApi

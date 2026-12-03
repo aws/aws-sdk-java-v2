@@ -142,6 +142,19 @@ public class ProjectionExpressionTest {
     }
 
     @Test
+    public void listDereference_hashPrefixedElement_isTreatedAsLiteralAttributeName() {
+        // Supported form is create("phoneNumbers[1]", "type"). A "#type" element is a literal name "#type",
+        // not an ExpressionAttributeNames alias (see issue #5603 sample vs NestedAttributeName Javadoc).
+        Map<String, String> expectedAttributeNames = new HashMap<>();
+        expectedAttributeNames.put("#AMZN_MAPPED_phoneNumbers", "phoneNumbers");
+        expectedAttributeNames.put("#AMZN_MAPPED__type", "#type");
+
+        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create("phoneNumbers[1]", "#type")),
+                                   expectedAttributeNames,
+                                   "#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED__type");
+    }
+
+    @Test
     public void listDereference_specialCharacterBaseName_sanitizesPlaceholderOnly() {
         Map<String, String> expectedAttributeNames = new HashMap<>();
         expectedAttributeNames.put("#AMZN_MAPPED_March_2021", "March-2021");
@@ -156,14 +169,15 @@ public class ProjectionExpressionTest {
         Map<String, String> expectedAttributeNames = new HashMap<>();
         expectedAttributeNames.put("#AMZN_MAPPED_tags", "tags");
 
+        // Non-overlapping paths (tags[0] and tags[1]); projecting tags with tags[0] is rejected by DynamoDB.
         List<NestedAttributeName> attributeNames = Arrays.asList(
-            NestedAttributeName.create("tags"),
-            NestedAttributeName.create("tags[0]")
+            NestedAttributeName.create("tags[0]"),
+            NestedAttributeName.create("tags[1]")
         );
 
         assertProjectionExpression(attributeNames,
                                    expectedAttributeNames,
-                                   "#AMZN_MAPPED_tags,#AMZN_MAPPED_tags[0]");
+                                   "#AMZN_MAPPED_tags[0],#AMZN_MAPPED_tags[1]");
     }
 
     @Test
@@ -183,23 +197,49 @@ public class ProjectionExpressionTest {
     }
 
     @Test
-    public void listDereference_malformedNonDigitSuffix_isNotPeeled() {
-        Map<String, String> expectedAttributeNames = new HashMap<>();
-        expectedAttributeNames.put("#AMZN_MAPPED_foo[a]", "foo[a]");
+    public void listDereference_unicodeDigitIndex_isNotPeeled() {
+        String arabicIndicThree = "a[٣]";
+        Map<String, String> arabicExpected = new HashMap<>();
+        arabicExpected.put("#AMZN_MAPPED_" + arabicIndicThree, arabicIndicThree);
 
-        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create("foo[a]")),
-                                   expectedAttributeNames,
-                                   "#AMZN_MAPPED_foo[a]");
+        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create(arabicIndicThree)),
+                                   arabicExpected,
+                                   "#AMZN_MAPPED_" + arabicIndicThree);
+
+        String fullwidthOne = "a[１]";
+        Map<String, String> fullwidthExpected = new HashMap<>();
+        fullwidthExpected.put("#AMZN_MAPPED_" + fullwidthOne, fullwidthOne);
+
+        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create(fullwidthOne)),
+                                   fullwidthExpected,
+                                   "#AMZN_MAPPED_" + fullwidthOne);
     }
 
     @Test
-    public void listDereference_malformedEmptyBrackets_isNotPeeled() {
+    public void listDereference_leadingZeros_isNotPeeled() {
         Map<String, String> expectedAttributeNames = new HashMap<>();
-        expectedAttributeNames.put("#AMZN_MAPPED_foo[]", "foo[]");
+        expectedAttributeNames.put("#AMZN_MAPPED_a[007]", "a[007]");
 
-        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create("foo[]")),
+        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create("a[007]")),
                                    expectedAttributeNames,
-                                   "#AMZN_MAPPED_foo[]");
+                                   "#AMZN_MAPPED_a[007]");
+
+        Map<String, String> doubleZeroExpected = new HashMap<>();
+        doubleZeroExpected.put("#AMZN_MAPPED_a[00]", "a[00]");
+
+        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create("a[00]")),
+                                   doubleZeroExpected,
+                                   "#AMZN_MAPPED_a[00]");
+    }
+
+    @Test
+    public void listDereference_multiIndexWithLeadingZeros_isNotPeeled() {
+        Map<String, String> expectedAttributeNames = new HashMap<>();
+        expectedAttributeNames.put("#AMZN_MAPPED_values[1][007]", "values[1][007]");
+
+        assertProjectionExpression(Collections.singletonList(NestedAttributeName.create("values[1][007]")),
+                                   expectedAttributeNames,
+                                   "#AMZN_MAPPED_values[1][007]");
     }
 
     private void assertProjectionExpression(List<NestedAttributeName> attributeNames,

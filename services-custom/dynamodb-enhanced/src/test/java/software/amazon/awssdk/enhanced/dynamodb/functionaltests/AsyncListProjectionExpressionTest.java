@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static software.amazon.awssdk.enhanced.dynamodb.AttributeConverterProvider.defaultProvider;
+import static software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional.keyEqualTo;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -38,6 +39,7 @@ import software.amazon.awssdk.enhanced.dynamodb.TableMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.document.EnhancedDocument;
 import software.amazon.awssdk.enhanced.dynamodb.model.Page;
+import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.ScanEnhancedRequest;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.DeleteTableRequest;
@@ -101,8 +103,25 @@ public class AsyncListProjectionExpressionTest extends LocalDynamoDbAsyncTestBas
         SdkPublisher<Page<EnhancedDocument>> publisher = table.scan(enhancedRequest);
         List<Page<EnhancedDocument>> pages = drainPublisher(publisher, 1);
         assertThat(pages.get(0).items(), hasSize(1));
+        assertProjectedPerson(pages.get(0).items().get(0));
+    }
 
-        EnhancedDocument result = pages.get(0).items().get(0);
+    @Test
+    public void query_listIndexProjection_returnsCompactedPartialList() {
+        QueryEnhancedRequest enhancedRequest =
+            QueryEnhancedRequest.builder()
+                                .queryConditional(keyEqualTo(k -> k.partitionValue("2")))
+                                .attributesToProject("id", "firstName", "lastName")
+                                .addNestedAttributeToProject(NestedAttributeName.create("phoneNumbers[1]", "type"))
+                                .build();
+
+        SdkPublisher<Page<EnhancedDocument>> publisher = table.query(enhancedRequest);
+        List<Page<EnhancedDocument>> pages = drainPublisher(publisher, 1);
+        assertThat(pages.get(0).items(), hasSize(1));
+        assertProjectedPerson(pages.get(0).items().get(0));
+    }
+
+    private void assertProjectedPerson(EnhancedDocument result) {
         assertThat(result.getString("id"), is("2"));
         assertThat(result.getString("firstName"), is("FirstName2"));
         assertThat(result.getString("lastName"), is("LastName2"));

@@ -18,10 +18,10 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.operations;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static java.util.stream.Collectors.toList;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -251,6 +251,23 @@ public class ScanOperationTest {
     }
 
     @Test
+    public void generateRequest_indexWithListDereferenceProjection() {
+        ScanOperation<FakeItemWithIndices> operation = ScanOperation.create(
+                ScanEnhancedRequest.builder()
+                        .addAttributeToProject("tags[0]")
+                        .build()
+        );
+        ScanRequest request = operation.generateRequest(FakeItemWithIndices.getTableSchema(),
+                                                        GSI_1_CONTEXT,
+                                                        null);
+
+        assertThat(request.indexName(), is("gsi_1"));
+        assertThat(request.projectionExpression(), is("#AMZN_MAPPED_tags[0]"));
+        assertThat(request.expressionAttributeNames(), hasEntry("#AMZN_MAPPED_tags", "tags"));
+        assertThat(request.expressionAttributeNames().keySet().stream().noneMatch(k -> k.contains("[")), is(true));
+    }
+
+    @Test
     public void generateRequest_filterAndListProjection_mergesExpressionNames() {
         Expression filterExpression = Expression.builder()
                 .expression("#status = :status")
@@ -296,12 +313,16 @@ public class ScanOperationTest {
                 PRIMARY_CONTEXT,
                 null);
 
+        Map<String, String> expectedNames = new HashMap<>();
+        expectedNames.put("#AMZN_MAPPED_phoneNumbers", "phoneNumbers");
+        expectedNames.put("#AMZN_MAPPED_type", "type");
+
         assertThat(request.filterExpression(),
                    is("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type = :type"));
         assertThat(request.projectionExpression(),
                    is("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type"));
-        assertThat(request.expressionAttributeNames(), hasEntry("#AMZN_MAPPED_phoneNumbers", "phoneNumbers"));
-        assertThat(request.expressionAttributeNames(), hasEntry("#AMZN_MAPPED_type", "type"));
+        assertThat(request.expressionAttributeNames(), is(expectedNames));
+        assertThat(request.expressionAttributeNames().keySet().stream().noneMatch(k -> k.contains("[")), is(true));
         assertThat(request.expressionAttributeValues(), hasEntry(":type", stringValue("cell")));
     }
 
@@ -320,12 +341,9 @@ public class ScanOperationTest {
                         .build()
         );
 
-        try {
-            operation.generateRequest(FakeItem.getTableSchema(), PRIMARY_CONTEXT, null);
-            fail("Expected IllegalArgumentException for conflicting expression names");
-        } catch (IllegalArgumentException e) {
-            assertThat(e.getMessage().contains("#AMZN_MAPPED_phoneNumbers"), is(true));
-        }
+        assertThatThrownBy(() -> operation.generateRequest(FakeItem.getTableSchema(), PRIMARY_CONTEXT, null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("#AMZN_MAPPED_phoneNumbers");
     }
 
     @Test

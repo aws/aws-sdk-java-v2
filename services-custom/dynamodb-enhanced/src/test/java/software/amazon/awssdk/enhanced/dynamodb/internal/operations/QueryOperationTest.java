@@ -315,6 +315,24 @@ public class QueryOperationTest {
     }
 
     @Test
+    public void generateRequest_indexWithListDereferenceProjection() {
+        FakeItemWithIndices fakeItem = createUniqueFakeItemWithIndices();
+        QueryOperation<FakeItemWithIndices> queryToTest =
+            QueryOperation.create(QueryEnhancedRequest.builder()
+                                                      .queryConditional(keyEqualTo(k -> k.partitionValue(fakeItem.getGsiId())))
+                                                      .addAttributeToProject("tags[0]")
+                                                      .build());
+        QueryRequest queryRequest = queryToTest.generateRequest(FakeItemWithIndices.getTableSchema(),
+                                                                GSI_1_CONTEXT,
+                                                                null);
+
+        assertThat(queryRequest.indexName()).isEqualTo("gsi_1");
+        assertThat(queryRequest.projectionExpression()).isEqualTo("#AMZN_MAPPED_tags[0]");
+        assertThat(queryRequest.expressionAttributeNames().get("#AMZN_MAPPED_tags")).isEqualTo("tags");
+        assertThat(queryRequest.expressionAttributeNames().keySet()).noneMatch(k -> k.contains("["));
+    }
+
+    @Test
     public void generateRequest_filterAndListProjection_mergesExpressionNames() {
         Expression filterExpression = Expression.builder()
                                                 .expression("#status = :status")
@@ -362,12 +380,17 @@ public class QueryOperationTest {
                                                                 PRIMARY_CONTEXT,
                                                                 null);
 
+        Map<String, String> expectedNames = new HashMap<>();
+        expectedNames.put("#AMZN_MAPPED_id", "id");
+        expectedNames.put("#AMZN_MAPPED_phoneNumbers", "phoneNumbers");
+        expectedNames.put("#AMZN_MAPPED_type", "type");
+
         assertThat(queryRequest.filterExpression())
             .isEqualTo("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type = :type");
         assertThat(queryRequest.projectionExpression())
             .isEqualTo("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type");
-        assertThat(queryRequest.expressionAttributeNames().get("#AMZN_MAPPED_phoneNumbers")).isEqualTo("phoneNumbers");
-        assertThat(queryRequest.expressionAttributeNames().get("#AMZN_MAPPED_type")).isEqualTo("type");
+        assertThat(queryRequest.expressionAttributeNames()).isEqualTo(expectedNames);
+        assertThat(queryRequest.expressionAttributeNames().keySet()).noneMatch(k -> k.contains("["));
         assertThat(queryRequest.expressionAttributeValues().get(":type")).isEqualTo(stringValue("cell"));
     }
 
