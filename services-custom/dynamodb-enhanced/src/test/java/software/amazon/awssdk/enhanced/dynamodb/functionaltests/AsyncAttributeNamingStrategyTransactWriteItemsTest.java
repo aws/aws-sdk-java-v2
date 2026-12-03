@@ -32,7 +32,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStr
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.PlainNamingItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.enhanced.dynamodb.model.TransactPutItemEnhancedRequest;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException;
 
 /**
@@ -102,9 +101,9 @@ public class AsyncAttributeNamingStrategyTransactWriteItemsTest extends LocalDyn
             .isInstanceOf(CompletionException.class)
             .hasCauseInstanceOf(TransactionCanceledException.class);
 
-        assertThat(NamingStrategySupport.lowLevelItem(getDynamoDbClient(), strategyTableName, "id-1", "o-1", strategy))
+        assertThat(NamingStrategySupport.lowLevelItem(getDynamoDbAsyncClient(), strategyTableName, "id-1", "o-1", strategy))
             .containsEntry(storedCustomer, stringValue("c-1"));
-        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), plainTableName, "id", "plain-1")).isEmpty();
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), plainTableName, "id", "plain-1")).isEmpty();
         assertThat(strategyName).isNotBlank();
     }
 
@@ -112,10 +111,6 @@ public class AsyncAttributeNamingStrategyTransactWriteItemsTest extends LocalDyn
      * Deletes a table when it exists.
      */
     private void deleteQuietly(String name) {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(name));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), name);
     }
 }

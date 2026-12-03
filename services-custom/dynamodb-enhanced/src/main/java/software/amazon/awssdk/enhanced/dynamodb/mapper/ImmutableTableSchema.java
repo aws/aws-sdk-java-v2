@@ -27,11 +27,9 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -112,8 +110,8 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPrese
 @ThreadSafe
 public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticImmutableTableSchema<T, ?>> {
     private static final String ATTRIBUTE_TAG_STATIC_SUPPLIER_NAME = "attributeTagFor";
-    private static final Map<Class<?>, ImmutableTableSchema<?>> IMMUTABLE_TABLE_SCHEMA_CACHE =
-        Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ClassAndStrategySchemaCache<ImmutableTableSchema<?>> IMMUTABLE_TABLE_SCHEMA_CACHE =
+        new ClassAndStrategySchemaCache<>();
 
     private ImmutableTableSchema(StaticImmutableTableSchema<T, ?> wrappedTableSchema) {
         super(wrappedTableSchema);
@@ -139,13 +137,21 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
         return create(params, ExecutionContext.ROOT);
     }
 
+    @SuppressWarnings("unchecked")
     private static <T> ImmutableTableSchema<T> create(ImmutableTableSchemaParams<T> params, ExecutionContext context) {
-        // The class cache has no strategy key. A schema built with a strategy is not cached.
-        if (context == ExecutionContext.ROOT && params.attributeNamingStrategy() == null) {
-            return (ImmutableTableSchema<T>) IMMUTABLE_TABLE_SCHEMA_CACHE.computeIfAbsent(
-                params.immutableClass(), clz -> create(params, new MetaTableSchemaCache(), context));
+        if (context != ExecutionContext.ROOT) {
+            return create(params, new MetaTableSchemaCache(), context);
         }
-        return create(params, new MetaTableSchemaCache(), context);
+        // Publish only after the root schema is finished. The key is the class and the strategy instance.
+        Class<T> immutableClass = params.immutableClass();
+        AttributeNamingStrategy strategy = params.attributeNamingStrategy();
+        ImmutableTableSchema<T> cached =
+            (ImmutableTableSchema<T>) IMMUTABLE_TABLE_SCHEMA_CACHE.get(immutableClass, strategy);
+        if (cached != null) {
+            return cached;
+        }
+        ImmutableTableSchema<T> created = create(params, new MetaTableSchemaCache(), context);
+        return (ImmutableTableSchema<T>) IMMUTABLE_TABLE_SCHEMA_CACHE.putIfAbsent(immutableClass, strategy, created);
     }
 
     /**

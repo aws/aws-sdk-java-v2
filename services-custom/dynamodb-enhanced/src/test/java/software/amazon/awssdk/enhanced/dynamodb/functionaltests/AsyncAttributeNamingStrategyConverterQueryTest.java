@@ -36,7 +36,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStr
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks an async query filter on the stored name of a converted attribute.
@@ -102,11 +101,7 @@ public class AsyncAttributeNamingStrategyConverterQueryTest extends LocalDynamoD
      */
     @After
     public void deleteTable() {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(tableName));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), tableName);
     }
 
     @Test

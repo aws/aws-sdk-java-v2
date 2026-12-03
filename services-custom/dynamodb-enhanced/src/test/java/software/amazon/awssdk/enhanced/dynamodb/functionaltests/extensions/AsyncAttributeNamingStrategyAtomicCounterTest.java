@@ -30,7 +30,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.LocalDynamoDbAsy
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.NamingStrategySupport;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.NamingCounterItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks that the async atomic counter writes the resolved attribute name.
@@ -72,11 +71,7 @@ public class AsyncAttributeNamingStrategyAtomicCounterTest extends LocalDynamoDb
      */
     @After
     public void deleteTable() {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(tableName));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), tableName);
     }
 
     @Test
@@ -86,7 +81,7 @@ public class AsyncAttributeNamingStrategyAtomicCounterTest extends LocalDynamoDb
         mappedTable.updateItem(request -> request.item(item)).join();
 
         String counterName = NamingStrategySupport.stored(strategy, "hitCount");
-        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), tableName, NamingStrategySupport.stored(strategy, "id"), "id-1"))
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), tableName, NamingStrategySupport.stored(strategy, "id"), "id-1"))
             .containsEntry(counterName, numberValue(0));
         assertThat(strategyName).isNotBlank();
     }

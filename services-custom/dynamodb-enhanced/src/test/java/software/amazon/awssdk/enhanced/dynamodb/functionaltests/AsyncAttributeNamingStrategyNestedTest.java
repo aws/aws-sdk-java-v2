@@ -31,7 +31,6 @@ import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.NamingStrategyItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks that an async nested map uses the resolved parent name and the resolved inner names.
@@ -73,18 +72,14 @@ public class AsyncAttributeNamingStrategyNestedTest extends LocalDynamoDbAsyncTe
      */
     @After
     public void deleteTable() {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(tableName));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), tableName);
     }
 
     @Test
     public void putItem_whenChildIsNested_storesResolvedMap() {
         mappedTable.putItem(NamingStrategySupport.item("id-1", "o-1", "c-1")).join();
         Map<String, AttributeValue> stored = NamingStrategySupport.lowLevelItem(
-            getDynamoDbClient(), tableName, "id-1", "o-1", strategy);
+            getDynamoDbAsyncClient(), tableName, "id-1", "o-1", strategy);
         String homeCity = NamingStrategySupport.stored(strategy, "homeCity");
         String cityName = NamingStrategySupport.stored(strategy, "cityName");
 

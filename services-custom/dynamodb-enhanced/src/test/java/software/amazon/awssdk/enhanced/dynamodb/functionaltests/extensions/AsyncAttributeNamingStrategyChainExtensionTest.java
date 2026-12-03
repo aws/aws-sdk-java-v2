@@ -34,7 +34,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.NamingStrategySu
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.NamingChainItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks that async version, timestamp, and uuid write together under resolved names.
@@ -80,11 +79,7 @@ public class AsyncAttributeNamingStrategyChainExtensionTest extends LocalDynamoD
      */
     @After
     public void deleteTable() {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(tableName));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), tableName);
     }
 
     @Test
@@ -93,7 +88,7 @@ public class AsyncAttributeNamingStrategyChainExtensionTest extends LocalDynamoD
         item.setId("id-1");
         mappedTable.putItem(item).join();
 
-        Map<String, AttributeValue> stored = NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), tableName, NamingStrategySupport.stored(strategy, "id"), "id-1");
+        Map<String, AttributeValue> stored = NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), tableName, NamingStrategySupport.stored(strategy, "id"), "id-1");
         assertThat(stored).containsKey(NamingStrategySupport.stored(strategy, "recordVersion"));
         assertThat(stored).containsKey(NamingStrategySupport.stored(strategy, "updatedAt"));
         assertThat(stored).containsKey(NamingStrategySupport.stored(strategy, "requestId"));

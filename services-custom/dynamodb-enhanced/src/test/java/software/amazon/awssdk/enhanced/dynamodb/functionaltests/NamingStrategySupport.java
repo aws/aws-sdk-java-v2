@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
@@ -40,8 +41,10 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingCases;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchemaParams;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
+import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Builds schemas and reads low-level items for the naming functional tests.
@@ -193,6 +196,47 @@ public final class NamingStrategySupport {
         Map<String, AttributeValue> key = new HashMap<>();
         key.put(keyName, AttributeValue.fromS(id));
         return client.getItem(request -> request.tableName(tableName).key(key)).item();
+    }
+
+    /**
+     * Reads one item with the async low-level client.
+     * <p>
+     * The key uses {@code PK} and the resolved sort name.
+     */
+    public static Map<String, AttributeValue> lowLevelItem(DynamoDbAsyncClient client,
+                                                           String tableName,
+                                                           String id,
+                                                           String orderId,
+                                                           AttributeNamingStrategy strategy) {
+        Map<String, AttributeValue> key = new HashMap<>();
+        key.put("PK", AttributeValue.fromS(id));
+        key.put(stored(strategy, "orderId"), AttributeValue.fromS(orderId));
+        return client.getItem(request -> request.tableName(tableName).key(key)).join().item();
+    }
+
+    /**
+     * Reads one item whose only key is the given attribute.
+     */
+    public static Map<String, AttributeValue> lowLevelByKey(DynamoDbAsyncClient client,
+                                                            String tableName,
+                                                            String keyName,
+                                                            String id) {
+        Map<String, AttributeValue> key = new HashMap<>();
+        key.put(keyName, AttributeValue.fromS(id));
+        return client.getItem(request -> request.tableName(tableName).key(key)).join().item();
+    }
+
+    /**
+     * Deletes a table when the async client still has it.
+     */
+    public static void deleteTable(DynamoDbAsyncClient client, String tableName) {
+        try {
+            client.deleteTable(request -> request.tableName(tableName)).join();
+        } catch (CompletionException exception) {
+            if (!(exception.getCause() instanceof ResourceNotFoundException)) {
+                throw exception;
+            }
+        }
     }
 
     /**

@@ -37,7 +37,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStr
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.NamingToken;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks async put, get, and update for a converted attribute on a bean schema and a static schema.
@@ -91,11 +90,7 @@ public class AsyncAttributeNamingStrategyConverterCrudTest extends LocalDynamoDb
      */
     @After
     public void deleteTable() {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(tableName));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), tableName);
     }
 
     @Test
@@ -153,7 +148,7 @@ public class AsyncAttributeNamingStrategyConverterCrudTest extends LocalDynamoDb
         Map<String, AttributeValue> itemKey = new HashMap<>();
         itemKey.put(partitionName, AttributeValue.fromS("id-1"));
         itemKey.put(NamingStrategySupport.stored(strategy, "orderId"), AttributeValue.fromS("o-1"));
-        return getDynamoDbClient().getItem(request -> request.tableName(tableName).key(itemKey)).item();
+        return getDynamoDbAsyncClient().getItem(request -> request.tableName(tableName).key(itemKey)).join().item();
     }
 
     /**

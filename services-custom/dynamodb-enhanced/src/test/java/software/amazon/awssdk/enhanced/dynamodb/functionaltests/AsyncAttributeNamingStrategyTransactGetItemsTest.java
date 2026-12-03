@@ -32,7 +32,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStr
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.PlainNamingItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.enhanced.dynamodb.model.TransactGetItemsEnhancedRequest;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks an async transaction get across a strategy table and a table without a strategy.
@@ -106,10 +105,6 @@ public class AsyncAttributeNamingStrategyTransactGetItemsTest extends LocalDynam
      * Deletes a table when it exists.
      */
     private void deleteQuietly(String name) {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(name));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), name);
     }
 }

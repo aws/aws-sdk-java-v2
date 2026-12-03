@@ -33,7 +33,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStr
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks an async query filter and nested projection against stored names.
@@ -123,10 +122,6 @@ public class AsyncAttributeNamingStrategyQueryTest extends LocalDynamoDbAsyncTes
      * Deletes the table when it exists.
      */
     private void deleteQuietly() {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(tableName));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), tableName);
     }
 }

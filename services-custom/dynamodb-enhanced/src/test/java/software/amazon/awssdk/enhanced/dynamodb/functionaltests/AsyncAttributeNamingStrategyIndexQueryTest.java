@@ -36,7 +36,6 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.enhanced.dynamodb.model.Page;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 import software.amazon.awssdk.services.dynamodb.model.KeySchemaElement;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.dynamodb.model.TableDescription;
 
 /**
@@ -127,10 +126,6 @@ public class AsyncAttributeNamingStrategyIndexQueryTest extends LocalDynamoDbAsy
      * Deletes a table when it exists.
      */
     private void deleteQuietly(String name) {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(name));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), name);
     }
 }

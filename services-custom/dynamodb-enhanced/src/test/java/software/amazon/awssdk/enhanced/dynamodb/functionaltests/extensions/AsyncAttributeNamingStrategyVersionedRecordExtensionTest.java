@@ -30,7 +30,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.LocalDynamoDbAsy
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.NamingStrategySupport;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.NamingVersionItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks that the async version extension writes the resolved attribute name.
@@ -72,11 +71,7 @@ public class AsyncAttributeNamingStrategyVersionedRecordExtensionTest extends Lo
      */
     @After
     public void deleteTable() {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(tableName));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), tableName);
     }
 
     @Test
@@ -87,7 +82,7 @@ public class AsyncAttributeNamingStrategyVersionedRecordExtensionTest extends Lo
         mappedTable.putItem(item).join();
 
         String versionName = NamingStrategySupport.stored(strategy, "recordVersion");
-        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), tableName, NamingStrategySupport.stored(strategy, "id"), "id-1"))
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), tableName, NamingStrategySupport.stored(strategy, "id"), "id-1"))
             .containsEntry(versionName, numberValue(1));
         assertThat(strategyName).isNotBlank();
     }

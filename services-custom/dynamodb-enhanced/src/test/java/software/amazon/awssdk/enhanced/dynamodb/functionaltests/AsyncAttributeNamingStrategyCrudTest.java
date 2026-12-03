@@ -31,7 +31,6 @@ import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.NamingStrategyItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks async put, get, update, and delete against stored names.
@@ -126,17 +125,13 @@ public class AsyncAttributeNamingStrategyCrudTest extends LocalDynamoDbAsyncTest
      * Reads the written item with the low-level client.
      */
     private Map<String, AttributeValue> lowLevel() {
-        return NamingStrategySupport.lowLevelItem(getDynamoDbClient(), tableName, "id-1", "o-1", strategy);
+        return NamingStrategySupport.lowLevelItem(getDynamoDbAsyncClient(), tableName, "id-1", "o-1", strategy);
     }
 
     /**
      * Deletes a table when it exists.
      */
     private void deleteQuietly(String name) {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(name));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), name);
     }
 }

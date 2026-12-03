@@ -31,7 +31,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStr
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
 import software.amazon.awssdk.enhanced.dynamodb.model.BatchWriteResult;
 import software.amazon.awssdk.enhanced.dynamodb.model.WriteBatch;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks an async batch write across a strategy table and a table without a strategy.
@@ -94,9 +93,9 @@ public class AsyncAttributeNamingStrategyBatchWriteItemTest extends LocalDynamoD
 
         assertThat(result.unprocessedPutItemsForTable(strategyTable)).isEmpty();
         assertThat(result.unprocessedPutItemsForTable(plainTable)).isEmpty();
-        assertThat(NamingStrategySupport.lowLevelItem(getDynamoDbClient(), strategyTableName, "id-1", "o-1", strategy))
+        assertThat(NamingStrategySupport.lowLevelItem(getDynamoDbAsyncClient(), strategyTableName, "id-1", "o-1", strategy))
             .containsEntry(NamingStrategySupport.stored(strategy, "customerId"), stringValue("c-1"));
-        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), plainTableName, "id", "plain-1"))
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), plainTableName, "id", "plain-1"))
             .containsEntry("customerId", stringValue("plain-customer"));
         assertThat(strategyName).isNotBlank();
     }
@@ -105,10 +104,6 @@ public class AsyncAttributeNamingStrategyBatchWriteItemTest extends LocalDynamoD
      * Deletes a table when it exists.
      */
     private void deleteQuietly(String name) {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(name));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), name);
     }
 }

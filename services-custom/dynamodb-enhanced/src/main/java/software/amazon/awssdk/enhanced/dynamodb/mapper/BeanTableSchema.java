@@ -32,11 +32,9 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -113,8 +111,8 @@ import software.amazon.awssdk.utils.StringUtils;
 @SdkPublicApi
 @ThreadSafe
 public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableSchema<T>> {
-    private static final Map<Class<?>, BeanTableSchema<?>> BEAN_TABLE_SCHEMA_CACHE =
-        Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ClassAndStrategySchemaCache<BeanTableSchema<?>> BEAN_TABLE_SCHEMA_CACHE =
+        new ClassAndStrategySchemaCache<>();
     private static final String ATTRIBUTE_TAG_STATIC_SUPPLIER_NAME = "attributeTagFor";
 
     private BeanTableSchema(StaticTableSchema<T> staticTableSchema) {
@@ -177,13 +175,20 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
         return create(params, ExecutionContext.ROOT);
     }
 
+    @SuppressWarnings("unchecked")
     private static <T> BeanTableSchema<T> create(BeanTableSchemaParams<T> params, ExecutionContext context) {
-        // The class cache has no strategy key. A schema built with a strategy is not cached.
-        if (context == ExecutionContext.ROOT && params.attributeNamingStrategy() == null) {
-            return (BeanTableSchema<T>) BEAN_TABLE_SCHEMA_CACHE.computeIfAbsent(
-                params.beanClass(), clz -> create(params, new MetaTableSchemaCache(), context));
+        if (context != ExecutionContext.ROOT) {
+            return create(params, new MetaTableSchemaCache(), context);
         }
-        return create(params, new MetaTableSchemaCache(), context);
+        // Publish only after the root schema is finished. The key is the class and the strategy instance.
+        Class<T> beanClass = params.beanClass();
+        AttributeNamingStrategy strategy = params.attributeNamingStrategy();
+        BeanTableSchema<T> cached = (BeanTableSchema<T>) BEAN_TABLE_SCHEMA_CACHE.get(beanClass, strategy);
+        if (cached != null) {
+            return cached;
+        }
+        BeanTableSchema<T> created = create(params, new MetaTableSchemaCache(), context);
+        return (BeanTableSchema<T>) BEAN_TABLE_SCHEMA_CACHE.putIfAbsent(beanClass, strategy, created);
     }
 
     private static <T> BeanTableSchema<T> create(BeanTableSchemaParams<T> params, MetaTableSchemaCache metaTableSchemaCache,
@@ -219,11 +224,13 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
             return metaTableSchema.get();
         }
 
-        // Otherwise: cache doesn't know about this class; create a new one from scratch
+        // Otherwise: cache doesn't know about this class. Keep the parent cache so a cycle can stop.
         return create(BeanTableSchemaParams.builder(beanClass)
                                            .lookup(lookup)
                                            .attributeNamingStrategy(attributeNamingStrategy)
-                                           .build());
+                                           .build(),
+                      metaTableSchemaCache,
+                      ExecutionContext.ROOT);
 
     }
 

@@ -249,25 +249,63 @@ class AttributeNamingStrategySchemaTest {
     @Test
     void fromBean_whenStrategySchemaIsBuilt_classCacheKeepsTheSchemaWithoutStrategy() {
         TableSchema<CustomerBean> cached = TableSchema.fromBean(CustomerBean.class);
-        TableSchema<CustomerBean> withStrategy = TableSchema.fromBean(
-            BeanTableSchemaParams.builder(CustomerBean.class)
-                                 .attributeNamingStrategy(AttributeNamingStrategies.LOWER_SNAKE_CASE)
-                                 .build());
+        TableSchema<CustomerBean> withStrategy = beanSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
         TableSchema<CustomerBean> cachedAgain = TableSchema.fromBean(CustomerBean.class);
-        TableSchema<CustomerBean> secondStrategy = TableSchema.fromBean(
-            BeanTableSchemaParams.builder(CustomerBean.class)
-                                 .attributeNamingStrategy(AttributeNamingStrategies.LOWER_SNAKE_CASE)
-                                 .build());
+        TableSchema<CustomerBean> secondStrategy = beanSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
+        TableSchema<CustomerBean> upper = beanSchema(AttributeNamingStrategies.UPPER_SNAKE_CASE);
 
         assertThat(cachedAgain).isSameAs(cached);
         assertThat(withStrategy).isNotSameAs(cached);
-        assertThat(secondStrategy).isNotSameAs(withStrategy);
+        assertThat(secondStrategy).isSameAs(withStrategy);
+        assertThat(upper).isNotSameAs(withStrategy);
         assertThat(cached.attributeNames()).contains("customerId");
         assertThat(withStrategy.attributeNames()).contains("customer_id").doesNotContain("customerId");
-        assertThat(TableSchema.fromBean(BeanTableSchemaParams.builder(CustomerBean.class)
-                                                             .attributeNamingStrategy(AttributeNamingStrategies.UPPER_SNAKE_CASE)
-                                                             .build())
-                              .attributeNames()).contains("CUSTOMER_ID");
+        assertThat(upper.attributeNames()).contains("CUSTOMER_ID");
+    }
+
+    @Test
+    void fromImmutableClass_whenStrategySchemaIsBuilt_classCacheKeepsEachStrategy() {
+        TableSchema<CustomerImmutable> cached = TableSchema.fromImmutableClass(CustomerImmutable.class);
+        TableSchema<CustomerImmutable> withStrategy = immutableSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
+        TableSchema<CustomerImmutable> cachedAgain = TableSchema.fromImmutableClass(CustomerImmutable.class);
+        TableSchema<CustomerImmutable> secondStrategy = immutableSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
+        TableSchema<CustomerImmutable> upper = immutableSchema(AttributeNamingStrategies.UPPER_SNAKE_CASE);
+
+        assertThat(cachedAgain).isSameAs(cached);
+        assertThat(withStrategy).isNotSameAs(cached);
+        assertThat(secondStrategy).isSameAs(withStrategy);
+        assertThat(upper).isNotSameAs(withStrategy);
+        assertThat(cached.attributeNames()).contains("customerId");
+        assertThat(withStrategy.attributeNames()).contains("customer_id").doesNotContain("customerId");
+        assertThat(upper.attributeNames()).contains("CUSTOMER_ID");
+    }
+
+    @Test
+    void fromBean_whenCustomStrategyInstanceIsReused_classCacheKeepsThatSchema() {
+        CountingStrategy strategy = new CountingStrategy(source -> source + "Custom");
+        CountingStrategy otherStrategy = new CountingStrategy(source -> source + "Custom");
+        TableSchema<CustomerBean> schema = beanSchema(strategy);
+        int callsAfterConstruction = strategy.calls();
+
+        assertThat(beanSchema(strategy)).isSameAs(schema);
+        assertThat(strategy.calls()).isEqualTo(callsAfterConstruction);
+        assertThat(beanSchema(otherStrategy)).isNotSameAs(schema);
+        assertThat(otherStrategy.calls()).isPositive();
+        assertThat(schema.attributeNames()).contains("customerIdCustom");
+    }
+
+    @Test
+    void fromImmutableClass_whenCustomStrategyInstanceIsReused_classCacheKeepsThatSchema() {
+        CountingStrategy strategy = new CountingStrategy(source -> source + "Custom");
+        CountingStrategy otherStrategy = new CountingStrategy(source -> source + "Custom");
+        TableSchema<CustomerImmutable> schema = immutableSchema(strategy);
+        int callsAfterConstruction = strategy.calls();
+
+        assertThat(immutableSchema(strategy)).isSameAs(schema);
+        assertThat(strategy.calls()).isEqualTo(callsAfterConstruction);
+        assertThat(immutableSchema(otherStrategy)).isNotSameAs(schema);
+        assertThat(otherStrategy.calls()).isPositive();
+        assertThat(schema.attributeNames()).contains("customerIdCustom");
     }
 
     @Test
@@ -409,6 +447,24 @@ class AttributeNamingStrategySchemaTest {
                                                               .build();
 
         assertThat(schema.attributeNames()).containsExactly("AB");
+    }
+
+    /**
+     * Returns a bean schema that uses the given strategy.
+     */
+    private static TableSchema<CustomerBean> beanSchema(AttributeNamingStrategy strategy) {
+        return TableSchema.fromBean(BeanTableSchemaParams.builder(CustomerBean.class)
+                                                         .attributeNamingStrategy(strategy)
+                                                         .build());
+    }
+
+    /**
+     * Returns an immutable schema that uses the given strategy.
+     */
+    private static TableSchema<CustomerImmutable> immutableSchema(AttributeNamingStrategy strategy) {
+        return TableSchema.fromImmutableClass(ImmutableTableSchemaParams.builder(CustomerImmutable.class)
+                                                                        .attributeNamingStrategy(strategy)
+                                                                        .build());
     }
 
     /**

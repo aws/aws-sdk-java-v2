@@ -38,7 +38,6 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchemaParams;
 import software.amazon.awssdk.enhanced.dynamodb.model.IgnoreNullsMode;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
-import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
  * Checks async update behavior, nested ignore-nulls, and a stored-name condition.
@@ -136,7 +135,7 @@ public class AsyncAttributeNamingStrategyUpdateTest extends LocalDynamoDbAsyncTe
         table.updateItem(request -> request.item(item)).join();
 
         Map<String, AttributeValue> stored = NamingStrategySupport.lowLevelItem(
-            getDynamoDbClient(), specialTable, "id-9", "o-9", special);
+            getDynamoDbAsyncClient(), specialTable, "id-9", "o-9", special);
         assertThat(stored).containsEntry("customerId*", stringValue("c-8"));
         deleteQuietly(specialTable);
     }
@@ -152,17 +151,13 @@ public class AsyncAttributeNamingStrategyUpdateTest extends LocalDynamoDbAsyncTe
      * Reads the written item with the low-level client.
      */
     private Map<String, AttributeValue> lowLevel() {
-        return NamingStrategySupport.lowLevelItem(getDynamoDbClient(), tableName, "id-1", "o-1", strategy);
+        return NamingStrategySupport.lowLevelItem(getDynamoDbAsyncClient(), tableName, "id-1", "o-1", strategy);
     }
 
     /**
      * Deletes a table when it exists.
      */
     private void deleteQuietly(String name) {
-        try {
-            getDynamoDbClient().deleteTable(request -> request.tableName(name));
-        } catch (ResourceNotFoundException ignored) {
-            // The table was not created.
-        }
+        NamingStrategySupport.deleteTable(getDynamoDbAsyncClient(), name);
     }
 }
