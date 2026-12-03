@@ -19,13 +19,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.util.concurrent.CompletionException;
 import javax.net.ssl.SSLHandshakeException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
+import software.amazon.awssdk.crt.CrtRuntimeException;
 import software.amazon.awssdk.crt.http.HttpException;
+import software.amazon.awssdk.crt.http.HttpStreamManager;
+import software.amazon.awssdk.http.HttpMetric;
+import software.amazon.awssdk.metrics.MetricCollection;
+import software.amazon.awssdk.metrics.MetricCollector;
 
 public class CrtUtilsTest {
+    private static final String MAX_PENDING_MESSAGE =
+        "Maximum pending connection acquisitions exceeded. The request rate is too high for the client to keep up.";
+    private static final String ACQUIRE_TIMEOUT_MESSAGE = "Acquire operation took longer than the configured maximum time.";
 
     /**
      * Locks in retryability of HTTP error codes that are NOT classified as transient by the native
@@ -40,8 +50,7 @@ public class CrtUtilsTest {
         2085, // AWS_ERROR_HTTP_MAX_CONCURRENT_STREAMS_EXCEEDED
         2087, // AWS_ERROR_HTTP_STREAM_MANAGER_CONNECTION_ACQUIRE_FAILURE
         2092, // AWS_ERROR_HTTP_RESPONSE_FIRST_BYTE_TIMEOUT
-        2093, // AWS_ERROR_HTTP_CONNECTION_MANAGER_ACQUISITION_TIMEOUT
-        2094  // AWS_ERROR_HTTP_CONNECTION_MANAGER_MAX_PENDING_ACQUISITIONS_EXCEEDED
+        2093  // AWS_ERROR_HTTP_CONNECTION_MANAGER_ACQUISITION_TIMEOUT
     })
     public void wrapWithIoExceptionIfRetryable_retryableCode_wrapsInIOException(int errorCode) {
         HttpException httpException = new HttpException(errorCode);
@@ -64,6 +73,7 @@ public class CrtUtilsTest {
         2078, // AWS_ERROR_HTTP_RST_STREAM_SENT - symmetric to 2077
         2079, // AWS_ERROR_HTTP_STREAM_NOT_ACTIVATED - API misuse on manual write
         2080, // AWS_ERROR_HTTP_STREAM_HAS_COMPLETED - API misuse or secondary signal during teardown
+        2094, // AWS_ERROR_HTTP_CONNECTION_MANAGER_MAX_PENDING_ACQUISITIONS_EXCEEDED - client-side overload; matches Netty
         2095  // AWS_ERROR_HTTP_STREAM_CANCELLED - explicit cancel by SDK abort path; not server-induced
     })
     public void wrapWithIoExceptionIfRetryable_nonRetryableCode_returnsHttpExceptionUnchanged(int errorCode) {
@@ -105,5 +115,92 @@ public class CrtUtilsTest {
                           .hasCause(httpException);
         assertThat(((HttpException) result.getCause()).getErrorCode())
             .isEqualTo(CrtUtils.CRT_SOCKET_TIMEOUT);
+    }
+
+    @Test
+    public void reportMetrics_streamManagerClosed_reportsAcquireDurationAndMaxConcurrencyOnly() {
+        HttpStreamManager streamManager = Mockito.mock(HttpStreamManager.class);
+        Mockito.when(streamManager.getMaxConnections()).thenReturn(10);
+        Mockito.when(streamManager.getManagerMetrics())
+               .thenThrow(new IllegalStateException("HttpClientConnectionManager has been closed, can't fetch metrics"));
+        MetricCollector metricCollector = MetricCollector.create("test");
+
+        CrtUtils.reportMetrics(streamManager, metricCollector, System.nanoTime());
+
+        MetricCollection metrics = metricCollector.collect();
+        assertThat(metrics.metricValues(HttpMetric.CONCURRENCY_ACQUIRE_DURATION)).hasSize(1);
+        assertThat(metrics.metricValues(HttpMetric.MAX_CONCURRENCY)).containsExactly(10);
+        assertThat(metrics.metricValues(HttpMetric.AVAILABLE_CONCURRENCY)).isEmpty();
+        assertThat(metrics.metricValues(HttpMetric.LEASED_CONCURRENCY)).isEmpty();
+        assertThat(metrics.metricValues(HttpMetric.PENDING_CONCURRENCY_ACQUIRES)).isEmpty();
+    }
+
+    @Test
+    public void wrapCrtException_connectionManagerMaxPendingAcquisitionsExceeded_wrapsWithMaxPendingMessage() {
+        HttpException httpException = new HttpException(CrtUtils.CRT_CONNECTION_MANAGER_MAX_PENDING_ACQUISITIONS_EXCEEDED);
+
+        Throwable result = CrtUtils.wrapCrtException(httpException);
+
+        assertThat(result).isExactlyInstanceOf(IllegalStateException.class)
+                          .hasMessageStartingWith(MAX_PENDING_MESSAGE)
+                          .hasCause(httpException);
+    }
+
+    @Test
+    public void wrapCrtException_streamManagerMaxPendingAcquisitionsExceeded_wrapsWithMaxPendingMessage() {
+        CrtRuntimeException crtException =
+            new CrtRuntimeException(CrtUtils.CRT_STREAM_MANAGER_MAX_PENDING_ACQUISITIONS_EXCEEDED);
+
+        Throwable result = CrtUtils.wrapCrtException(new CompletionException(crtException));
+
+        assertThat(result).isExactlyInstanceOf(IllegalStateException.class)
+                          .hasMessageStartingWith(MAX_PENDING_MESSAGE)
+                          .hasCause(crtException);
+    }
+
+    @Test
+    public void isMaxPendingAcquisitionsExceeded_wrappedRejection_returnsTrue() {
+        Throwable rejection = CrtUtils.wrapCrtException(
+            new HttpException(CrtUtils.CRT_CONNECTION_MANAGER_MAX_PENDING_ACQUISITIONS_EXCEEDED));
+
+        assertThat(CrtUtils.isMaxPendingAcquisitionsExceeded(rejection)).isTrue();
+    }
+
+    @Test
+    public void isMaxPendingAcquisitionsExceeded_otherIllegalStateException_returnsFalse() {
+        IllegalStateException other = new IllegalStateException("Client is closed", new HttpException(2087));
+
+        assertThat(CrtUtils.isMaxPendingAcquisitionsExceeded(other)).isFalse();
+    }
+
+    @Test
+    public void wrapCrtException_connectionManagerAcquisitionTimeout_wrapsInIOExceptionWithAcquireTimeoutMessage() {
+        HttpException httpException = new HttpException(CrtUtils.CRT_CONNECTION_MANAGER_ACQUISITION_TIMEOUT);
+
+        Throwable result = CrtUtils.wrapCrtException(new CompletionException(httpException));
+
+        assertThat(result).isExactlyInstanceOf(IOException.class)
+                          .hasMessageStartingWith(ACQUIRE_TIMEOUT_MESSAGE)
+                          .hasCause(httpException);
+    }
+
+    @Test
+    public void wrapCrtException_streamManagerAcquisitionTimeout_wrapsInIOExceptionWithAcquireTimeoutMessage() {
+        CrtRuntimeException crtException = new CrtRuntimeException(CrtUtils.CRT_STREAM_MANAGER_ACQUISITION_TIMEOUT);
+
+        Throwable result = CrtUtils.wrapCrtException(new CompletionException(crtException));
+
+        assertThat(result).isExactlyInstanceOf(IOException.class)
+                          .hasMessageStartingWith(ACQUIRE_TIMEOUT_MESSAGE)
+                          .hasCause(crtException);
+    }
+
+    @Test
+    public void wrapCrtException_otherCrtRuntimeException_wrapsInIOException() {
+        CrtRuntimeException crtException = new CrtRuntimeException(2087);
+
+        Throwable result = CrtUtils.wrapCrtException(crtException);
+
+        assertThat(result).isInstanceOf(IOException.class).hasCause(crtException);
     }
 }

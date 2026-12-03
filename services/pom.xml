@@ -17,7 +17,7 @@
     <parent>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>aws-sdk-java-pom</artifactId>
-        <version>2.57.9-SNAPSHOT</version>
+        <version>2.59.17-SNAPSHOT</version>
     </parent>
     <artifactId>services</artifactId>
     <name>AWS Java SDK :: Services</name>
@@ -456,6 +456,26 @@
         <module>lambdaweb</module>
         <module>sagemakertrainingsessionruntime</module>
         <module>continuum</module>
+        <module>accountaccessruntime</module>
+        <module>connectscheduling</module>
+        <module>opensearchmemory</module>
+        <module>sagemakerinferencerouterruntime</module>
+        <module>abusesignal</module>
+        <module>partnercentralmarketing</module>
+        <module>agentdiscovery</module>
+        <module>payments</module>
+        <module>sagemakergatewayruntime</module>
+        <module>apiportal</module>
+        <module>elbproxy</module>
+        <module>backupexternal</module>
+        <module>credentialbrokercontrol</module>
+        <module>cloudextensions</module>
+        <module>credentialbroker</module>
+        <module>appmonetization</module>
+        <module>appconfigcloudextension</module>
+        <module>amplifygen3</module>
+        <module>assurance</module>
+        <module>context</module>
     </modules>
     <description>The AWS Java SDK services</description>
     <url>https://aws.amazon.com/sdkforjava</url>
