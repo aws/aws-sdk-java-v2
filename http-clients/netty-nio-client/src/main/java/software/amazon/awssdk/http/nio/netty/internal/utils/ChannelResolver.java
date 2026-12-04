@@ -28,6 +28,8 @@ import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.DatagramChannel;
 import io.netty.channel.socket.nio.NioDatagramChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import software.amazon.awssdk.annotations.SdkInternalApi;
@@ -75,11 +77,26 @@ public final class ChannelResolver {
         }
 
         String socketFqcn = KNOWN_EL_GROUPS_SOCKET_CHANNELS.get(eventLoopGroup.getClass().getName());
-        if (socketFqcn == null) {
-            throw new IllegalArgumentException("Unknown event loop group : " + eventLoopGroup.getClass());
+        if (socketFqcn != null) {
+            return invokeSafely(() -> new ReflectiveChannelFactory(Class.forName(socketFqcn)));
         }
 
-        return invokeSafely(() -> new ReflectiveChannelFactory(Class.forName(socketFqcn)));
+        IoTransport ioTransport = detectIoTransport(eventLoopGroup);
+        if (ioTransport == null) {
+            throw unknownEventLoopGroup(eventLoopGroup);
+        }
+
+        switch (ioTransport) {
+            case NIO:
+                return NioSocketChannel::new;
+            case EPOLL:
+                return EpollSocketChannel::new;
+            case KQUEUE:
+                return invokeSafely(() -> new ReflectiveChannelFactory(
+                    Class.forName("io.netty.channel.kqueue.KQueueSocketChannel")));
+            default:
+                throw unknownEventLoopGroup(eventLoopGroup);
+        }
     }
 
     /**
@@ -103,10 +120,98 @@ public final class ChannelResolver {
         }
 
         String datagramFqcn = KNOWN_EL_GROUPS_DATAGRAM_CHANNELS.get(eventLoopGroup.getClass().getName());
-        if (datagramFqcn == null) {
-            throw new IllegalArgumentException("Unknown event loop group : " + eventLoopGroup.getClass());
+        if (datagramFqcn != null) {
+            return invokeSafely(() -> new ReflectiveChannelFactory(Class.forName(datagramFqcn)));
         }
 
-        return invokeSafely(() -> new ReflectiveChannelFactory(Class.forName(datagramFqcn)));
+        IoTransport ioTransport = detectIoTransport(eventLoopGroup);
+        if (ioTransport == null) {
+            throw unknownEventLoopGroup(eventLoopGroup);
+        }
+
+        switch (ioTransport) {
+            case NIO:
+                return NioDatagramChannel::new;
+            case EPOLL:
+                return EpollDatagramChannel::new;
+            case KQUEUE:
+                return invokeSafely(() -> new ReflectiveChannelFactory(
+                    Class.forName("io.netty.channel.kqueue.KQueueDatagramChannel")));
+            default:
+                throw unknownEventLoopGroup(eventLoopGroup);
+        }
+    }
+
+    /**
+     * Identifies the transport of a Netty 4.2 {@code IoEventLoopGroup} from its IO handler type. Returns null on Netty 4.1,
+     * for groups that are not an {@code IoEventLoopGroup}, and for IO handlers other than NIO, epoll, and kqueue.
+     *
+     * <p>Netty 4.2-only types are reached reflectively so this class still compiles and runs against Netty 4.1. Each class
+     * name is a constant string at its {@code Class.forName} call, and {@code getMethod} runs on the class loaded in the same
+     * method, so that GraalVM native-image can resolve both at build time and Maven Shade can relocate the names in the
+     * bundle.
+     */
+    private static IoTransport detectIoTransport(EventLoopGroup eventLoopGroup) {
+        Class<?> ioEventLoopGroupType;
+        Method isIoType;
+        try {
+            ioEventLoopGroupType = Class.forName("io.netty.channel.IoEventLoopGroup");
+            isIoType = ioEventLoopGroupType.getMethod("isIoType", Class.class);
+        } catch (ClassNotFoundException | NoSuchMethodException | LinkageError e) {
+            return null;
+        }
+        if (!ioEventLoopGroupType.isInstance(eventLoopGroup)) {
+            return null;
+        }
+
+        if (isIoType(eventLoopGroup, isIoType,
+                     loadClassOrNull(() -> Class.forName("io.netty.channel.nio.NioIoHandler")))) {
+            return IoTransport.NIO;
+        }
+        if (isIoType(eventLoopGroup, isIoType,
+                     loadClassOrNull(() -> Class.forName("io.netty.channel.epoll.EpollIoHandler")))) {
+            return IoTransport.EPOLL;
+        }
+        if (isIoType(eventLoopGroup, isIoType,
+                     loadClassOrNull(() -> Class.forName("io.netty.channel.kqueue.KQueueIoHandler")))) {
+            return IoTransport.KQUEUE;
+        }
+        return null;
+    }
+
+    private static boolean isIoType(EventLoopGroup eventLoopGroup, Method isIoType, Class<?> ioHandlerType) {
+        if (ioHandlerType == null) {
+            return false;
+        }
+        try {
+            return Boolean.TRUE.equals(isIoType.invoke(eventLoopGroup, ioHandlerType));
+        } catch (IllegalAccessException | InvocationTargetException | IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static Class<?> loadClassOrNull(ClassLoadingSupplier supplier) {
+        try {
+            return supplier.load();
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static IllegalArgumentException unknownEventLoopGroup(EventLoopGroup eventLoopGroup) {
+        return new IllegalArgumentException("Unknown event loop group : " + eventLoopGroup.getClass()
+                                            + ". Use SdkEventLoopGroup.create(EventLoopGroup, ChannelFactory, ChannelFactory) to "
+                                            + "provide the socket and datagram channel factories for this event loop group.");
+    }
+
+    private enum IoTransport {
+        NIO,
+        EPOLL,
+        KQUEUE
+    }
+
+    @FunctionalInterface
+    private interface ClassLoadingSupplier {
+        Class<?> load() throws ClassNotFoundException;
     }
 }

@@ -32,7 +32,7 @@ import software.amazon.awssdk.utils.Validate;
 /**
  * Provides {@link EventLoopGroup} and {@link ChannelFactory} for {@link NettyNioAsyncHttpClient}.
  * <p>
- * There are three ways to create a new instance.
+ * There are four ways to create a new instance.
  *
  * <ul>
  * <li>using {@link #builder()} to provide custom configuration of {@link EventLoopGroup}.
@@ -46,7 +46,14 @@ import software.amazon.awssdk.utils.Validate;
  * </li>
  *
  * <li>Using {@link #create(EventLoopGroup, ChannelFactory)} to provide a custom {@link EventLoopGroup} and
- * {@link ChannelFactory}
+ * {@link ChannelFactory}. The datagram {@link ChannelFactory} is resolved based on the type of {@link EventLoopGroup}.
+ * </li>
+ *
+ * <li>Using {@link #create(EventLoopGroup, ChannelFactory, ChannelFactory)} to provide a custom {@link EventLoopGroup} and
+ * both the socket and datagram {@link ChannelFactory}. Use this when the SDK cannot resolve the socket or datagram
+ * channel types from the {@link EventLoopGroup}, such as for a custom implementation or a Netty 4.2 group with an IO
+ * handler other than NIO, epoll, or kqueue. The other {@code create} methods throw {@link IllegalArgumentException} for
+ * those groups.</li>
  * </ul>
  *
  * <p>
@@ -116,6 +123,11 @@ public final class SdkEventLoopGroup {
      * Creates a new instance of SdkEventLoopGroup with {@link EventLoopGroup} and {@link ChannelFactory}
      * to be used with {@link NettyNioAsyncHttpClient}.
      *
+     * <p>
+     * The datagram {@link ChannelFactory} will be resolved based on the type of {@link EventLoopGroup} provided, as described
+     * in {@link #create(EventLoopGroup)}. IllegalArgumentException will be thrown for any unknown EventLoopGroup type. Use
+     * {@link #create(EventLoopGroup, ChannelFactory, ChannelFactory)} to provide the datagram {@link ChannelFactory} as well.
+     *
      * @param eventLoopGroup the EventLoopGroup to be used
      * @param channelFactory the channel factor to be used
      * @return a new instance of SdkEventLoopGroup
@@ -125,11 +137,34 @@ public final class SdkEventLoopGroup {
     }
 
     /**
+     * Creates a new instance of SdkEventLoopGroup with {@link EventLoopGroup}, a socket {@link ChannelFactory}, and a
+     * datagram {@link ChannelFactory} to be used with {@link NettyNioAsyncHttpClient}.
+     *
+     * <p>
+     * No channel factory is resolved from the {@link EventLoopGroup}, so this method accepts any {@link EventLoopGroup},
+     * including types that {@link #create(EventLoopGroup)} cannot resolve. The channel factories must create channels that
+     * are compatible with the {@link EventLoopGroup}.
+     *
+     * @param eventLoopGroup the EventLoopGroup to be used
+     * @param channelFactory the channel factory to be used for socket channels
+     * @param datagramChannelFactory the channel factory to be used for datagram channels
+     * @return a new instance of SdkEventLoopGroup
+     */
+    public static SdkEventLoopGroup create(EventLoopGroup eventLoopGroup,
+                                           ChannelFactory<? extends Channel> channelFactory,
+                                           ChannelFactory<? extends DatagramChannel> datagramChannelFactory) {
+        Validate.paramNotNull(datagramChannelFactory, "datagramChannelFactory");
+        return new SdkEventLoopGroup(eventLoopGroup, channelFactory, datagramChannelFactory);
+    }
+
+    /**
      * Creates a new instance of SdkEventLoopGroup with {@link EventLoopGroup}.
      *
      * <p>
-     * {@link ChannelFactory} will be resolved based on the type of {@link EventLoopGroup} provided. IllegalArgumentException will
-     * be thrown for any unknown EventLoopGroup type.
+     * {@link ChannelFactory} will be resolved based on the type of {@link EventLoopGroup} provided. With Netty 4.2, an event
+     * loop group that uses the NIO, epoll, or kqueue IO handler is resolved to the matching channel types.
+     * IllegalArgumentException will be thrown for any unknown EventLoopGroup type. Use
+     * {@link #create(EventLoopGroup, ChannelFactory, ChannelFactory)} for other event loop groups.
      *
      * @param eventLoopGroup the EventLoopGroup to be used
      * @return a new instance of SdkEventLoopGroup

@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "Added support for Netty 4.2 event loop groups. The SDK detects the NIO, epoll, and kqueue transports automatically, and other transports can be used by supplying their channel factories."
+}
