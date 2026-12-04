@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "Support Netty 4.2 event loop groups that use the NIO, epoll, or kqueue IO handler in `SdkEventLoopGroup.create`, and add `SdkEventLoopGroup.create(EventLoopGroup, ChannelFactory, ChannelFactory)` for event loop groups whose channel types cannot be resolved. See [#6757](https://github.com/aws/aws-sdk-java-v2/issues/6757)."
+}

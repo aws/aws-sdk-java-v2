@@ -16,9 +16,11 @@
 package software.amazon.awssdk.http.nio.netty.internal.utils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.http.nio.netty.internal.utils.ChannelResolver.resolveDatagramChannelFactory;
 import static software.amazon.awssdk.http.nio.netty.internal.utils.ChannelResolver.resolveSocketChannelFactory;
 
+import io.netty.channel.DefaultEventLoopGroup;
 import io.netty.channel.epoll.Epoll;
 import io.netty.channel.epoll.EpollDatagramChannel;
 import io.netty.channel.epoll.EpollEventLoopGroup;
@@ -52,6 +54,22 @@ public class ChannelResolverTest {
     public void worksWithDelegateEventLoopGroupsFactory() {
         assertThat(resolveSocketChannelFactory(new DelegatingEventLoopGroup(new NioEventLoopGroup()) {}).newChannel()).isInstanceOf(NioSocketChannel.class);
         assertThat(resolveDatagramChannelFactory(new DelegatingEventLoopGroup(new NioEventLoopGroup()) {}).newChannel()).isInstanceOf(NioDatagramChannel.class);
+    }
+
+    @Test
+    public void resolveSocketChannelFactory_withUnknownGroup_throwsWithExplicitFactoryGuidance() {
+        assertThatThrownBy(() -> resolveSocketChannelFactory(new DefaultEventLoopGroup()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Unknown event loop group : " + DefaultEventLoopGroup.class)
+            .hasMessageContaining("SdkEventLoopGroup.create(EventLoopGroup, ChannelFactory, ChannelFactory)");
+    }
+
+    @Test
+    public void resolveDatagramChannelFactory_withUnknownGroup_throwsWithExplicitFactoryGuidance() {
+        assertThatThrownBy(() -> resolveDatagramChannelFactory(new DefaultEventLoopGroup()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Unknown event loop group : " + DefaultEventLoopGroup.class)
+            .hasMessageContaining("SdkEventLoopGroup.create(EventLoopGroup, ChannelFactory, ChannelFactory)");
     }
 
     @Test
