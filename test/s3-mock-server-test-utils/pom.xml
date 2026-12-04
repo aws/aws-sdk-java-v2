@@ -20,6 +20,7 @@
     <properties>
         <maven.javadoc.skip>true</maven.javadoc.skip>
         <mdep.analyze.skip>true</mdep.analyze.skip>
+        <sonar.skip>true</sonar.skip>
     </properties>
 
     <dependencyManagement>
