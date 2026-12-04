@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "Report a connection reset whose message is exactly `Connection reset` as a closed connection, the same as `Connection reset by peer`."
+}
