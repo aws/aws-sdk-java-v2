@@ -38,6 +38,7 @@ import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GenericFutureListener;
 import io.netty.util.concurrent.Promise;
 import java.io.IOException;
+import java.net.SocketException;
 import java.nio.channels.ClosedChannelException;
 import java.time.Duration;
 import java.util.concurrent.TimeoutException;
@@ -292,7 +293,9 @@ public class NettyUtilsTest {
             Arguments.of(new ClosedChannelException(),
                          IOException.class, ClosedChannelException.class),
             Arguments.of(new IOException("...Connection reset by peer..."),
-                         IOException.class, IOException.class)
+                         IOException.class, IOException.class),
+            Arguments.of(new SocketException("Connection reset"),
+                         IOException.class, SocketException.class)
         );
     }
 
@@ -313,7 +316,11 @@ public class NettyUtilsTest {
         return Stream.of(
             Arguments.of(new TimeoutException()),
             Arguments.of(new IllegalStateException()),
-            Arguments.of(new IOException())
+            Arguments.of(new IOException()),
+            Arguments.of(new SocketException("Broken pipe")),
+            Arguments.of(new IOException("Connection refused")),
+            Arguments.of(new IllegalStateException("Connection reset")),
+            Arguments.of(new IOException("Connection reset. Error - CANCEL(8)"))
         );
     }
 

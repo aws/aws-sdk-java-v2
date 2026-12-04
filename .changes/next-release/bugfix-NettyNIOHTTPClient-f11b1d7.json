@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "On JDK 13 and later, a connection reset reported as `Connection reset` now fails the request with the SDK's closed-connection `IOException`, which wraps the original `SocketException`, matching the existing handling of `Connection reset by peer`."
+}
