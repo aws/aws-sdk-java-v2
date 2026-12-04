@@ -224,7 +224,19 @@ The following requirements must be met for a class annotated with @DynamoDbImmut
 1. Every method on the immutable class that is not an override of Object.class or annotated with @DynamoDbIgnore must
    be a getter for an attribute of the database record.
 1. Every getter in the immutable class must have a corresponding setter on the builder class that has a case-sensitive
-   matching name.
+   matching name. Getter names that start with `get` followed by an uppercase letter, `_`, or `$` strip the `get`
+   prefix for matching (for example `getId` → `id`, `get__encryption_keyId` → `__encryption_keyId`,
+   `get$encryptionKey` → `$encryptionKey`). For `get_` / `get$` getters only, if a builder method exists with the
+   same name as the getter (for example `get__encryption_keyId(...)`), that raw name is preferred; otherwise the
+   normalized fluent builder name is used. Ordinary `getX` / `isX` matching is unchanged. Extending the same
+   `_` / `$` rules to `is...` getters (for example `is_flag()` → `_flag`) or `set...` builders (for example
+   `get_a()` with `set_a(...)`) is out of scope; those pairings still require a case-sensitive name match under
+   the existing `is` / `set` uppercase rules and may throw if the names do not align.
+1. The DynamoDB attribute name defaults to that matched property key, so the same getter can persist as
+   `__encryption_keyId` or `get__encryption_keyId` depending on which builder method is present. That name is stored
+   data: reading with the other name returns null for the attribute (no exception), and a subsequent full `putItem`
+   can omit the previously stored name. Annotate the getter with `@DynamoDbAttribute` to pin a stable attribute name
+   regardless of builder shape.
 1. EITHER: the builder class must have a public default constructor; OR: there must be a public static method named
    'builder' on the immutable class that takes no parameters and returns an instance of the builder class.
 1. The builder class must have a public method named 'build' that takes no parameters and returns an instance of the
