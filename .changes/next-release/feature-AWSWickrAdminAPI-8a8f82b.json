@@ -1,6 +1,0 @@
-{
-    "type": "feature",
-    "category": "AWS Wickr Admin API",
-    "contributor": "",
-    "description": "Adds support for tagging AWS Wickr networks through the Wickr Admin SDK, including tag-on-create and operations to add, remove, and list resource tags."
-}
