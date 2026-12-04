@@ -244,7 +244,8 @@ public final class NettyNioAsyncHttpClient implements SdkAsyncHttpClient {
 
     private SdkEventLoopGroup nonManagedEventLoopGroup(SdkEventLoopGroup eventLoopGroup) {
         return SdkEventLoopGroup.create(new NonManagedEventLoopGroup(eventLoopGroup.eventLoopGroup()),
-                                        eventLoopGroup.channelFactory());
+                                        eventLoopGroup.channelFactory(),
+                                        eventLoopGroup.datagramChannelFactory());
     }
 
     @Override
