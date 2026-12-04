@@ -15,8 +15,6 @@
 
 package software.amazon.awssdk.http.apache5.internal;
 
-import static software.amazon.awssdk.utils.StringUtils.lowerCase;
-
 import java.util.Set;
 import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
 import org.apache.hc.client5.http.impl.routing.DefaultRoutePlanner;
@@ -24,35 +22,27 @@ import org.apache.hc.core5.http.HttpException;
 import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.http.protocol.HttpContext;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.utils.internal.proxy.NonProxyHostMatcher;
 
 /**
  * SdkProxyRoutePlanner delegates a Proxy Route Planner from the settings instead of the
  * system properties. It will use the proxy created from proxyHost and proxyPort and
- * filter the hosts who matches nonProxyHosts pattern.
+ * filter the hosts matching nonProxyHosts entries (literal host names, with {@code *} as a wildcard).
  */
 @SdkInternalApi
 public class SdkProxyRoutePlanner extends DefaultRoutePlanner {
 
-    private HttpHost proxy;
-    private Set<String> hostPatterns;
+    private final HttpHost proxy;
+    private final NonProxyHostMatcher nonProxyHostMatcher;
 
     public SdkProxyRoutePlanner(String proxyHost, int proxyPort, String proxyProtocol, Set<String> nonProxyHosts) {
         super(DefaultSchemePortResolver.INSTANCE);
         proxy = new HttpHost(proxyProtocol, proxyHost, proxyPort);
-        this.hostPatterns = nonProxyHosts;
+        this.nonProxyHostMatcher = NonProxyHostMatcher.create(nonProxyHosts);
     }
 
     private boolean doesTargetMatchNonProxyHosts(HttpHost target) {
-        if (hostPatterns == null) {
-            return false;
-        }
-        String targetHost = lowerCase(target.getHostName());
-        for (String pattern : hostPatterns) {
-            if (targetHost.matches(pattern)) {
-                return true;
-            }
-        }
-        return false;
+        return nonProxyHostMatcher.matches(target.getHostName());
     }
 
     @Override

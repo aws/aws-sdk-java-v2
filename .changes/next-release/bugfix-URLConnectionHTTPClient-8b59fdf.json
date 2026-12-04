@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "URL Connection HTTP Client",
+    "contributor": "",
+    "description": "Match nonProxyHosts entries literally, with * as a wildcard, instead of evaluating them as regular expressions. An entry that relies on regular expression syntax, such as .* or a character class, no longer matches the hosts it matched before, and requests to those hosts now go through the proxy. To keep bypassing the proxy for a domain, replace .*\\.example\\.com with *.example.com, and add example.com for the bare domain."
+}
