@@ -40,10 +40,17 @@ import java.time.Instant;
 import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.awscore.internal.token.TokenManager;
+import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.ssooidc.SsoOidcClient;
 import software.amazon.awssdk.services.ssooidc.SsoOidcTokenProvider;
 import software.amazon.awssdk.services.ssooidc.internal.common.SsoOidcTokenRefreshTestBase;
@@ -53,6 +60,10 @@ import software.amazon.awssdk.services.ssooidc.model.UnauthorizedClientException
 import software.amazon.awssdk.utils.BinaryUtils;
 
 public class SsoOidcTokenProviderTest {
+    private static final String EXPIRED_TOKEN_MESSAGE =
+        "The SSO token has expired and could not be refreshed. To refresh the SSO session, run aws sso login with the "
+        + "corresponding profile.";
+
     public static final String START_URL = "https://d-123.awsapps.com/start";
     public static final String REGION = "region";
     private TokenManager<SsoOidcToken> mockTokenManager;
@@ -182,6 +193,47 @@ public class SsoOidcTokenProviderTest {
         assertThatExceptionOfType(SdkClientException.class).isThrownBy(() -> tokenProvider.resolveToken());
     }
 
+    private static Stream<SdkException> refreshFailures() {
+        return Stream.of(SdkClientException.create("Unable to execute HTTP request"),
+                         ApiCallTimeoutException.create(1000),
+                         UnauthorizedClientException.builder().message("service error").build());
+    }
+
+    @ParameterizedTest
+    @MethodSource("refreshFailures")
+    void resolveToken_refreshFailsAndDiskTokenStillValid_returnsDiskToken(SdkException refreshFailure) {
+        SsoOidcToken validDiskToken = getDefaultTokenBuilder()
+            .expiresAt(Instant.now().plus(Duration.ofMinutes(3)))
+            .registrationExpiresAt(Instant.now().plus(Duration.ofDays(1)))
+            .build();
+        mockTokenManager.storeToken(validDiskToken);
+        when(ssoOidcClient.createToken(any(CreateTokenRequest.class))).thenThrow(refreshFailure);
+
+        SsoOidcTokenProvider tokenProvider = getDefaultSsoOidcTokenProviderBuilder().build();
+
+        SdkToken resolvedToken = tokenProvider.resolveToken();
+        assertThat(resolvedToken.token()).isEqualTo(validDiskToken.token());
+        assertThat(resolvedToken.expirationTime()).isEqualTo(validDiskToken.expirationTime());
+        verify(ssoOidcClient, times(1)).createToken(any(CreateTokenRequest.class));
+    }
+
+    @ParameterizedTest
+    @MethodSource("refreshFailures")
+    void resolveToken_refreshFailsAndDiskTokenExpired_throwsTokenExpired(SdkException refreshFailure) {
+        SsoOidcToken expiredDiskToken = getDefaultTokenBuilder()
+            .expiresAt(Instant.now().minusSeconds(2))
+            .registrationExpiresAt(Instant.now().plus(Duration.ofDays(1)))
+            .build();
+        mockTokenManager.storeToken(expiredDiskToken);
+        when(ssoOidcClient.createToken(any(CreateTokenRequest.class))).thenThrow(refreshFailure);
+
+        SsoOidcTokenProvider tokenProvider = getDefaultSsoOidcTokenProviderBuilder().build();
+
+        assertThatThrownBy(tokenProvider::resolveToken)
+            .isInstanceOf(SdkTokenExpiredException.class)
+            .hasMessage(EXPIRED_TOKEN_MESSAGE);
+    }
+
     //        {
     //             "documentation": "Minimal valid cached token",
     //             "currentTime": "2021-12-25T13:30:00Z",
@@ -245,6 +297,7 @@ public class SsoOidcTokenProviderTest {
         SsoOidcToken ssoOidcToken = SsoOidcToken.builder()
                                                 .startUrl(START_URL)
                                                 .accessToken("cachedtoken").clientId("client").clientSecret("secret")
+                                                .refreshToken("refreshtoken")
                                                 .expiresAt(Instant.parse("2021-12-25T13:00:00Z"))
                                                 .build();
         when(ssoOidcClient.createToken(any(CreateTokenRequest.class)))
@@ -270,6 +323,7 @@ public class SsoOidcTokenProviderTest {
         SsoOidcToken ssoOidcToken = SsoOidcToken.builder()
                                                 .startUrl(START_URL)
                                                 .accessToken("cachedtoken").clientId("client").clientSecret("secret")
+                                                .refreshToken("refreshtoken")
                                                 .expiresAt(Instant.parse("2021-12-25T13:00:00Z"))
                                                 .build();
 
@@ -455,6 +509,41 @@ public class SsoOidcTokenProviderTest {
         return CreateTokenResponse.builder().accessToken(
             "serviceToken").expiresIn(3600).refreshToken(
             "refreshedToken");
+    }
+
+    private static Stream<Function<SsoOidcToken.Builder, SsoOidcToken.Builder>> missingRefreshMetadata() {
+        return Stream.of(b -> b.clientId(null), b -> b.clientSecret(null), b -> b.refreshToken(null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("missingRefreshMetadata")
+    void resolveToken_whenTokenInRefreshWindowCannotBeRefreshed_returnsTokenWithoutCreateToken(
+        Function<SsoOidcToken.Builder, SsoOidcToken.Builder> removeMetadata) {
+        SsoOidcToken diskToken = removeMetadata.apply(getDefaultTokenBuilder()
+                                                          .expiresAt(Instant.now().plus(Duration.ofMinutes(2))))
+                                               .build();
+        mockTokenManager.storeToken(diskToken);
+
+        SdkToken resolvedToken = getDefaultSsoOidcTokenProviderBuilder().build().resolveToken();
+
+        assertThat(resolvedToken.token()).isEqualTo(diskToken.token());
+        verify(ssoOidcClient, never()).createToken(any(CreateTokenRequest.class));
+    }
+
+    @ParameterizedTest
+    @MethodSource("missingRefreshMetadata")
+    void resolveToken_whenExpiredTokenCannotBeRefreshed_throwsTokenExpiredWithoutCreateToken(
+        Function<SsoOidcToken.Builder, SsoOidcToken.Builder> removeMetadata) {
+        mockTokenManager.storeToken(removeMetadata.apply(getDefaultTokenBuilder()
+                                                             .expiresAt(Instant.now().minusSeconds(2)))
+                                                  .build());
+
+        SsoOidcTokenProvider tokenProvider = getDefaultSsoOidcTokenProviderBuilder().build();
+
+        assertThatThrownBy(tokenProvider::resolveToken)
+            .isInstanceOf(SdkTokenExpiredException.class)
+            .hasMessage(EXPIRED_TOKEN_MESSAGE);
+        verify(ssoOidcClient, never()).createToken(any(CreateTokenRequest.class));
     }
 
     private SsoOidcToken.Builder getDefaultTokenBuilder() {
