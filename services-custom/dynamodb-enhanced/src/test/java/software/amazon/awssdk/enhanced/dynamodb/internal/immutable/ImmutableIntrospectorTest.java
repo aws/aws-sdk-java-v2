@@ -793,8 +793,9 @@ public class ImmutableIntrospectorTest {
     }
 
     /**
-     * Both normalized {@code __encryption_keyId(...)} and legacy {@code get__encryption_keyId(...)} builders
-     * exist. Normalized match is preferred; the unused legacy builder remains unmatched and fails validation.
+     * Both legacy {@code get__encryption_keyId(...)} and normalized {@code __encryption_keyId(...)} builders
+     * exist for one getter. Raw getter name is preferred; the unused fluent builder remains unmatched and fails
+     * validation.
      */
     @DynamoDbImmutable(builder = ImmutableWithAmbiguousUnderscoreBuilders.Builder.class)
     private static final class ImmutableWithAmbiguousUnderscoreBuilders {
@@ -826,11 +827,144 @@ public class ImmutableIntrospectorTest {
     }
 
     @Test
-    public void immutableWithAmbiguousUnderscoreBuilders_prefersNormalizedAndRejectsLeftoverLegacy() {
+    public void immutableWithAmbiguousUnderscoreBuilders_prefersRawGetterNameAndRejectsLeftoverNormalized() {
         exception.expect(IllegalArgumentException.class);
-        exception.expectMessage("get__encryption_keyId");
+        exception.expectMessage("__encryption_keyId");
         exception.expectMessage("matching getter");
         ImmutableIntrospector.getImmutableInfo(ImmutableWithAmbiguousUnderscoreBuilders.class);
+    }
+
+    /**
+     * Master-compatible colliding pair: getters {@code get_a()} and {@code _a()} with builders {@code get_a(...)}
+     * and {@code _a(...)}. Raw-name preference keeps both attributes ({@code get_a}, {@code _a}) regardless of
+     * {@code Class#getMethods()} order.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithCollidingUnderscoreGetters.Builder.class)
+    private static final class ImmutableWithCollidingUnderscoreGetters {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get_a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String _a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get_a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder _a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithCollidingUnderscoreGetters build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithCollidingUnderscoreGetters_keepsMasterCompatibleAttributeNames() {
+        ImmutableInfo<ImmutableWithCollidingUnderscoreGetters> immutableInfo =
+            ImmutableIntrospector.getImmutableInfo(ImmutableWithCollidingUnderscoreGetters.class);
+
+        assertThat(immutableInfo.propertyDescriptors()).hasSize(3);
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("id");
+            assertThat(p.getter().getName()).isEqualTo("getId");
+            assertThat(p.setter().getName()).isEqualTo("id");
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("get_a");
+            assertThat(p.getter().getName()).isEqualTo("get_a");
+            assertThat(p.setter().getName()).isEqualTo("get_a");
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("_a");
+            assertThat(p.getter().getName()).isEqualTo("_a");
+            assertThat(p.setter().getName()).isEqualTo("_a");
+        });
+    }
+
+    /**
+     * Out of scope for #5589: {@code is_} boolean getters are not stripped to fluent {@code _flag} builder names.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithIsUnderscoreFlag.Builder.class)
+    private static final class ImmutableWithIsUnderscoreFlag {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public boolean is_flag() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder _flag(boolean flag) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithIsUnderscoreFlag build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithIsUnderscoreFlag_doesNotMatchFluentBuilder_outOfScope() {
+        exception.expect(IllegalArgumentException.class);
+        exception.expectMessage("is_flag");
+        exception.expectMessage("matching setter");
+        ImmutableIntrospector.getImmutableInfo(ImmutableWithIsUnderscoreFlag.class);
+    }
+
+    /**
+     * Out of scope for #5589: {@code set_} builders are not normalized to match {@code get_a()} → {@code _a}.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithGetAAndSetA.Builder.class)
+    private static final class ImmutableWithGetAAndSetA {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get_a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder set_a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithGetAAndSetA build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithGetAAndSetA_doesNotMatchSetPrefixedBuilder_outOfScope() {
+        exception.expect(IllegalArgumentException.class);
+        exception.expectMessage("get_a");
+        exception.expectMessage("matching setter");
+        ImmutableIntrospector.getImmutableInfo(ImmutableWithGetAAndSetA.class);
     }
 
     @DynamoDbImmutable(builder = ImmutableWithUrlAndLowercaseGetter.Builder.class)

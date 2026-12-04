@@ -209,27 +209,34 @@ public class ImmutableIntrospector {
     /**
      * Resolves the immutable property name and matching builder method for a getter.
      *
-     * <p>Prefers the normalized property name when a builder method with a valid signature exists for that name.
-     * For {@code get_}/{@code get$} getters only, if no valid normalized builder method exists, falls back to the
-     * getter's original method name so models that previously paired {@code get__encryption_keyId()} with a builder
-     * method also named {@code get__encryption_keyId(...)} continue to work. Ordinary {@code getX}/{@code isX}
-     * normalization is unchanged and does not use this fallback. A builder method that only matches by name but has
-     * an invalid signature is not treated as a match.
+     * <p>For {@code get_}/{@code get$} getters, tries the getter's original method name first so models that already
+     * build on master with a builder also named {@code get__encryption_keyId(...)} (or colliding pairs such as
+     * {@code get_a()}/{@code _a()}) keep the same attribute names regardless of {@code Class#getMethods()} order.
+     * If no valid raw-name builder exists, falls back to the normalized fluent name (for example
+     * {@code __encryption_keyId}) so issue #5589 Lombok-style pairings work. Ordinary {@code getX}/{@code isX}
+     * normalization is unchanged and does not use the raw-name preference. A builder method that only matches by
+     * name but has an invalid signature is not treated as a match.
      */
     private ImmutablePropertyDescriptor resolvePropertyDescriptor(Method getter,
                                                                   Map<String, Method> indexedBuilderMethods,
                                                                   Class<?> builderClass) {
         String normalizedName = normalizeGetterName(getter);
-        Optional<Method> setter = extractSetterMethod(normalizedName, indexedBuilderMethods, getter, builderClass);
-        String propertyName = normalizedName;
+        Optional<Method> setter;
+        String propertyName;
 
-        if (!setter.isPresent() && shouldAttemptLegacyGetterNameFallback(getter, normalizedName)) {
-            Optional<Method> legacySetter =
+        if (isGetUnderscoreOrDollarPrefixedGetter(getter)) {
+            Optional<Method> rawSetter =
                 extractSetterMethod(getter.getName(), indexedBuilderMethods, getter, builderClass);
-            if (legacySetter.isPresent()) {
-                setter = legacySetter;
+            if (rawSetter.isPresent()) {
+                setter = rawSetter;
                 propertyName = getter.getName();
+            } else {
+                setter = extractSetterMethod(normalizedName, indexedBuilderMethods, getter, builderClass);
+                propertyName = normalizedName;
             }
+        } else {
+            setter = extractSetterMethod(normalizedName, indexedBuilderMethods, getter, builderClass);
+            propertyName = normalizedName;
         }
 
         Method resolvedSetter = setter.orElseThrow(
@@ -242,13 +249,12 @@ public class ImmutableIntrospector {
     }
 
     /**
-     * Legacy fallback applies only when the new {@code _}/{@code $} get-prefix stripping changed the property key.
-     * It must not apply to ordinary {@code getId}/{@code isX} normalization, which historically never used the
-     * raw getter name as the lookup key after a successful strip.
+     * Returns true for getters whose name starts with {@code get_} or {@code get$}. Those getters use raw-name
+     * builder matching before normalized fluent matching. Ordinary {@code getId}/{@code isX} getters are excluded.
      */
-    private static boolean shouldAttemptLegacyGetterNameFallback(Method getter, String normalizedName) {
+    private static boolean isGetUnderscoreOrDollarPrefixedGetter(Method getter) {
         String getterName = getter.getName();
-        if (normalizedName.equals(getterName) || getterName.length() <= 3 || !getterName.startsWith(GET_PREFIX)) {
+        if (getterName.length() <= 3 || !getterName.startsWith(GET_PREFIX)) {
             return false;
         }
 
