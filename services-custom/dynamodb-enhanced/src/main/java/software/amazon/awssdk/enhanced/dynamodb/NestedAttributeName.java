@@ -45,7 +45,7 @@ import software.amazon.awssdk.utils.Validate;
  * dereference, not as characters in the attribute name. For example,
  * {@code NestedAttributeName.create("ListAttribute[0]")} projects list element {@code 0} of
  * {@code ListAttribute}. An attribute whose literal name is {@code x[0]} therefore cannot be projected by
- * passing {@code "x[0]"}—that form always means list access on {@code x}.
+ * passing {@code "x[0]"} - that form always means list access on {@code x}.
  * <p>
  * Examples of creating NestedAttributeNames:
  * <ul>

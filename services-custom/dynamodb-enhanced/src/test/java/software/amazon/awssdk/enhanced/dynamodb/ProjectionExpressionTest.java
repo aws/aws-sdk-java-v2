@@ -51,17 +51,23 @@ public class ProjectionExpressionTest {
                                                                            .map(NestedAttributeName::create)
                                                                            .collect(Collectors.toList());
 
-        String expectedProjectionExpression = String.join(PROJ_EXP_SEPARATOR, EXPECTED_ATTRIBUTE_NAMES.keySet());
+        String expectedProjectionExpression = EXPECTED_ATTRIBUTE_NAMES.keySet()
+                                                                      .stream()
+                                                                      .collect(Collectors.joining(PROJ_EXP_SEPARATOR));
 
         assertProjectionExpression(attributeNames, EXPECTED_ATTRIBUTE_NAMES, expectedProjectionExpression);
     }
 
     @Test
     public void severalNestedAttributes_handledCorrectly() {
-        List<NestedAttributeName> attributeNames = Collections.singletonList(NestedAttributeName.create(
-            new ArrayList<>(EXPECTED_ATTRIBUTE_NAMES.values())));
+        List<NestedAttributeName> attributeNames = Arrays.asList(NestedAttributeName.create(
+            EXPECTED_ATTRIBUTE_NAMES.values()
+                                    .stream()
+                                    .collect(Collectors.toList())));
 
-        String expectedProjectionExpression = String.join(NESTING_SEPARATOR, EXPECTED_ATTRIBUTE_NAMES.keySet());
+        String expectedProjectionExpression = EXPECTED_ATTRIBUTE_NAMES.keySet()
+                                                                      .stream()
+                                                                      .collect(Collectors.joining(NESTING_SEPARATOR));
 
         assertProjectionExpression(attributeNames, EXPECTED_ATTRIBUTE_NAMES, expectedProjectionExpression);
     }
@@ -196,6 +202,7 @@ public class ProjectionExpressionTest {
         assertProjectionExpression(attributeNames, expectedAttributeNames, expectedProjectionExpression);
     }
 
+    // Passes on master: unicode digit indexes are not peeled and stay in the placeholder key.
     @Test
     public void listDereference_unicodeDigitIndex_isNotPeeled() {
         String arabicIndicThree = "a[٣]";
@@ -215,6 +222,7 @@ public class ProjectionExpressionTest {
                                    "#AMZN_MAPPED_" + fullwidthOne);
     }
 
+    // Passes on master: leading-zero indexes are not peeled and stay in the placeholder key.
     @Test
     public void listDereference_leadingZeros_isNotPeeled() {
         Map<String, String> expectedAttributeNames = new HashMap<>();
@@ -232,6 +240,7 @@ public class ProjectionExpressionTest {
                                    "#AMZN_MAPPED_a[00]");
     }
 
+    // Passes on master: a multi-index suffix with leading zeros is not peeled.
     @Test
     public void listDereference_multiIndexWithLeadingZeros_isNotPeeled() {
         Map<String, String> expectedAttributeNames = new HashMap<>();
