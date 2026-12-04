@@ -96,6 +96,7 @@
         <module>test/bundle-shading-tests</module>
         <module>test/crt-unavailable-tests</module>
         <module>test/netty-4.2-compat-tests</module>
+        <module>test/netty-native-image-test</module>
         <module>test/architecture-tests</module>
         <module>test/s3-tests</module>
         <module>test/s3-mock-server-test-utils</module>
