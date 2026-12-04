@@ -17,9 +17,13 @@ package software.amazon.awssdk.http.auth.aws.internal.signer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
@@ -74,6 +78,66 @@ public class V4CanonicalRequestTest {
         String[] requestParts = canonicalRequest.split("\\n");
         String canonicalPath = requestParts[1];
         assertEquals(tc.expectedPath, canonicalPath);
+    }
+
+    private static Stream<Arguments> builderCases() {
+        List<String> paths = Arrays.asList(null, "", "/", "foo", "/foo", "foo/bar", "/foo/./bar", "/foo/bar/../baz",
+                                           "/foo/bar/.", "/foo%2Fbar", "foo:/bar", "/a%20b/", "//double//slash");
+        List<Arguments> cases = new ArrayList<>();
+        for (String path : paths) {
+            for (boolean doubleUrlEncode : new boolean[] {true, false}) {
+                for (boolean normalizePath : new boolean[] {true, false}) {
+                    cases.add(Arguments.of(path, doubleUrlEncode, normalizePath));
+                }
+            }
+        }
+        return cases.stream();
+    }
+
+    @ParameterizedTest
+    @MethodSource("builderCases")
+    void builderCanonicalRequest_matchesBuiltRequestCanonicalRequest(String path, boolean doubleUrlEncode,
+                                                                   boolean normalizePath) {
+        SdkHttpRequest.Builder builder = SdkHttpRequest.builder()
+                                                       .protocol("https")
+                                                       .host("localhost")
+                                                       .port(8443)
+                                                       .encodedPath(path)
+                                                       .method(SdkHttpMethod.POST)
+                                                       .putRawQueryParameter("b", "2")
+                                                       .putRawQueryParameter("a", Arrays.asList("y", null, "x"))
+                                                       .putHeader("Host", "localhost:8443")
+                                                       .putHeader("X-Multi", Arrays.asList("  one  two ", "three"))
+                                                       .putHeader("User-Agent", "ignored");
+        V4CanonicalRequest.Options options = new V4CanonicalRequest.Options(doubleUrlEncode, normalizePath);
+
+        V4CanonicalRequest fromBuilder = new V4CanonicalRequest(builder, "sha-256", options);
+        V4CanonicalRequest fromRequest = new V4CanonicalRequest(builder.build(), "sha-256", options);
+
+        assertEquals(fromRequest.getCanonicalRequestString(), fromBuilder.getCanonicalRequestString());
+        assertEquals(fromRequest.getSignedHeadersString(), fromBuilder.getSignedHeadersString());
+    }
+
+    @Test
+    void getSignedHeadersString_beforeAndAfterCanonicalRequest_isSame() {
+        SdkHttpRequest request = SdkHttpRequest.builder()
+                                               .protocol("https")
+                                               .host("localhost")
+                                               .method(SdkHttpMethod.GET)
+                                               .putHeader("Host", "localhost")
+                                               .putHeader("X-Amz-Date", "20130524T000000Z")
+                                               .putHeader("Content-Type", "text/plain")
+                                               .build();
+        V4CanonicalRequest.Options options = new V4CanonicalRequest.Options(true, true);
+        V4CanonicalRequest signedHeadersFirst = new V4CanonicalRequest(request, "sha-256", options);
+        V4CanonicalRequest canonicalFirst = new V4CanonicalRequest(request, "sha-256", options);
+
+        String signedHeaders = signedHeadersFirst.getSignedHeadersString();
+        canonicalFirst.getCanonicalRequestString();
+
+        assertEquals("content-type;host;x-amz-date", signedHeaders);
+        assertEquals(signedHeaders, canonicalFirst.getSignedHeadersString());
+        assertEquals(canonicalFirst.getCanonicalRequestString(), signedHeadersFirst.getCanonicalRequestString());
     }
 
     @Test

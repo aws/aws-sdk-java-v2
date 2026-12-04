@@ -15,14 +15,21 @@
 
 package software.amazon.awssdk.http.auth.aws.internal.signer;
 
-import static software.amazon.awssdk.http.auth.aws.internal.signer.util.ChecksumUtil.checksummer;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.ChecksumUtil.hasChecksumHeader;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.ChecksumUtil.isEventStreaming;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.ChecksumUtil.isPayloadSigning;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.ChecksumUtil.useChunkEncoding;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.CredentialUtils.sanitizeCredentials;
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.OptionalDependencyLoaderUtil.getEventStreamV4PayloadSigner;
+import static software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils.addDateHeader;
+import static software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils.addHostHeader;
+import static software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils.authorizationHeader;
+import static software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils.deriveSigningKey;
+import static software.amazon.awssdk.http.auth.aws.signer.SignerConstant.AUTHORIZATION;
 import static software.amazon.awssdk.http.auth.aws.signer.SignerConstant.PRESIGN_URL_MAX_EXPIRATION_DURATION;
+import static software.amazon.awssdk.http.auth.aws.signer.SignerConstant.UNSIGNED_PAYLOAD;
+import static software.amazon.awssdk.http.auth.aws.signer.SignerConstant.X_AMZ_CONTENT_SHA256;
+import static software.amazon.awssdk.http.auth.aws.signer.SignerConstant.X_AMZ_SECURITY_TOKEN;
 import static software.amazon.awssdk.http.auth.aws.signer.SignerConstant.X_AMZ_TRAILER;
 import static software.amazon.awssdk.http.auth.spi.signer.SdkInternalHttpSignerProperty.CHECKSUM_STORE;
 
@@ -36,9 +43,12 @@ import java.util.function.Function;
 import org.reactivestreams.Publisher;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.annotations.SdkTestInternalApi;
+import software.amazon.awssdk.checksums.spi.ChecksumAlgorithm;
 import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.auth.aws.internal.signer.util.ChecksumUtil;
 import software.amazon.awssdk.http.auth.aws.internal.signer.util.CredentialUtils;
+import software.amazon.awssdk.http.auth.aws.internal.signer.util.SigningScratch;
 import software.amazon.awssdk.http.auth.aws.signer.AwsV4HttpSigner;
 import software.amazon.awssdk.http.auth.spi.signer.AsyncSignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.AsyncSignedRequest;
@@ -47,6 +57,7 @@ import software.amazon.awssdk.http.auth.spi.signer.PayloadChecksumStore;
 import software.amazon.awssdk.http.auth.spi.signer.SignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.SignedRequest;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
+import software.amazon.awssdk.identity.spi.AwsSessionCredentialsIdentity;
 import software.amazon.awssdk.utils.Logger;
 
 /**
@@ -67,22 +78,122 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
 
     @Override
     public SignedRequest sign(SignRequest<? extends AwsCredentialsIdentity> request) {
-        Checksummer checksummer = checksummer(request, null, checksumStore(request));
+        SigningInputs inputs = new SigningInputs(request);
+        if (inputs.isPlainHeaderSigning()) {
+            return signWithHeader(request, inputs.isPayloadSigning);
+        }
+        Checksummer checksummer = checksummer(inputs, inputs.isPayloadSigning);
         V4Properties v4Properties = v4Properties(request);
-        V4RequestSigner v4RequestSigner = v4RequestSigner(request, v4Properties);
-        V4PayloadSigner payloadSigner = v4PayloadSigner(request, v4Properties);
+        V4RequestSigner v4RequestSigner = v4RequestSigner(inputs, v4Properties);
+        V4PayloadSigner payloadSigner = v4PayloadSigner(inputs, inputs.isPayloadSigning, v4Properties);
 
         return doSign(request, checksummer, v4RequestSigner, payloadSigner);
     }
 
     @Override
     public CompletableFuture<AsyncSignedRequest> signAsync(AsyncSignRequest<? extends AwsCredentialsIdentity> request) {
-        Checksummer checksummer = asyncChecksummer(request, checksumStore(request));
+        SigningInputs inputs = new SigningInputs(request);
+        Checksummer checksummer = asyncChecksummer(inputs);
         V4Properties v4Properties = v4Properties(request);
-        V4RequestSigner v4RequestSigner = v4RequestSigner(request, v4Properties);
-        V4PayloadSigner payloadSigner = v4PayloadAsyncSigner(request, v4Properties);
+        V4RequestSigner v4RequestSigner = v4RequestSigner(inputs, v4Properties);
+        V4PayloadSigner payloadSigner = v4PayloadAsyncSigner(inputs, v4Properties);
 
         return doSignAsync(request, checksummer, v4RequestSigner, payloadSigner);
+    }
+
+    /**
+     * The signing properties and request headers that decide which checksummer, request signer, and payload signer a
+     * request uses. Each is read from the request once.
+     */
+    private static final class SigningInputs {
+        private final boolean isAnonymous;
+        private final boolean isPayloadSigning;
+        private final boolean isHttp;
+        private final boolean isEventStreaming;
+        private final boolean isChunkEncoding;
+        private final boolean isTrailing;
+        private final boolean isFlexible;
+        private final ChecksumAlgorithm checksumAlgorithm;
+        private final PayloadChecksumStore checksumStore;
+        private final AuthLocation authLocation;
+        private final Duration expirationDuration;
+
+        private SigningInputs(BaseSignRequest<?, ? extends AwsCredentialsIdentity> request) {
+            SdkHttpRequest httpRequest = request.request();
+            this.isAnonymous = CredentialUtils.isAnonymous(request.identity());
+            this.isPayloadSigning = isPayloadSigning(request);
+            this.isHttp = !"https".equals(httpRequest.protocol());
+            this.isEventStreaming = isEventStreaming(httpRequest);
+            this.isChunkEncoding = request.requireProperty(CHUNK_ENCODING_ENABLED, false);
+            this.isTrailing = httpRequest.firstMatchingHeader(X_AMZ_TRAILER).isPresent();
+            this.checksumAlgorithm = request.property(CHECKSUM_ALGORITHM);
+            this.isFlexible = request.hasProperty(CHECKSUM_ALGORITHM) && !hasChecksumHeader(request);
+            this.checksumStore = checksumStore(request);
+            this.authLocation = request.requireProperty(AUTH_LOCATION, AuthLocation.HEADER);
+            this.expirationDuration = request.property(EXPIRATION_DURATION);
+        }
+
+        /**
+         * Returns true when the request is signed in the Authorization header with a SHA-256 or unsigned payload hash and
+         * no chunk encoding, flexible checksum, or event stream: the checksummer would only set x-amz-content-sha256 and
+         * the payload signer would return the payload unchanged.
+         */
+        private boolean isPlainHeaderSigning() {
+            return !isAnonymous && authLocation == AuthLocation.HEADER && expirationDuration == null && !isEventStreaming
+                   && !isChunkEncoding && !isFlexible;
+        }
+    }
+
+    /**
+     * Signs a plain header-signing request (see {@link SigningInputs#isPlainHeaderSigning()}) in one sequence. It adds the
+     * same headers in the same order as the composed {@link Checksummer}, {@link V4RequestSigner#header}, and
+     * {@link V4PayloadSigner} steps, and computes the signature with the same {@link DefaultV4RequestSigner} code.
+     */
+    private static SignedRequest signWithHeader(SignRequest<? extends AwsCredentialsIdentity> request,
+                                                boolean isPayloadSigning) {
+        Clock signingClock = request.requireProperty(SIGNING_CLOCK, Clock.systemUTC());
+        Instant signingInstant = signingClock.instant();
+        AwsCredentialsIdentity credentials = sanitizeCredentials(request.identity());
+        String regionName = request.requireProperty(REGION_NAME);
+        String serviceSigningName = request.requireProperty(SERVICE_SIGNING_NAME);
+        CredentialScope credentialScope = new CredentialScope(regionName, serviceSigningName, signingInstant);
+        V4CanonicalRequest.Options options = new V4CanonicalRequest.Options(request.requireProperty(DOUBLE_URL_ENCODE, true),
+                                                                            request.requireProperty(NORMALIZE_PATH, true));
+
+        SdkHttpRequest.Builder requestBuilder = request.request().toBuilder();
+        ContentStreamProvider payload = request.payload().orElse(null);
+
+        SigningScratch scratch = SigningScratch.acquire();
+        try {
+            String contentHash = isPayloadSigning ? Sha256Checksummer.sha256Hex(payload, scratch) : UNSIGNED_PAYLOAD;
+            requestBuilder.putHeader(X_AMZ_CONTENT_SHA256, contentHash);
+            if (credentials instanceof AwsSessionCredentialsIdentity) {
+                requestBuilder.putHeader(X_AMZ_SECURITY_TOKEN, ((AwsSessionCredentialsIdentity) credentials).sessionToken());
+            }
+            addHostHeader(requestBuilder);
+            addDateHeader(requestBuilder, credentialScope.getDatetime());
+
+            V4CanonicalRequest canonicalRequest = new V4CanonicalRequest(requestBuilder, contentHash, options);
+            byte[] signingKey = deriveSigningKey(credentials, credentialScope);
+            // The canonical request does not leave this method, so it does not need to keep its string.
+            String signature = DefaultV4RequestSigner.computeSignature(scratch, canonicalRequest, false, credentialScope,
+                                                                       signingKey);
+            requestBuilder.putHeader(AUTHORIZATION, authorizationHeader(credentials.accessKeyId(), credentialScope.scope(),
+                                                                        canonicalRequest.getSignedHeadersString(), signature));
+        } finally {
+            scratch.release();
+        }
+
+        return SignedRequest.builder()
+                            .request(requestBuilder.build())
+                            .payload(payload)
+                            .build();
+    }
+
+    private static Checksummer checksummer(SigningInputs inputs, boolean isPayloadSigning) {
+        return ChecksumUtil.checksummer(isPayloadSigning, inputs.isEventStreaming, inputs.isChunkEncoding, inputs.isTrailing,
+                                        inputs.isFlexible, inputs.isAnonymous, inputs.checksumAlgorithm,
+                                        inputs.checksumStore);
     }
 
     private static V4Properties v4Properties(BaseSignRequest<?, ? extends AwsCredentialsIdentity> request) {
@@ -104,15 +215,11 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
                            .build();
     }
 
-    private static V4RequestSigner v4RequestSigner(
-        BaseSignRequest<?, ? extends AwsCredentialsIdentity> request,
-        V4Properties v4Properties) {
+    private static V4RequestSigner v4RequestSigner(SigningInputs inputs, V4Properties v4Properties) {
+        AuthLocation authLocation = inputs.authLocation;
+        Duration expirationDuration = inputs.expirationDuration;
 
-        AuthLocation authLocation = request.requireProperty(AUTH_LOCATION, AuthLocation.HEADER);
-        Duration expirationDuration = request.property(EXPIRATION_DURATION);
-        boolean isAnonymous = CredentialUtils.isAnonymous(request.identity());
-
-        if (isAnonymous) {
+        if (inputs.isAnonymous) {
             return V4RequestSigner.anonymous(v4Properties);
         }
 
@@ -138,9 +245,8 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
     }
 
     // TODO: remove this once we consolidate the behavior for plaintext HTTP signing for sync and async
-    private static Checksummer asyncChecksummer(BaseSignRequest<?, ? extends AwsCredentialsIdentity> request,
-                                                PayloadChecksumStore checksumStore) {
-        boolean shouldTreatAsUnsigned = asyncShouldTreatAsUnsigned(request);
+    private static Checksummer asyncChecksummer(SigningInputs inputs) {
+        boolean shouldTreatAsUnsigned = asyncShouldTreatAsUnsigned(inputs);
 
         if (shouldTreatAsUnsigned && UNSIGNED_HTTP_PAYLOAD_WARNING_LOGGED.compareAndSet(false, true)) {
             LOG.warn(() -> "Sending an unsigned payload over plaintext HTTP for an asynchronously signed request with chunk "
@@ -148,33 +254,22 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
                            + "Use HTTPS to sign the payload.");
         }
 
-        // set the override to false if it should be treated as unsigned, otherwise, null should be passed so that the normal
-        // check for payload signing is done.
-        Boolean overridePayloadSigning = shouldTreatAsUnsigned ? false : null;
-
-        return checksummer(request, overridePayloadSigning, checksumStore);
+        return checksummer(inputs, !shouldTreatAsUnsigned && inputs.isPayloadSigning);
     }
 
     // TODO: remove this once we consolidate the behavior for plaintext HTTP signing for sync and async
-    private static boolean asyncShouldTreatAsUnsigned(BaseSignRequest<?, ? extends AwsCredentialsIdentity> request) {
-        boolean isHttp = !"https".equals(request.request().protocol());
-        boolean isPayloadSigning = isPayloadSigning(request);
-        boolean isChunkEncoding = request.requireProperty(CHUNK_ENCODING_ENABLED, false);
-
-        return isHttp && isPayloadSigning && isChunkEncoding;
+    private static boolean asyncShouldTreatAsUnsigned(SigningInputs inputs) {
+        return inputs.isHttp && inputs.isPayloadSigning && inputs.isChunkEncoding;
     }
 
-    private static V4PayloadSigner v4PayloadSigner(
-        BaseSignRequest<?, ? extends AwsCredentialsIdentity> request, V4Properties properties) {
-
-        boolean isPayloadSigning = isPayloadSigning(request);
-        boolean isEventStreaming = isEventStreaming(request.request());
-        boolean isChunkEncoding = request.requireProperty(CHUNK_ENCODING_ENABLED, false);
-        boolean isTrailing = request.request().firstMatchingHeader(X_AMZ_TRAILER).isPresent();
-        boolean isFlexible = request.hasProperty(CHECKSUM_ALGORITHM) && !hasChecksumHeader(request);
-
-        if (isEventStreaming) {
-            if (isPayloadSigning) {
+    /**
+     * Returns the payload signer. {@code chunkPayloadSigning} decides chunk encoding; event streams always use
+     * {@code inputs.isPayloadSigning}.
+     */
+    private static V4PayloadSigner v4PayloadSigner(SigningInputs inputs, boolean chunkPayloadSigning,
+                                                   V4Properties properties) {
+        if (inputs.isEventStreaming) {
+            if (inputs.isPayloadSigning) {
                 return getEventStreamV4PayloadSigner(
                     properties.getCredentials(),
                     properties.getCredentialScope(),
@@ -184,12 +279,12 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
             throw new UnsupportedOperationException("Unsigned payload is not supported with event-streaming.");
         }
 
-        if (useChunkEncoding(isPayloadSigning, isChunkEncoding, isTrailing || isFlexible)) {
+        if (useChunkEncoding(chunkPayloadSigning, inputs.isChunkEncoding, inputs.isTrailing || inputs.isFlexible)) {
             return AwsChunkedV4PayloadSigner.builder()
                                             .credentialScope(properties.getCredentialScope())
                                             .chunkSize(DEFAULT_CHUNK_SIZE_IN_BYTES)
-                                            .checksumStore(checksumStore(request))
-                                            .checksumAlgorithm(request.property(CHECKSUM_ALGORITHM))
+                                            .checksumStore(inputs.checksumStore)
+                                            .checksumAlgorithm(inputs.checksumAlgorithm)
                                             .build();
         }
 
@@ -197,45 +292,10 @@ public final class DefaultAwsV4HttpSigner implements AwsV4HttpSigner {
     }
 
     // TODO: remove this once we consolidate the behavior for plaintext HTTP signing for sync and async
-    private static V4PayloadSigner v4PayloadAsyncSigner(
-        AsyncSignRequest<? extends AwsCredentialsIdentity> request,
-        V4Properties properties) {
-
-        boolean isPayloadSigning = isPayloadSigning(request);
-        boolean isEventStreaming = isEventStreaming(request.request());
-        boolean isChunkEncoding = request.requireProperty(CHUNK_ENCODING_ENABLED, false);
-        boolean isTrailing = request.request().firstMatchingHeader(X_AMZ_TRAILER).isPresent();
-        boolean isFlexible = request.hasProperty(CHECKSUM_ALGORITHM) && !hasChecksumHeader(request);
-
-        if (isEventStreaming) {
-            if (isPayloadSigning) {
-                return getEventStreamV4PayloadSigner(
-                    properties.getCredentials(),
-                    properties.getCredentialScope(),
-                    properties.getSigningClock()
-                );
-            }
-            throw new UnsupportedOperationException("Unsigned payload is not supported with event-streaming.");
-        }
-
-        // Note: this check is done after we check if the request is eventstreaming, during which we just use the same logic
-        // as sync to determine if the body should be signed. If it's not eventstreaming, then async needs to treat this
-        // request differently to maintain current behavior re: plain HTTP requests.
-        boolean nonEvenstreamingPayloadSigning = isPayloadSigning;
-        if (asyncShouldTreatAsUnsigned(request)) {
-            nonEvenstreamingPayloadSigning = false;
-        }
-
-        if (useChunkEncoding(nonEvenstreamingPayloadSigning, isChunkEncoding, isTrailing || isFlexible)) {
-            return AwsChunkedV4PayloadSigner.builder()
-                                            .credentialScope(properties.getCredentialScope())
-                                            .chunkSize(DEFAULT_CHUNK_SIZE_IN_BYTES)
-                                            .checksumStore(checksumStore(request))
-                                            .checksumAlgorithm(request.property(CHECKSUM_ALGORITHM))
-                                            .build();
-        }
-
-        return V4PayloadSigner.create();
+    private static V4PayloadSigner v4PayloadAsyncSigner(SigningInputs inputs, V4Properties properties) {
+        // Event streams decide payload signing the same way as sync. Otherwise, async treats a payload-signed,
+        // chunk-encoded request over plain HTTP as unsigned.
+        return v4PayloadSigner(inputs, !asyncShouldTreatAsUnsigned(inputs) && inputs.isPayloadSigning, properties);
     }
 
     private static SignedRequest doSign(SignRequest<? extends AwsCredentialsIdentity> request,
