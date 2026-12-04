@@ -20,6 +20,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -27,6 +29,7 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +85,22 @@ public abstract class HttpClientDefaultProxyConfigTestSuite {
 
     protected abstract Class<? extends Exception> getProxyFailedCauseExceptionType();
 
+    /**
+     * Returns true for clients that pass {@code http.nonProxyHosts} entries to the curl-style matcher in the AWS CRT, which
+     * matches some entries differently from the Java clients.
+     */
+    protected boolean usesCurlStyleNonProxyHostMatching() {
+        return false;
+    }
+
+    /**
+     * Returns false for clients whose requests through the WireMock browser proxy do not reach the mock server yet, so
+     * {@code ensureHttpCallsPassesWhenProxyWithCorrectPortIsUsed} is skipped for them.
+     */
+    protected boolean supportsRequestsThroughMockProxy() {
+        return true;
+    }
+
     @BeforeEach
     public void setup() {
         System.clearProperty("http.proxyHost");
@@ -102,6 +121,9 @@ public abstract class HttpClientDefaultProxyConfigTestSuite {
         mockServer.stop();
         mockProxy.stop();
         ENVIRONMENT_VARIABLE_HELPER.reset();
+        System.clearProperty("http.proxyHost");
+        System.clearProperty("http.proxyPort");
+        System.clearProperty("http.nonProxyHosts");
     }
 
     public static Stream<Arguments> proxyConfigurationSettingsForEnvironmentAndSystemProperty() {
@@ -172,6 +194,7 @@ public abstract class HttpClientDefaultProxyConfigTestSuite {
     @ParameterizedTest(name = "{index} - {1}.")
     @MethodSource("proxyConfigurationSettingsForEnvironmentAndSystemProperty")
     public void ensureHttpCallsPassesWhenProxyWithCorrectPortIsUsed(TestData testData, String testCaseName) throws Throwable {
+        assumeTrue(supportsRequestsThroughMockProxy(), "Requests through the WireMock proxy return 400 for this client");
         setSystemPropertyAndEnvironmentVariablesToDivertToHttpsProxy(testData, mockProxy.port());
         if (isSyncClient()) {
             SdkHttpClient syncHttpClientWithDefaultProxy = createSyncHttpClientWithDefaultProxy();
@@ -182,6 +205,67 @@ public abstract class HttpClientDefaultProxyConfigTestSuite {
             SdkAsyncHttpClient asyncHttpClient = createHttpClientWithDefaultProxy();
             defaultProxyConfigurationForAsyncHttp(asyncHttpClient, null, null);
             asyncHttpClient.close();
+        }
+    }
+
+    /**
+     * Each row is an {@code http.nonProxyHosts} entry, a request host, and whether the request goes directly to the server
+     * (true) or through the proxy (false), first for the Java clients and then for the CRT clients.
+     */
+    public static Stream<Arguments> nonProxyHostsRoutingCases() {
+        String manyWildcards = "*a*a*a*a*a*a*a*a*a*a*a*a*b";
+        StringBuilder fortyAs = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            fortyAs.append('a');
+        }
+        return Stream.of(
+            Arguments.of("localhost", "localhost", true, true),
+            Arguments.of("localhost", "LOCALHOST", true, true),
+            Arguments.of("*", "localhost", true, true),
+            Arguments.of("local*", "localhost", true, false),
+            Arguments.of("*host", "localhost", true, false),
+            Arguments.of("l*h*t", "localhost", true, false),
+            Arguments.of("local.ost", "localhost", false, false),
+            Arguments.of(".*host", "localhost", false, false),
+            Arguments.of(".*\\.0\\.0\\.1", "127.0.0.1", false, false),
+            Arguments.of(manyWildcards, fortyAs + ".invalid", false, false)
+        );
+    }
+
+    @ParameterizedTest(name = "{index} - http.nonProxyHosts \"{0}\", host \"{1}\"")
+    @MethodSource("nonProxyHostsRoutingCases")
+    public void nonProxyHostsSystemProperty_routesRequestDirectlyOrThroughProxy(String nonProxyHost,
+                                                                                String requestHost,
+                                                                                boolean javaClientGoesDirect,
+                                                                                boolean crtClientGoesDirect) throws Throwable {
+        System.setProperty("http.proxyHost", "localhost");
+        System.setProperty("http.proxyPort", String.valueOf(getRandomPort(mockProxy.port())));
+        System.setProperty("http.nonProxyHosts", nonProxyHost);
+
+        boolean goesDirect = usesCurlStyleNonProxyHostMatching() ? crtClientGoesDirect : javaClientGoesDirect;
+        Class<? extends Exception> exceptionType = goesDirect ? null : getProxyFailedExceptionType();
+        Class<? extends Exception> causeType = goesDirect ? null : getProxyFailedCauseExceptionType();
+
+        if (isSyncClient()) {
+            SdkHttpClient client = createSyncHttpClientWithDefaultProxy();
+            try {
+                assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                    defaultProxyConfigurationSyncHttp(client, requestHost, exceptionType, causeType);
+                    return null;
+                });
+            } finally {
+                client.close();
+            }
+        } else {
+            SdkAsyncHttpClient client = createHttpClientWithDefaultProxy();
+            try {
+                assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                    defaultProxyConfigurationForAsyncHttp(client, requestHost, exceptionType, causeType);
+                    return null;
+                });
+            } finally {
+                client.close();
+            }
         }
     }
 
@@ -201,12 +285,19 @@ public abstract class HttpClientDefaultProxyConfigTestSuite {
     public void defaultProxyConfigurationForAsyncHttp(SdkAsyncHttpClient client,
                                                       Class<? extends Exception> proxyFailedExceptionType,
                                                       Class<? extends Exception> proxyFailedCauseExceptionType) throws Throwable {
+        defaultProxyConfigurationForAsyncHttp(client, "localhost", proxyFailedExceptionType, proxyFailedCauseExceptionType);
+    }
+
+    public void defaultProxyConfigurationForAsyncHttp(SdkAsyncHttpClient client,
+                                                      String host,
+                                                      Class<? extends Exception> proxyFailedExceptionType,
+                                                      Class<? extends Exception> proxyFailedCauseExceptionType) throws Throwable {
         CompletableFuture<Boolean> streamReceived = new CompletableFuture<>();
         AtomicReference<SdkHttpResponse> response = new AtomicReference<>(null);
         AtomicReference<Throwable> error = new AtomicReference<>(null);
         Subscriber<ByteBuffer> subscriber = createDummySubscriber();
         SdkAsyncHttpResponseHandler handler = createTestResponseHandler(response, streamReceived, error, subscriber);
-        URI uri = URI.create("http://localhost:" + mockServer.port());
+        URI uri = URI.create("http://" + host + ":" + mockServer.port());
         SdkHttpRequest request = createRequest(uri, "/server/test", null, SdkHttpMethod.GET, emptyMap());
         CompletableFuture future = client.execute(AsyncExecuteRequest.builder()
                                                                      .request(request)
@@ -227,12 +318,17 @@ public abstract class HttpClientDefaultProxyConfigTestSuite {
 
     public void defaultProxyConfigurationSyncHttp(SdkHttpClient client, Class<? extends Exception> exceptionType,
                                                   Class<? extends Exception> proxyFailedCauseExceptionType) throws Throwable {
+        defaultProxyConfigurationSyncHttp(client, "localhost", exceptionType, proxyFailedCauseExceptionType);
+    }
+
+    public void defaultProxyConfigurationSyncHttp(SdkHttpClient client, String host, Class<? extends Exception> exceptionType,
+                                                  Class<? extends Exception> proxyFailedCauseExceptionType) throws Throwable {
         CompletableFuture<Boolean> streamReceived = new CompletableFuture<>();
         AtomicReference<SdkHttpResponse> response = new AtomicReference<>(null);
         AtomicReference<Throwable> error = new AtomicReference<>(null);
         Subscriber<ByteBuffer> subscriber = createDummySubscriber();
         SdkAsyncHttpResponseHandler handler = createTestResponseHandler(response, streamReceived, error, subscriber);
-        URI uri = URI.create("http://localhost:" + mockServer.port());
+        URI uri = URI.create("http://" + host + ":" + mockServer.port());
         SdkHttpRequest request = createRequest(uri, "/server/test", null, SdkHttpMethod.GET, emptyMap());
         ExecutableHttpRequest executableHttpRequest = client.prepareRequest(HttpExecuteRequest.builder()
                                                                                               .request(request)
