@@ -1,0 +1,120 @@
+/*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * A copy of the License is located at
+ *
+ *  http://aws.amazon.com/apache2.0
+ *
+ * or in the "license" file accompanying this file. This file is distributed
+ * on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+ * express or implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+
+package software.amazon.awssdk.http.nio.netty;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClientTestUtils.createProvider;
+import static software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClientTestUtils.createRequest;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.http.async.AsyncExecuteRequest;
+import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
+
+class NettyNioAsyncHttpClientConnectionResetTest {
+
+    private static final int SERVER_TIMEOUT_MILLIS = 10_000;
+
+    private ServerSocket serverSocket;
+    private ExecutorService serverExecutor;
+    private CompletableFuture<Void> serverResult;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        serverSocket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        serverSocket.setSoTimeout(SERVER_TIMEOUT_MILLIS);
+        serverExecutor = Executors.newSingleThreadExecutor();
+        serverResult = CompletableFuture.runAsync(this::readRequestThenReset, serverExecutor);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        try {
+            serverSocket.close();
+        } finally {
+            serverExecutor.shutdownNow();
+            assertThat(serverExecutor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void execute_whenServerResetsConnection_failsWithClosedConnectionIOException() throws Exception {
+        Throwable executeFailure;
+        Throwable handlerFailure;
+        try (SdkAsyncHttpClient client = NettyNioAsyncHttpClient.builder().build()) {
+            RecordingResponseHandler recorder = new RecordingResponseHandler();
+            URI uri = new URI("http", null, serverSocket.getInetAddress().getHostAddress(), serverSocket.getLocalPort(),
+                              null, null, null);
+            CompletableFuture<Void> executeFuture = client.execute(AsyncExecuteRequest.builder()
+                                                                                      .request(createRequest(uri))
+                                                                                      .requestContentPublisher(createProvider(""))
+                                                                                      .responseHandler(recorder)
+                                                                                      .build());
+            executeFailure = catchThrowable(() -> executeFuture.get(10, TimeUnit.SECONDS));
+            handlerFailure = catchThrowable(() -> recorder.completeFuture.get(10, TimeUnit.SECONDS));
+        }
+        serverResult.get(10, TimeUnit.SECONDS);
+
+        assertClosedConnectionFromReset(executeFailure);
+        assertClosedConnectionFromReset(handlerFailure);
+    }
+
+    private static void assertClosedConnectionFromReset(Throwable thrown) {
+        assertThat(thrown).isInstanceOf(ExecutionException.class);
+        assertThat(thrown.getCause())
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("The connection was closed during the request");
+        assertThat(thrown.getCause().getCause())
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("Connection reset");
+    }
+
+    private void readRequestThenReset() {
+        try (Socket socket = serverSocket.accept()) {
+            socket.setSoTimeout(SERVER_TIMEOUT_MILLIS);
+            readUntilEndOfHeaders(socket.getInputStream());
+            // A zero linger timeout makes close() send a TCP RST instead of a FIN.
+            socket.setSoLinger(true, 0);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static void readUntilEndOfHeaders(InputStream in) throws IOException {
+        StringBuilder received = new StringBuilder();
+        int b;
+        while ((b = in.read()) != -1) {
+            received.append((char) b);
+            if (received.indexOf("\r\n\r\n") >= 0) {
+                return;
+            }
+        }
+        throw new IOException("Connection closed before the request headers were read: " + received);
+    }
+}
