@@ -97,6 +97,8 @@
         <module>test/crt-unavailable-tests</module>
         <module>test/architecture-tests</module>
         <module>test/s3-tests</module>
+        <module>test/s3-mock-server-test-utils</module>
+        <module>test/s3-download-wire-tests</module>
     </modules>
     <scm>
         <url>${scm.github.url}</url>
@@ -206,6 +208,7 @@
 
         <skip.unit.tests>${skipTests}</skip.unit.tests>
         <v2.migration.tests.skip>true</v2.migration.tests.skip>
+        <s3.mock.server.tests.skip>true</s3.mock.server.tests.skip>
         <integTestSourceDirectory>${project.basedir}/src/it/java</integTestSourceDirectory>
         <javadoc.resourcesDir>${session.executionRootDirectory}</javadoc.resourcesDir>
         <scm.github.url>https://github.com/aws/aws-sdk-java-v2</scm.github.url>
@@ -1000,6 +1003,16 @@
                 <mdep.analyze.skip>true</mdep.analyze.skip>
                 <japicmp.skip>true</japicmp.skip>
                 <javadoc.skip>true</javadoc.skip>
+            </properties>
+        </profile>
+
+        <profile>
+            <id>s3-mock-server-tests</id>
+            <activation>
+                <activeByDefault>false</activeByDefault>
+            </activation>
+            <properties>
+                <s3.mock.server.tests.skip>false</s3.mock.server.tests.skip>
             </properties>
         </profile>
 
