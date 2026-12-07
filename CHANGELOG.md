@@ -1,4 +1,90 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.60.1__ __2026-12-07__
+## __AWS Assurance__
+  - ### Features
+    - Minor formatting updates - no functional change
+
+## __AWS CloudHSM V2__
+  - ### Features
+    - Add PENDING ROLLBACK as a possible CloudHSM Cluster state
+
+## __AWS Ground Station__
+  - ### Features
+    - Provides ability for customers to specify signal bandwidth in their UplinkSpectrumConfig for their AntennaUplinkConfig. Added dataflowId to DescribeContact, and DescribeContactVersion API calls.
+
+## __AWS Identity and Access Management__
+  - ### Features
+    - Updates length limits for IdentityCenterInstanceArn and IdentityStoreArn, and AWS service reference information for identity provider deletion, delegation requests, and agent and workload identity.
+
+## __AWS Organizations__
+  - ### Features
+    - This release adds one-time passcode verification for organization invitations. It introduces the ResendOneTimePasscode API and an optional OneTimePasscode parameter for AcceptHandshake.
+
+## __AWS Parallel Computing Service__
+  - ### Features
+    - Change API Reference Documentation for JobSubmitPlugin name
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - Escape control characters in log messages that include HTTP requests, file paths, provider names, exceptions, or metric data. Exceptions that contain control characters are attached to log events as a sanitized wrapper whose message starts with the original exception class.
+    - Fixed Netty streaming response subscribers not receiving an error when Content-Length validation fails. [#7465](https://github.com/aws/aws-sdk-java-v2/issues/7465)
+        - Contributed by: [@huong8373tt-beep](https://github.com/huong8373tt-beep)
+
+## __AWS Security Token Service__
+  - ### Features
+    - AssumeRoleWithWebIdentity no longer requires the RoleSessionName parameter, and now reads optional RoleSessionName and SessionDuration claims from the OpenID Connect identity token, letting an identity provider name and time-limit the session it issues.
+
+## __AWS Storage Gateway__
+  - ### Features
+    - Adds LDAPS support for S3 File Gateway connections to Active Directory. Use the new UpdateSMBLdapsSettings API to switch directory traffic to LDAPS and upload your CA certificate bundle. DescribeSMBSettings now returns the LDAP transport and each stored certificate's common name, issuer and expiry.
+
+## __Amazon Chime SDK Voice__
+  - ### Features
+    - Amazon Chime SDK Voice Connector write operations now list ConflictException as a possible error when concurrent updates to the same Voice Connector conflict.
+
+## __Amazon Connect Service__
+  - ### Features
+    - Adds RegionalAccessUrl to DescribeInstance replication status summaries for Amazon Connect Global Resiliency instances.
+
+## __Amazon S3__
+  - ### Bugfixes
+    - Escape control characters in multipart upload IDs, request ranges, annotation names, and exceptions before writing log messages.
+
+## __Amazon SQS__
+  - ### Bugfixes
+    - Escape control characters in queue URLs and exceptions before writing visibility-reset log messages.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - SageMaker Training Plans can now be used with multiple SageMaker resource types
+
+## __Amazon WorkSpaces__
+  - ### Features
+    - Adds an optional AgenticManagementMode to agentic persona configurations, so customers can choose whether Amazon or the customer manages the agent on WorkSpaces created from them. If omitted, the persona configuration is Amazon managed.
+
+## __Netty NIO HTTP Client__
+  - ### Bugfixes
+    - Escape control characters in the request and exception logged when a request fails.
+
+## __Partner Central Account API__
+  - ### Features
+    - Adds business plan APIs to AWS Partner Central. Partners can create and manage business plans with plan items and attachments, link plan items to opportunities and Demand Generator campaigns, submit plans for AWS review, and choose whether AWS can make changes to their plans.
+
+## __Redshift Data API Service__
+  - ### Features
+    - Documentation updates for using the Amazon Redshift Data API on Amazon Redshift Serverless with express configuration
+
+## __S3 Transfer Manager__
+  - ### Bugfixes
+    - Escape control characters in exceptions logged when aborting a multipart upload fails.
+
+## __Contributors__
+Special thanks to the following contributors to this release: 
+
+[@huong8373tt-beep](https://github.com/huong8373tt-beep)
 # __2.60.0__ __2026-12-04__
 ## __AWS Control Catalog__
   - ### Features
