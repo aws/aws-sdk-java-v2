@@ -273,6 +273,16 @@
                     <version>${maven-javadoc-plugin.version}</version>
                     <executions>
                         <execution>
+                            <!-- Javadoc jars published to Maven Central (performRelease) -->
+                            <id>attach-javadocs</id>
+                            <configuration>
+                                <detectOfflineLinks>false</detectOfflineLinks>
+                                <links>
+                                    <link>https://docs.aws.amazon.com/java/api/latest/</link>
+                                </links>
+                            </configuration>
+                        </execution>
+                        <execution>
                             <id>generate-javadocs</id>
                             <goals>
                                 <goal>jar</goal>
