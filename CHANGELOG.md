@@ -1,88 +1,78 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
-# __2.54.1__ __2026-08-20__
-## __ARC - Region switch__
+# __2.60.0__ __2026-12-04__
+## __AWS Control Catalog__
   - ### Features
-    - Adds support for Rds switchover read replica for Oracle databases in Region switch plans
-
-## __AWS Amplify__
-  - ### Features
-    - Increased the maximum allowed length from 255 to 4,096 characters to support longer access tokens.
-
-## __AWS Batch__
-  - ### Features
-    - AWS Batch now supports a new compute environment type that provides fully managed EC2 capacity with broader compute flexibility than Fargate, including GPU instances, bare metal, and specific instance type selection, without infrastructure management overhead.
-
-## __AWS Direct Connect__
-  - ### Features
-    - This release adds custom route prefix pool allocations for Direct Connect. You can set IPv4 and IPv6 route prefix counts on private and transit virtual interfaces, and view pool size and unallocated counts on connections and LAGs, plus direct connect gateway attachment prefix allocation totals.
-
-## __AWS Lambda__
-  - ### Features
-    - Adds support for full JSON resource-based policies, enabling customers to create, retrieve, update, and delete function resource policies as complete JSON documents.
-
-## __Amazon CloudFront__
-  - ### Features
-    - Added SigV4a as a supported signing protocol for Origin Access Control (OAC), enabling CloudFront to sign requests to Amazon S3 Multi-Region Access Point (S3-MRAP) origins.
-
-## __Amazon Elastic Compute Cloud__
-  - ### Features
-    - EC2 marks UEFI instance metadata field as sensitive.
-
-## __Amazon SageMaker Service__
-  - ### Features
-    - Added IAM Identity Center (IdC) support to CreatePartnerApp and UpdatePartnerApp APIs. Added Customer Managed Key (CMK) support to CreateMlflowApp and DescribeMlflowApp.
-
-## __Amazon Simple Email Service__
-  - ### Features
-    - Amazon SES now supports per-message tracking overrides. You can use the new ConfigurationOverrides parameter in SendEmail and SendBulkEmail to enable or disable open and click tracking for individual messages without changing your account-level or configuration set settings.
-
-## __PricingPlanManager__
-  - ### Features
-    - Documentation update for the CreateSubscription API to correct the default value of the approval mode parameter. The default value for paid subscriptions is MANUAL, not IMMEDIATE as previously documented. The default value remains IMMEDIATE for FREE tier subscriptions.
-
-# __2.54.0__ __2026-08-19__
-## __AWS Batch__
-  - ### Features
-    - AWS Batch now supports managing CloudWatch Container Insights on compute environments via CreateComputeEnvironment and UpdateComputeEnvironment.
+    - Documentation update release for AWS service
 
 ## __AWS Elemental MediaLive__
   - ### Features
-    - AWS Elemental MediaLive now supports video cropping and output positioning. Use cropRectangle and outputPositionRectangle to position the encoded video within the output frame, with the surrounding area filled with black.
+    - AWS Elemental MediaLive adds a visibility mask (Vmask) profile with presets for Irdeto AB watermarking on CMAF Ingest and MediaPackage v2 outputs, adds frequency mode and initial offset controls to the Custom profile, and adds support for Dolby Vision profile 8.4 (HLG) in H.265 outputs.
+
+## __AWS Ground Station__
+  - ### Features
+    - Documentation update release for AWS service
+
+## __AWS Health Imaging__
+  - ### Features
+    - Documentation update release for AWS service
+
+## __AWS Invoicing__
+  - ### Features
+    - Add Zip as an AWS-supported 3rd party procurement portal.
+
+## __AWS Marketplace Catalog Service__
+  - ### Features
+    - This release enhances the ListEntities API to support new filter value of Amend for TargetAgreementIntent for the Offer entity type.
+
+## __AWS Marketplace Reporting Service__
+  - ### Features
+    - This release adds data subscription APIs to Marketplace Reporting. Sellers can create and manage subscriptions that deliver their marketplace reporting datasets to an Amazon S3 bucket they own.
 
 ## __AWS SDK for Java v2__
   - ### Features
-    - Add `SdkWarmUp` to warm up SDK request paths before a Coordinated Restore at Checkpoint (CRaC) checkpoint, including AWS Lambda SnapStart. `SdkWarmUp.warmUp()` warms every service client on the classpath. `SdkWarmUp.warmUp(Class...)` warms the service clients you name.
-    - Cache auth scheme resolution results per operation
-    - Enable compiled endpoint rules for all services by default, with a fix for region parameter handling in the generated endpoint providers.
+    - Updated endpoint and partition metadata.
 
-  - ### Documentations
-    - Add the @SdkAdvancedApi annotation to generated, operation event stream response handlers.
+  - ### Bugfixes
+    - Fixed an issue where `ResponseInputStream` could abort the connection after reading had started, which could result in a truncated response body. Reads from a stream that was aborted by its first-read timeout now throw an `IOException` that names the timeout. Previously the result depended on the HTTP client.
+    - Fixed an issue where an async client could apply a late response from a timed-out request attempt to its retry.
 
-## __Account Access__
+## __AWS Wickr Admin API__
   - ### Features
-    - Adds throttling exceptions to operation outputs that were previously inconsistent with other operations.
+    - Adds support for tagging AWS Wickr networks through the Wickr Admin SDK, including tag-on-create and operations to add, remove, and list resource tags.
 
-## __Amazon Bedrock AgentCore__
+## __Amazon CloudWatch Application Insights__
   - ### Features
-    - AgentCore Memory now supports Flexible Namespaces and Non-Conversational Payloads in CreateEvent API
+    - Documentation update release for AWS service
 
-## __Amazon Bedrock AgentCore Control__
+## __Amazon Connect Customer Profiles__
   - ### Features
-    - AgentCore Memory now supports Flexible Namespaces
+    - Amazon Connect Customer Profiles now supports domain replication for Amazon Connect Global Resiliency. Use CreateDomainReplicaDefinition, GetDomainReplicaDefinition, UpdateDomainReplicaDefinition, and ListDomainReplicaDefinitions to replicate a domain's configuration to the paired Region.
 
-## __Amazon Elastic Kubernetes Service__
+## __Amazon Connect Service__
   - ### Features
-    - Adds support for EKS cluster certificate authorities (CA)
+    - Updating workspace visibility in docs for end customer workspace launch
 
-## __Amazon Redshift__
+## __Amazon Elastic File System__
   - ### Features
-    - Amazon Redshift enhanced System Table retention that allows customers to store their system table data directly in S3 Tables in customer's account instead of Redshift Managed Storage
+    - We are changing the encryption controls for new file systems to always create encrypted file systems. Starting in December 2026, all new file systems created will be encrypted.
 
-## __Amazon VPC Lattice__
+## __Amazon QuickSight__
   - ### Features
-    - Amazon VPC Lattice now supports modification of private DNS options on Service Network VPC Associations
+    - Adds support for new capability configurations.
 
-## __Redshift Serverless__
+## __Apache 5 HTTP Client__
+  - ### Bugfixes
+    - Stop including the request's Content-Type header value in the warning logged when it cannot be parsed.
+
+## __AppFabric__
   - ### Features
-    - Amazon Redshift Enhanced System Table Retention that allows customers to store their system table data directly in S3 Tables in customer's account instead of Redshift Managed Storage
+    - Documentation update release for AWS service
+
+## __Connect Health__
+  - ### Features
+    - Documentation update for EncounterContext.unstructuredContext. The description now covers its two uses, background context the service uses to generate the clinical documentation after the session, and the optional periodontal exam setup block for real-time periodontal chart events (preview).
+
+## __Partner Central Analytics API__
+  - ### Features
+    - This release adds the Partner Central Analytics API. AWS Partners can create and manage data subscriptions that deliver Partner Central analytics datasets to an Amazon S3 bucket they own.
 

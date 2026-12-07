@@ -30,12 +30,14 @@
                 }).replace(/\s+/g, '');
             }
 
-            function checkResourceExists(url) {
+            // Uses async fetch: some browser extensions wrap XMLHttpRequest and
+            // break synchronous requests, which then report status 0.
+            async function checkResourceExists(url) {
                 try {
-                    var xmlHttp = new XMLHttpRequest();
-                    xmlHttp.open( "GET", url, false );
-                    xmlHttp.send( null );
-                    return xmlHttp.status == 200;
+                    var response = await fetch(url);
+                    // Only the status is needed; skip downloading the body.
+                    response.body?.cancel();
+                    return response.status == 200;
                 }
                 catch(err) {
                     return false;
@@ -79,34 +81,41 @@
             var uid = getQueryStringParameter("uid", window.location.href);
             var clientObjectName =  syncClientName(uid);
             var serviceName =  uidToServiceName[uid];
-            var redirectSuffixLink = "index.html"
 
-            if(clientObjectName != null && serviceName != null) {
-                redirectServiceSuffixLink = serviceFolderPath + serviceName + "/model/" + typeName + ".html" ;
-                if(checkResourceExists( baseUri.replace(/crosslink_redirect.*/gi, redirectServiceSuffixLink) )) {
-                    redirectSuffixLink =  redirectServiceSuffixLink;
-                } else {
-                    redirectServiceSuffixLink =  serviceFolderPath + serviceName + "/";
-                    if(typeName != null) {
-                        if (isAsyncOnlyMethod(uid, typeName)) {
-                            clientObjectName = asyncClientName(uid);
-                        }
-                        redirectServiceSuffixLink = redirectServiceSuffixLink + clientObjectName + ".html" ;
-                        methodName = camelize(typeName);
-                        redirectServiceSuffixLink =
-                            redirectServiceSuffixLink +
-                            "#" +
-                            methodName + requestSignature(uid, serviceName, typeName);
-                    } else {
-                        redirectServiceSuffixLink = redirectServiceSuffixLink + clientObjectName + ".html" ;
-                    }
+            async function resolveRedirectSuffixLink() {
+                var redirectSuffixLink = "index.html"
 
-                    if(checkResourceExists( baseUri.replace(/crosslink_redirect.*/gi, redirectServiceSuffixLink) )) {
+                if(clientObjectName != null && serviceName != null) {
+                    redirectServiceSuffixLink = serviceFolderPath + serviceName + "/model/" + typeName + ".html" ;
+                    if(await checkResourceExists( baseUri.replace(/crosslink_redirect.*/gi, redirectServiceSuffixLink) )) {
                         redirectSuffixLink =  redirectServiceSuffixLink;
+                    } else {
+                        redirectServiceSuffixLink =  serviceFolderPath + serviceName + "/";
+                        if(typeName != null) {
+                            if (isAsyncOnlyMethod(uid, typeName)) {
+                                clientObjectName = asyncClientName(uid);
+                            }
+                            redirectServiceSuffixLink = redirectServiceSuffixLink + clientObjectName + ".html" ;
+                            methodName = camelize(typeName);
+                            redirectServiceSuffixLink =
+                                redirectServiceSuffixLink +
+                                "#" +
+                                methodName + requestSignature(uid, serviceName, typeName);
+                        } else {
+                            redirectServiceSuffixLink = redirectServiceSuffixLink + clientObjectName + ".html" ;
+                        }
+
+                        if(await checkResourceExists( baseUri.replace(/crosslink_redirect.*/gi, redirectServiceSuffixLink) )) {
+                            redirectSuffixLink =  redirectServiceSuffixLink;
+                        }
                     }
                 }
+                return redirectSuffixLink;
             }
-            window.location.href = redirectSuffixLink ;
+
+            resolveRedirectSuffixLink().then(function(redirectSuffixLink) {
+                window.location.href = redirectSuffixLink;
+            });
         </script>
     </head>
     <body>

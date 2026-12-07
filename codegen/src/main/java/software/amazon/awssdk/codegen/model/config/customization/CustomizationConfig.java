@@ -226,9 +226,17 @@ public class CustomizationConfig {
     private RetryMode defaultRetryMode;
 
     /**
-     * Whether the client will use retry 2.1 behavior by default.
+     * This setting is ignored. The standard and adaptive retry modes use retry behavior 2.1.
+     *
+     * @deprecated The standard and adaptive retry modes use retry behavior 2.1. This setting has no effect.
      */
+    @Deprecated
     private Boolean defaultNewRetries2026;
+
+    /**
+     * Whether the client will apply a default read/write timeout by default.
+     */
+    private Boolean defaultEnableSocketTimeout2026;
 
     /**
      * Whether to generate an abstract decorator class that delegates to the async service client
@@ -313,11 +321,6 @@ public class CustomizationConfig {
     private Map<String, ClientContextParam> customClientContextParams;
 
     private boolean s3ExpressAuthSupport;
-
-    /**
-     * Set to true to enable compiled endpoint rules. Defaults to true.
-     */
-    private boolean enableGenerateCompiledEndpointRules = true;
 
     /**
      * Customization related to auth scheme derived from endpoints.
@@ -729,12 +732,28 @@ public class CustomizationConfig {
         this.defaultRetryMode = defaultRetryMode;
     }
 
+    /**
+     * @deprecated The standard and adaptive retry modes use retry behavior 2.1. This setting has no effect.
+     */
+    @Deprecated
     public Boolean getDefaultNewRetries2026() {
         return defaultNewRetries2026;
     }
 
+    /**
+     * @deprecated The standard and adaptive retry modes use retry behavior 2.1. This setting has no effect.
+     */
+    @Deprecated
     public void setDefaultNewRetries2026(Boolean defaultNewRetries2026) {
         this.defaultNewRetries2026 = defaultNewRetries2026;
+    }
+
+    public Boolean getDefaultEnableSocketTimeout2026() {
+        return defaultEnableSocketTimeout2026;
+    }
+
+    public void setDefaultEnableSocketTimeout2026(Boolean defaultEnableSocketTimeout2026) {
+        this.defaultEnableSocketTimeout2026 = defaultEnableSocketTimeout2026;
     }
 
     public ServiceConfig getServiceConfig() {
@@ -815,14 +834,6 @@ public class CustomizationConfig {
 
     public void setUseS3ExpressSessionAuth(boolean useS3ExpressSessionAuth) {
         this.useS3ExpressSessionAuth = useS3ExpressSessionAuth;
-    }
-
-    public boolean isEnableGenerateCompiledEndpointRules() {
-        return enableGenerateCompiledEndpointRules;
-    }
-
-    public void setEnableGenerateCompiledEndpointRules(boolean enableGenerateCompiledEndpointRules) {
-        this.enableGenerateCompiledEndpointRules = enableGenerateCompiledEndpointRules;
     }
 
     public Map<String, String> getSkipEndpointTests() {

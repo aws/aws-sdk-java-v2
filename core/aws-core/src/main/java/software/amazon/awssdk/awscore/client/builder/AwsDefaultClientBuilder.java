@@ -21,6 +21,7 @@ import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGUR
 import static software.amazon.awssdk.core.client.config.SdkClientOption.RETRY_STRATEGY;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -50,13 +51,14 @@ import software.amazon.awssdk.core.client.builder.SdkDefaultClientBuilder;
 import software.amazon.awssdk.core.client.config.SdkAdvancedClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
+import software.amazon.awssdk.core.http.EnableDefaultSocketTimeout2026Resolver;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.core.internal.retry.SdkDefaultRetryStrategy;
-import software.amazon.awssdk.core.retry.NewRetries2026Resolver;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.http.SdkHttpConfigurationOption;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
@@ -98,6 +100,12 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
     private static final Logger log = Logger.loggerFor(AwsClientBuilder.class);
     private static final String[] FIPS_SEARCH = {"fips-", "-fips"};
     private static final String[] FIPS_REPLACE = {"", ""};
+
+    /**
+     * The flat default read/write inactivity timeout applied when the rollout gate is on and the service is not listed in the
+     * codegen exemption artifact.
+     */
+    private static final Duration DEFAULT_READ_WRITE_TIMEOUT = Duration.ofMinutes(5);
 
     private final AutoDefaultsModeDiscovery autoDefaultsModeDiscovery;
 
@@ -209,10 +217,18 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
         }
         SdkClientConfiguration.Builder builder = configuration.toBuilder();
         overrideConfig.retryStrategy().ifPresent(retryStrategy -> builder.option(RETRY_STRATEGY, retryStrategy));
-        overrideConfig.retryMode().ifPresent(retryMode -> builder.option(RETRY_STRATEGY,
-                                                                         AwsRetryStrategy.forRetryMode(retryMode)));
+        Supplier<ProfileFile> overrideProfileFile = overrideConfig.defaultProfileFileSupplier().orElse(null);
+        String overrideProfileName = overrideConfig.defaultProfileName().orElse(null);
+        overrideConfig.retryMode().ifPresent(retryMode -> builder.option(
+            RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode, overrideProfileFile, overrideProfileName)));
         overrideConfig.retryStrategyConfigurator().ifPresent(configurator -> {
-            RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.defaultRetryStrategy().toBuilder();
+            // Take the retry mode from the same profile as max attempts
+            RetryMode retryMode = RetryMode.resolver()
+                                           .profileFile(overrideProfileFile)
+                                           .profileName(overrideProfileName)
+                                           .resolve();
+            RetryStrategy.Builder<?, ?> defaultBuilder =
+                AwsRetryStrategy.forRetryMode(retryMode, overrideProfileFile, overrideProfileName).toBuilder();
             configurator.accept(defaultBuilder);
             builder.option(RETRY_STRATEGY, defaultBuilder.build());
         });
@@ -249,8 +265,45 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
      * </ol>
      */
     private AttributeMap resolveHttpClientConfig(LazyValueSource config) {
-        AttributeMap attributeMap = serviceHttpConfig();
+        AttributeMap attributeMap = applyDefaultReadWriteTimeout(config, serviceHttpConfig());
         return mergeSmartHttpDefaults(config, attributeMap);
+    }
+
+    /**
+     * Applies the {@code AWS_ENABLE_DEFAULT_SOCKET_TIMEOUT_2026} rollout gate to the codegen-baked
+     * {@link SdkHttpConfigurationOption#SDK_INTERNAL_FALLBACK_READ_WRITE_TIMEOUT} contributed by {@link #serviceHttpConfig()}.
+     * The gate resolves from the {@code AWS_ENABLE_DEFAULT_SOCKET_TIMEOUT_2026} environment variable/system property, else the
+     * codegen-baked {@link SdkClientOption#DEFAULT_ENABLE_SOCKET_TIMEOUT_2026} default, else off.
+     *
+     * <p>When the gate is on, an unlisted service (nothing baked) gets the flat 5-minute default and a baked tier is kept as-is
+     * ({@link Duration#ZERO} for fully-exempt, 15 minutes for partial). When the gate is off, a baked positive tier (partial)
+     * is forced to {@link Duration#ZERO} so it cannot apply; otherwise the option is left untouched. Leaving it absent for an
+     * unlisted, gated-off service is equivalent to {@link Duration#ZERO}: the gate being off means the environment variable is
+     * not truthy, so the HTTP client's option-absent path applies nothing either way.
+     */
+    private AttributeMap applyDefaultReadWriteTimeout(LazyValueSource config, AttributeMap serviceHttpConfig) {
+        boolean gateEnabled = new EnableDefaultSocketTimeout2026Resolver()
+            .defaultEnableSocketTimeout2026(config.get(SdkClientOption.DEFAULT_ENABLE_SOCKET_TIMEOUT_2026))
+            .resolve();
+
+        Duration bakedTier = serviceHttpConfig.get(SdkHttpConfigurationOption.SDK_INTERNAL_FALLBACK_READ_WRITE_TIMEOUT);
+
+        if (gateEnabled) {
+            if (bakedTier != null) {
+                return serviceHttpConfig;
+            }
+            return serviceHttpConfig.toBuilder()
+                                    .put(SdkHttpConfigurationOption.SDK_INTERNAL_FALLBACK_READ_WRITE_TIMEOUT,
+                                         DEFAULT_READ_WRITE_TIMEOUT)
+                                    .build();
+        }
+
+        if (bakedTier != null && !bakedTier.isZero()) {
+            return serviceHttpConfig.toBuilder()
+                                    .put(SdkHttpConfigurationOption.SDK_INTERNAL_FALLBACK_READ_WRITE_TIMEOUT, Duration.ZERO)
+                                    .build();
+        }
+        return serviceHttpConfig;
     }
 
     /**
@@ -423,13 +476,7 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
     private void configureRetryStrategy(SdkClientConfiguration.Builder config) {
         RetryStrategy strategy = config.option(SdkClientOption.RETRY_STRATEGY);
         if (strategy == null) {
-            Boolean defaultNewRetries2026 = config.option(SdkClientOption.DEFAULT_NEW_RETRIES_2026);
-
-            config.lazyOption(SdkClientOption.RETRY_STRATEGY, src -> resolveAwsRetryStrategy(src, defaultNewRetries2026));
-
-            config.option(SdkClientOption.NEW_RETRIES_2026_ENABLED,
-                          new NewRetries2026Resolver().defaultNewRetries2026(defaultNewRetries2026).resolve());
-
+            config.lazyOption(SdkClientOption.RETRY_STRATEGY, this::resolveAwsRetryStrategy);
             return;
         }
 
@@ -441,25 +488,25 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
             return;
         }
         DefaultAwareRetryStrategy defaultAwareRetryStrategy = (DefaultAwareRetryStrategy) strategy;
-        defaultAwareRetryStrategy = defaultAwareRetryStrategy.addDefaults(AwsRetryStrategy.retryStrategyDefaults());
+        // The AWS defaults are applied last so that their throttling predicate, which covers the SDK one, is the one kept
         defaultAwareRetryStrategy = defaultAwareRetryStrategy.addDefaults(SdkDefaultRetryStrategy.retryStrategyDefaults());
+        defaultAwareRetryStrategy = defaultAwareRetryStrategy.addDefaults(AwsRetryStrategy.retryStrategyDefaults());
 
         RetryStrategy.Builder<?, ?> strategyBuilder = defaultAwareRetryStrategy.toBuilder();
         config.option(SdkClientOption.RETRY_STRATEGY, strategyBuilder.build());
 
     }
 
-    private RetryStrategy resolveAwsRetryStrategy(LazyValueSource config, Boolean defaultNewRetries2026) {
+    private RetryStrategy resolveAwsRetryStrategy(LazyValueSource config) {
         RetryMode retryMode = RetryMode.resolver()
                                        .profileFile(config.get(SdkClientOption.PROFILE_FILE_SUPPLIER))
                                        .profileName(config.get(SdkClientOption.PROFILE_NAME))
                                        .defaultRetryMode(config.get(SdkClientOption.DEFAULT_RETRY_MODE))
-                                       .defaultNewRetries2026(defaultNewRetries2026)
                                        .resolve();
 
-        NewRetries2026Resolver newRetries2026Resolver = new NewRetries2026Resolver().defaultNewRetries2026(defaultNewRetries2026);
-
-        return AwsRetryStrategy.forRetryMode(retryMode, newRetries2026Resolver.resolve());
+        return AwsRetryStrategy.forRetryMode(retryMode,
+                                             config.get(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                                             config.get(SdkClientOption.PROFILE_NAME));
     }
 
     @Override

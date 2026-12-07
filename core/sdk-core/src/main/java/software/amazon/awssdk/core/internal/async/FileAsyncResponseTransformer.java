@@ -18,7 +18,6 @@ package software.amazon.awssdk.core.internal.async;
 import static software.amazon.awssdk.core.FileTransformerConfiguration.FileWriteOption.CREATE_OR_APPEND_TO_EXISTING;
 import static software.amazon.awssdk.core.FileTransformerConfiguration.FileWriteOption.WRITE_TO_POSITION;
 import static software.amazon.awssdk.utils.FunctionalUtils.invokeSafely;
-import static software.amazon.awssdk.utils.FunctionalUtils.runAndLogError;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -45,6 +44,8 @@ import software.amazon.awssdk.core.SplittingTransformerConfiguration;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.async.SdkPublisher;
 import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.utils.FunctionalUtils;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Validate;
 
@@ -139,12 +140,11 @@ public final class FileAsyncResponseTransformer<ResponseT> implements AsyncRespo
 
     @Override
     public CompletableFuture<ResponseT> prepare() {
+        fileChannel = null;
         cf = new CompletableFuture<>();
         cf.whenComplete((r, t) -> {
             if (t != null && fileChannel != null) {
-                runAndLogError(log.logger(),
-                               String.format("Failed to close the file %s, resource may be leaked", path),
-                               () -> fileChannel.close());
+                runAndLogCleanupError("Failed to close the file ", ", resource may be leaked", () -> fileChannel.close());
             }
         });
         return cf.thenApply(ignored -> response);
@@ -157,29 +157,42 @@ public final class FileAsyncResponseTransformer<ResponseT> implements AsyncRespo
 
     @Override
     public void onStream(SdkPublisher<ByteBuffer> publisher) {
+        CompletableFuture<Void> streamFuture = cf;
         try {
-            // onStream may be called multiple times so reset the file channel every time
-            this.fileChannel = createChannel(path);
-            publisher.subscribe(new FileSubscriber(this.fileChannel, path, cf, this::exceptionOccurred,
+            // onStream may be called multiple times so reset the file channel every time. Clear it first so a failed open
+            // doesn't leave an earlier stream's channel for exceptionOccurred to delete.
+            this.fileChannel = null;
+            AsynchronousFileChannel streamChannel = createChannel(path);
+            this.fileChannel = streamChannel;
+            publisher.subscribe(new FileSubscriber(streamChannel, path, streamFuture,
+                                                   t -> streamFailed(streamChannel, streamFuture, t),
                                                    position));
         } catch (Throwable e) {
             exceptionOccurred(e);
         }
     }
 
+    private void streamFailed(AsynchronousFileChannel streamChannel, CompletableFuture<Void> streamFuture, Throwable t) {
+        if (streamChannel == fileChannel) {
+            exceptionOccurred(t);
+            return;
+        }
+        // This stream no longer owns the transformer's state, so clean up only its own channel and future.
+        runAndLogCleanupError("Failed to close the file ", ", resource may be leaked", streamChannel::close);
+        streamFuture.completeExceptionally(t);
+    }
+
     @Override
     public void exceptionOccurred(Throwable throwable) {
+        AsynchronousFileChannel currentFileChannel = fileChannel;
+        fileChannel = null;
         try {
-            if (fileChannel != null) {
-                runAndLogError(log.logger(),
-                               String.format("Failed to close the file %s, resource may be leaked", path),
-                               () -> fileChannel.close());
+            if (currentFileChannel != null) {
+                runAndLogCleanupError("Failed to close the file ", ", resource may be leaked", currentFileChannel::close);
             }
         } finally {
-            if (configuration.failureBehavior() == FailureBehavior.DELETE) {
-                runAndLogError(log.logger(),
-                               String.format("Failed to delete the file %s", path),
-                               () -> Files.deleteIfExists(path));
+            if (currentFileChannel != null && configuration.failureBehavior() == FailureBehavior.DELETE) {
+                runAndLogCleanupError("Failed to delete the file ", "", () -> Files.deleteIfExists(path));
             }
         }
         if (cf != null) {
@@ -187,6 +200,18 @@ public final class FileAsyncResponseTransformer<ResponseT> implements AsyncRespo
         } else {
             log.warn(() -> "An exception occurred before the call to prepare() was able to instantiate the CompletableFuture."
                            + "The future cannot be completed exceptionally because it is null");
+        }
+    }
+
+    private void runAndLogCleanupError(String messagePrefix, String messageSuffix,
+                                       FunctionalUtils.UnsafeRunnable runnable) {
+        try {
+            runnable.run();
+        } catch (Exception e) {
+            if (log.logger().isErrorEnabled()) {
+                String message = messagePrefix + LogSanitizer.escapeControlCharacters(path.toString()) + messageSuffix;
+                log.logger().error(message, LogSanitizer.sanitize(e));
+            }
         }
     }
 

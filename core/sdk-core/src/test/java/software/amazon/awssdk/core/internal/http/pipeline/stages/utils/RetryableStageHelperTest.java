@@ -23,23 +23,32 @@ import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
+import software.amazon.awssdk.core.internal.retry.SdkDefaultRetryStrategy;
+import software.amazon.awssdk.core.retry.RetryMode;
+import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.retries.api.AcquireInitialTokenResponse;
@@ -48,6 +57,7 @@ import software.amazon.awssdk.retries.api.RefreshRetryTokenResponse;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.retries.api.RetryToken;
 import software.amazon.awssdk.retries.api.TokenAcquisitionFailedException;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
 import software.amazon.awssdk.utils.Either;
 
@@ -88,6 +98,55 @@ public class RetryableStageHelperTest {
         verify(mockRetryStrategy).refreshRetryToken(refreshRequestCaptor.capture());
 
         assertThat(refreshRequestCaptor.getValue().isLongPolling()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "OPERATION_NAME = {0}")
+    @NullSource
+    @ValueSource(strings = "SubscribeToShard")
+    void tryRefreshToken_forwardsOperationName(String operationName) {
+        ExecutionAttributes.Builder attributes = ExecutionAttributes.builder();
+        if (operationName != null) {
+            attributes.put(SdkExecutionAttribute.OPERATION_NAME, operationName);
+        }
+
+        ArgumentCaptor<RefreshRetryTokenRequest> captor = refreshOnce(makeTestHelper(attributes.build()), false);
+
+        assertThat(captor.getValue().operationName()).isEqualTo(Optional.ofNullable(operationName));
+    }
+
+    @Test
+    void tryRefreshTokenAsync_forwardsOperationName() {
+        ExecutionAttributes attributes = ExecutionAttributes.builder()
+                                                            .put(SdkExecutionAttribute.OPERATION_NAME, "SubscribeToShard")
+                                                            .build();
+
+        ArgumentCaptor<RefreshRetryTokenRequest> captor = refreshOnce(makeTestHelper(attributes), true);
+
+        assertThat(captor.getValue().operationName()).hasValue("SubscribeToShard");
+    }
+
+    private ArgumentCaptor<RefreshRetryTokenRequest> refreshOnce(RetryableStageHelper helper, boolean async) {
+        AcquireInitialTokenResponse mockAcquireResponse = mock(AcquireInitialTokenResponse.class);
+        when(mockAcquireResponse.token()).thenReturn(mock(RetryToken.class));
+        when(mockRetryStrategy.acquireInitialToken(any())).thenReturn(mockAcquireResponse);
+
+        RefreshRetryTokenResponse mockRefreshResponse = mock(RefreshRetryTokenResponse.class);
+        when(mockRefreshResponse.delay()).thenReturn(Duration.ZERO);
+        when(mockRetryStrategy.refreshRetryToken(any())).thenReturn(mockRefreshResponse);
+        when(mockRetryStrategy.refreshRetryTokenAsync(any())).thenReturn(CompletableFuture.completedFuture(mockRefreshResponse));
+
+        helper.acquireInitialToken();
+        helper.setLastException(new RuntimeException());
+
+        ArgumentCaptor<RefreshRetryTokenRequest> captor = ArgumentCaptor.forClass(RefreshRetryTokenRequest.class);
+        if (async) {
+            helper.tryRefreshTokenAsync(Duration.ZERO).join();
+            verify(mockRetryStrategy).refreshRetryTokenAsync(captor.capture());
+        } else {
+            helper.tryRefreshToken(Duration.ZERO);
+            verify(mockRetryStrategy).refreshRetryToken(captor.capture());
+        }
+        return captor;
     }
 
     @ParameterizedTest(name = "delay on successful refresh = {0}, delay on failed refresh = {1}")
@@ -177,7 +236,105 @@ public class RetryableStageHelperTest {
         assertThat(helper.tryRefreshTokenAsync(Duration.ZERO).join().right()).hasValue(failureAcquireDuration);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("legacyRetryAfterHeaderTestParams")
+    void usesLegacyRetryAfterHeaders_dependsOnRetryStrategyInUse(String description,
+                                                                 SdkClientConfiguration clientConfig,
+                                                                 boolean expected) {
+        RetryableStageHelper helper = makeTestHelper(ExecutionAttributes.builder().build(), clientConfig);
+        assertThat(helper.usesLegacyRetryAfterHeaders()).isEqualTo(expected);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Stream<Arguments> legacyRetryAfterHeaderTestParams() {
+        return Stream.of(
+            Arguments.of("STANDARD strategy", strategyConfig(SdkDefaultRetryStrategy.forRetryMode(RetryMode.STANDARD)), false),
+            Arguments.of("ADAPTIVE_V2 strategy", strategyConfig(SdkDefaultRetryStrategy.forRetryMode(RetryMode.ADAPTIVE_V2)),
+                         false),
+            Arguments.of("default strategy", strategyConfig(SdkDefaultRetryStrategy.defaultRetryStrategy()), false),
+            Arguments.of("custom strategy", strategyConfig(mock(RetryStrategy.class)), true),
+            Arguments.of("STANDARD strategy without retry behavior 2.1",
+                         strategyConfig(SdkDefaultRetryStrategy.forRetryMode(RetryMode.STANDARD, false)), true),
+            Arguments.of("ADAPTIVE_V2 strategy without retry behavior 2.1",
+                         strategyConfig(SdkDefaultRetryStrategy.forRetryMode(RetryMode.ADAPTIVE_V2, false)), true),
+            Arguments.of("LEGACY strategy", strategyConfig(SdkDefaultRetryStrategy.forRetryMode(RetryMode.LEGACY)), true),
+            Arguments.of("ADAPTIVE strategy (RetryPolicyAdapter)",
+                         strategyConfig(SdkDefaultRetryStrategy.forRetryMode(RetryMode.ADAPTIVE)), true),
+            Arguments.of("RetryPolicy",
+                         SdkClientConfiguration.builder()
+                                               .option(SdkClientOption.RETRY_POLICY, RetryPolicy.forRetryMode(RetryMode.STANDARD))
+                                               .option(SdkClientOption.RETRY_STRATEGY,
+                                                       SdkDefaultRetryStrategy.forRetryMode(RetryMode.STANDARD))
+                                               .build(),
+                         true)
+        );
+    }
+
+    private static SdkClientConfiguration strategyConfig(RetryStrategy strategy) {
+        return SdkClientConfiguration.builder()
+                                     .option(SdkClientOption.RETRY_STRATEGY, strategy)
+                                     .build();
+    }
+
+    @Test
+    void logSendingRequest_whenHeaderNameContainsControlCharacters_logsOneEscapedLine() {
+        SdkHttpFullRequest httpRequest = SdkHttpFullRequest.builder()
+                                                           .method(SdkHttpMethod.GET)
+                                                           .uri(URI.create("https://my-service.amazonaws.com"))
+                                                           .putHeader("x-amz-meta-a\r\nFORGED", "v")
+                                                           .build();
+        ExecutionContext executionContext = ExecutionContext.builder()
+                                                            .executionAttributes(ExecutionAttributes.builder().build())
+                                                            .build();
+        RequestExecutionContext context = RequestExecutionContext.builder()
+                                                                 .originalRequest(mock(SdkRequest.class))
+                                                                 .executionContext(executionContext)
+                                                                 .build();
+        SdkClientConfiguration clientConfig = SdkClientConfiguration.builder()
+                                                                    .option(SdkClientOption.RETRY_STRATEGY, mockRetryStrategy)
+                                                                    .build();
+        HttpClientDependencies dependencies = HttpClientDependencies.builder().clientConfiguration(clientConfig).build();
+        RetryableStageHelper helper = new RetryableStageHelper(httpRequest, context, dependencies);
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            helper.logSendingRequest();
+
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event ->
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("Request: ")
+                    .contains("x-amz-meta-a\\r\\nFORGED")
+                    .doesNotContain("\r", "\n"));
+        }
+    }
+
+    @Test
+    void logBackingOff_whenLastExceptionContainsControlCharacters_logsEscapedThrowable() {
+        RetryableStageHelper helper = makeTestHelper(ExecutionAttributes.builder().build());
+        SdkClientException lastException = SdkClientException.create("boom\r\nFORGED");
+        helper.setLastException(lastException);
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            helper.logBackingOff(Duration.ofMillis(10));
+            helper.logAcquireFailureBackingOff(Duration.ofMillis(10));
+
+            assertThat(logCaptor.loggedEvents())
+                .filteredOn(event -> event.getMessage().getFormattedMessage().contains("ms. Request attempt number"))
+                .hasSize(2)
+                .allSatisfy(event -> assertThat(event.getThrown().toString())
+                    .contains("boom\\r\\nFORGED")
+                    .doesNotContain("\r", "\n"));
+        }
+        assertThat(helper.getLastException()).isSameAs(lastException);
+    }
+
     RetryableStageHelper makeTestHelper(ExecutionAttributes executionAttributes) {
+        SdkClientConfiguration clientConfig = SdkClientConfiguration.builder()
+                                                                    .option(SdkClientOption.RETRY_STRATEGY, mockRetryStrategy)
+                                                                    .build();
+        return makeTestHelper(executionAttributes, clientConfig);
+    }
+
+    RetryableStageHelper makeTestHelper(ExecutionAttributes executionAttributes, SdkClientConfiguration clientConfig) {
         SdkHttpFullRequest httpRequest = SdkHttpFullRequest.builder()
                                                            .method(SdkHttpMethod.GET)
                                                            .uri(URI.create("https://my-service.amazonaws.com"))
@@ -191,12 +348,6 @@ public class RetryableStageHelperTest {
                                                                                  .originalRequest(mock(SdkRequest.class))
                                                                                  .executionContext(executionContext)
                                                                                  .build();
-
-        RetryStrategy retryStrategy = mockRetryStrategy;
-
-        SdkClientConfiguration clientConfig = SdkClientConfiguration.builder()
-                                                                    .option(SdkClientOption.RETRY_STRATEGY, retryStrategy)
-                                                                    .build();
 
         HttpClientDependencies dependencies = HttpClientDependencies.builder()
                                                                     .clientConfiguration(clientConfig)

@@ -78,6 +78,12 @@
       "output_token": "NextToken",
       "result_key": "CapacityReservationBillingRequests"
     },
+    "DescribeCapacityReservationDateChangeQuotes": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "CapacityReservationModificationQuotes"
+    },
     "DescribeCapacityReservationFleets": {
       "input_token": "NextToken",
       "limit_key": "MaxResults",
@@ -438,6 +444,12 @@
       "output_token": "NextToken",
       "result_key": "PrefixLists"
     },
+    "DescribeMetricCategories": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "MetricCategories"
+    },
     "DescribeMovingAddresses": {
       "input_token": "NextToken",
       "limit_key": "MaxResults",
@@ -491,6 +503,18 @@
       "limit_key": "MaxResults",
       "output_token": "NextToken",
       "result_key": "NetworkInterfaces"
+    },
+    "DescribeNetworkingFlexCostAllocationPolicies": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "FlexCostAllocationPolicies"
+    },
+    "DescribeNetworkingFlexCostAllocationPolicyAssociations": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "FcaPolicyAssociations"
     },
     "DescribePlacementGroups": {
       "result_key": "PlacementGroups"
@@ -580,6 +604,24 @@
       "limit_key": "MaxResults",
       "output_token": "NextToken",
       "result_key": "SecondaryInterfaces"
+    },
+    "DescribeSecondaryNetworkAclAssociations": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "SecondaryNetworkAclAssociations"
+    },
+    "DescribeSecondaryNetworkAclEntries": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "SecondaryNetworkAclEntries"
+    },
+    "DescribeSecondaryNetworkAcls": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "SecondaryNetworkAcls"
     },
     "DescribeSecondaryNetworks": {
       "input_token": "NextToken",
@@ -779,6 +821,54 @@
       "output_token": "NextToken",
       "result_key": "VerifiedAccessTrustProviders"
     },
+    "DescribeVirtualEdgeNetworkGatewayAllowedAdvertisements": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkGatewayAllowedAdvertisements"
+    },
+    "DescribeVirtualEdgeNetworkGatewayRouteTableAssociations": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkGatewayRouteTableAssociations"
+    },
+    "DescribeVirtualEdgeNetworkGatewayRouteTableFib": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkGatewayRoutes"
+    },
+    "DescribeVirtualEdgeNetworkGatewayRouteTableRib": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkGatewayRoutes"
+    },
+    "DescribeVirtualEdgeNetworkGatewayRouteTables": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkGatewayRouteTables"
+    },
+    "DescribeVirtualEdgeNetworkGatewayRoutes": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkGatewayRoutes"
+    },
+    "DescribeVirtualEdgeNetworkGateways": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkGateways"
+    },
+    "DescribeVirtualEdgeNetworkRouteServerPeers": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "VirtualEdgeNetworkRouteServerPeers"
+    },
     "DescribeVolumeStatus": {
       "input_token": "NextToken",
       "limit_key": "MaxResults",
@@ -892,6 +982,12 @@
       "limit_key": "MaxResults",
       "output_token": "NextToken",
       "result_key": "CapacityReservationGroups"
+    },
+    "GetImageFindings": {
+      "input_token": "NextToken",
+      "limit_key": "MaxResults",
+      "output_token": "NextToken",
+      "result_key": "ImageFindings"
     },
     "GetInstanceTypesFromInstanceRequirements": {
       "input_token": "NextToken",
