@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Partner Central Account API",
+    "contributor": "",
+    "description": "Adds business plan APIs to AWS Partner Central. Partners can create and manage business plans with plan items and attachments, link plan items to opportunities and Demand Generator campaigns, submit plans for AWS review, and choose whether AWS can make changes to their plans."
+}
