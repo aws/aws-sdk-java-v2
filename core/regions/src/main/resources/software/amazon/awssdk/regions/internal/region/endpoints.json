@@ -37072,6 +37072,11 @@
         "isRegionalized" : false,
         "partitionEndpoint" : "aws-iso-global"
       },
+      "identitystore" : {
+        "endpoints" : {
+          "us-iso-east-1" : { }
+        }
+      },
       "kafka" : {
         "endpoints" : {
           "us-iso-east-1" : { }
@@ -38234,6 +38239,11 @@
         },
         "isRegionalized" : false,
         "partitionEndpoint" : "aws-iso-b-global"
+      },
+      "identitystore" : {
+        "endpoints" : {
+          "us-isob-east-1" : { }
+        }
       },
       "kinesis" : {
         "endpoints" : {
@@ -39824,7 +39834,8 @@
       },
       "identitystore" : {
         "endpoints" : {
-          "us-isof-east-1" : { }
+          "us-isof-east-1" : { },
+          "us-isof-south-1" : { }
         }
       },
       "kinesis" : {
@@ -40367,6 +40378,11 @@
           "eusc-de-east-1" : { }
         }
       },
+      "codecommit" : {
+        "endpoints" : {
+          "eusc-de-east-1" : { }
+        }
+      },
       "codedeploy" : {
         "endpoints" : {
           "eusc-de-east-1" : { }
@@ -40700,6 +40716,11 @@
         }
       },
       "redshift-serverless" : {
+        "endpoints" : {
+          "eusc-de-east-1" : { }
+        }
+      },
+      "resource-explorer-2" : {
         "endpoints" : {
           "eusc-de-east-1" : { }
         }
