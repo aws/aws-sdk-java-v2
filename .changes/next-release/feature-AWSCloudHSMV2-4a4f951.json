@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS CloudHSM V2",
+    "contributor": "",
+    "description": "Add PENDING ROLLBACK as a possible CloudHSM Cluster state"
+}
