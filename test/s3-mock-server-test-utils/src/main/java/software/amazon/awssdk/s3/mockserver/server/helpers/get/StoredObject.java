@@ -101,6 +101,24 @@ public final class StoredObject {
         this.userMetadata = Collections.unmodifiableMap(new LinkedHashMap<>(userMetadata));
     }
 
+    private StoredObject(StoredObject source, int onePartSize) {
+        this.payload = source.payload;
+        this.partSize = onePartSize;
+        this.multipart = true;
+        this.algorithm = source.algorithm;
+        this.checksumType = source.checksumType;
+        this.contentType = source.contentType;
+        this.eTag = computeETag();
+        this.storedChecksum = computeStoredChecksum();
+        this.versionId = source.versionId;
+        this.tags = source.tags;
+        this.userMetadata = source.userMetadata;
+    }
+
+    public StoredObject asOnePart() {
+        return payload.size() == 0 ? this : new StoredObject(this, payload.size());
+    }
+
     public Payload payload() {
         return payload;
     }

@@ -121,6 +121,7 @@
         "s3-tests": {"skipImport":  true},
         "s3-mock-server-test-utils": { "skipImport": true },
         "s3-download-wire-tests": { "skipImport": true },
+        "s3-upload-wire-tests": { "skipImport": true },
         "warmup-tests": { "skipImport": true }
     },
 

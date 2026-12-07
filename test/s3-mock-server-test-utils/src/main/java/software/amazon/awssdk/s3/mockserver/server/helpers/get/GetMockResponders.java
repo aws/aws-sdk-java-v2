@@ -39,6 +39,8 @@ import software.amazon.awssdk.s3.mockserver.server.helpers.S3ServiceHeader;
 
 public final class GetMockResponders {
 
+    private static final int MAX_PART_NUMBER = 10000;
+    private static final Pattern FIRST_BYTE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
     private static final Pattern CONTENT_RANGE_START = Pattern.compile("bytes\\s+(\\d+)-");
 
     private static final int MD5_LENGTH = 16;
@@ -198,6 +200,49 @@ public final class GetMockResponders {
                 .build();
     }
 
+    public static boolean unsatisfiable(String range, long size) {
+        Matcher m = FIRST_BYTE.matcher(range.trim());
+        if (!m.matches()) {
+            return false;
+        }
+        if (m.group(1).isEmpty()) {
+            return "0".equals(m.group(2));
+        }
+        return Long.parseLong(m.group(1)) >= size;
+    }
+
+    private static Response invalidRange(Request request, String range, long size) {
+        Response.ResponseBuilder builder = S3ServiceHeader.apply(Response.builder()).status(416);
+        if ("HEAD".equalsIgnoreCase(request.method())) {
+            return builder.build();
+        }
+        return builder
+                .header("Content-Type", "application/xml")
+                .body("<Error><Code>InvalidRange</Code>"
+                        + "<Message>The requested range is not satisfiable</Message>"
+                        + "<RangeRequested>" + range + "</RangeRequested>"
+                        + "<ActualObjectSize>" + size + "</ActualObjectSize>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
+                        + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
+                .build();
+    }
+
+    private static Response invalidPartNumber(Request request, int partNumber, int partCount) {
+        Response.ResponseBuilder builder = S3ServiceHeader.apply(Response.builder()).status(416);
+        if ("HEAD".equalsIgnoreCase(request.method())) {
+            return builder.build();
+        }
+        return builder
+                .header("Content-Type", "application/xml")
+                .body("<Error><Code>InvalidPartNumber</Code>"
+                        + "<Message>The requested partnumber is not satisfiable</Message>"
+                        + "<PartNumberRequested>" + partNumber + "</PartNumberRequested>"
+                        + "<ActualPartCount>" + partCount + "</ActualPartCount>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
+                        + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
+                .build();
+    }
+
     private static Response noSuchKey(Request request, String key) {
         Response.ResponseBuilder builder = S3ServiceHeader.apply(Response.builder()).status(404);
         if ("HEAD".equalsIgnoreCase(request.method())) {
@@ -307,9 +352,14 @@ public final class GetMockResponders {
 
         int off;
         int len;
+        if (partNumber != null && partNumber <= MAX_PART_NUMBER && partNumber > object.partCount()) {
+            return invalidPartNumber(request, partNumber, object.partCount());
+        }
         if (partNumber != null) {
             off = object.partOffset(partNumber);
             len = object.partLength(partNumber);
+        } else if (rangeHeader != null && unsatisfiable(rangeHeader, object.size())) {
+            return invalidRange(request, rangeHeader, object.size());
         } else if (rangeHeader != null) {
             long[] window = object.windowForRange(rangeHeader);
             off = (int) window[0];
