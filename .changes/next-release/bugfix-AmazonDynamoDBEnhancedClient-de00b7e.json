@@ -2,5 +2,5 @@
     "type": "bugfix",
     "category": "Amazon DynamoDB Enhanced Client",
     "contributor": "",
-    "description": "Fix DynamoDB Enhanced Client immutable schema introspection for getters such as `get__encryption_keyId()` so they match fluent builders like `__encryption_keyId(...)`. For `get_`/`get$` getters, prefers a builder matching the original getter name when present, otherwise the normalized fluent name. The DynamoDB attribute name follows that matched property key (so builder shape can change the stored name); use `@DynamoDbAttribute` to pin a stable name."
+    "description": "Fix immutable schema introspection so getters like `get__encryption_keyId()` match fluent builders like `__encryption_keyId(...)`. Use `@DynamoDbAttribute` to pin the stored name when needed."
 }

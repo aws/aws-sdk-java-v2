@@ -200,7 +200,7 @@ public class ImmutableIntrospector {
      * Uppercase letters preserve existing stripping (for example {@code getId} to {@code id}).
      * Underscore and dollar are also accepted so getters such as {@code get__encryption_keyId} and
      * {@code get$encryptionKey} normalize to fluent builder names like {@code __encryption_keyId} /
-     * {@code $encryptionKey} (see issue #5589).
+     * {@code $encryptionKey}.
      */
     private static boolean isGetPrefixRemainderStart(char remainderStart) {
         return Character.isUpperCase(remainderStart) || remainderStart == '_' || remainderStart == '$';
@@ -213,7 +213,7 @@ public class ImmutableIntrospector {
      * build on master with a builder also named {@code get__encryption_keyId(...)} (or colliding pairs such as
      * {@code get_a()}/{@code _a()}) keep the same attribute names regardless of {@code Class#getMethods()} order.
      * If no valid raw-name builder exists, falls back to the normalized fluent name (for example
-     * {@code __encryption_keyId}) so issue #5589 Lombok-style pairings work. Ordinary {@code getX}/{@code isX}
+     * {@code __encryption_keyId}) so Lombok-style fluent builder pairings work. Ordinary {@code getX}/{@code isX}
      * normalization is unchanged and does not use the raw-name preference. A builder method that only matches by
      * name but has an invalid signature is not treated as a match.
      */

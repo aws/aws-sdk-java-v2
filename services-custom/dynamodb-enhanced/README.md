@@ -225,11 +225,11 @@ The following requirements must be met for a class annotated with @DynamoDbImmut
    be a getter for an attribute of the database record.
 1. Every getter in the immutable class must have a corresponding setter on the builder class that has a case-sensitive
    matching name. Getter names that start with `get` followed by an uppercase letter, `_`, or `$` strip the `get`
-   prefix for matching (for example `getId` → `id`, `get__encryption_keyId` → `__encryption_keyId`,
-   `get$encryptionKey` → `$encryptionKey`). For `get_` / `get$` getters only, if a builder method exists with the
+   prefix for matching (for example `getId` -> `id`, `get__encryption_keyId` -> `__encryption_keyId`,
+   `get$encryptionKey` -> `$encryptionKey`). For `get_` / `get$` getters only, if a builder method exists with the
    same name as the getter (for example `get__encryption_keyId(...)`), that raw name is preferred; otherwise the
    normalized fluent builder name is used. Ordinary `getX` / `isX` matching is unchanged. Extending the same
-   `_` / `$` rules to `is...` getters (for example `is_flag()` → `_flag`) or `set...` builders (for example
+   `_` / `$` rules to `is...` getters (for example `is_flag()` -> `_flag`) or `set...` builders (for example
    `get_a()` with `set_a(...)`) is out of scope; those pairings still require a case-sensitive name match under
    the existing `is` / `set` uppercase rules and may throw if the names do not align.
 1. The DynamoDB attribute name defaults to that matched property key, so the same getter can persist as
