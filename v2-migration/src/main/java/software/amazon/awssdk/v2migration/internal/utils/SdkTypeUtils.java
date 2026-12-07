@@ -637,50 +637,70 @@ public final class SdkTypeUtils {
         return mayBeModuleLength == -1 ? pkg : pkg.substring(0, packagePrefix.length() + mayBeModuleLength);
     }
 
+    /**
+     * Returns whether the type, one of its supertypes or interfaces, or a bound of a type variable has a fully qualified
+     * name matching the pattern.
+     * <p>
+     * Replaces {@code JavaType.isAssignableFrom(Pattern)}, which OpenRewrite removed, using only accessors that every
+     * supported OpenRewrite version provides.
+     */
+    public static boolean isAssignableTo(Pattern pattern, JavaType type) {
+        if (type instanceof JavaType.FullyQualified) {
+            JavaType.FullyQualified fq = (JavaType.FullyQualified) type;
+            return pattern.matcher(fq.getFullyQualifiedName()).matches()
+                   || isAssignableTo(pattern, fq.getSupertype())
+                   || fq.getInterfaces().stream().anyMatch(i -> isAssignableTo(pattern, i));
+        }
+        if (type instanceof JavaType.GenericTypeVariable) {
+            return ((JavaType.GenericTypeVariable) type).getBounds().stream().anyMatch(b -> isAssignableTo(pattern, b));
+        }
+        return false;
+    }
+
     public static boolean isV1ModelClass(JavaType type) {
         return type != null
                 && type instanceof JavaType.FullyQualified
-                && type.isAssignableFrom(V1_SERVICE_MODEL_CLASS_PATTERN);
+                && isAssignableTo(V1_SERVICE_MODEL_CLASS_PATTERN, type);
     }
 
     public static boolean isV1ClientClass(JavaType type) {
         return type != null
                && type instanceof JavaType.FullyQualified
-               && type.isAssignableFrom(V1_SERVICE_CLIENT_CLASS_PATTERN);
+               && isAssignableTo(V1_SERVICE_CLIENT_CLASS_PATTERN, type);
     }
 
     public static boolean isSupportedV1ClientClass(JavaType type) {
-        return !type.isAssignableFrom(KINESIS_VIDEO_PUT_MEDIA_CLIENT_BUILDER);
+        return !isAssignableTo(KINESIS_VIDEO_PUT_MEDIA_CLIENT_BUILDER, type);
     }
 
     public static boolean isV2ModelBuilder(JavaType type) {
         return type != null
-                && type.isAssignableFrom(V2_MODEL_BUILDER_PATTERN);
+                && isAssignableTo(V2_MODEL_BUILDER_PATTERN, type);
     }
 
     public static boolean isV2ModelClass(JavaType type) {
         return type != null
-                && type.isAssignableFrom(V2_MODEL_CLASS_PATTERN);
+                && isAssignableTo(V2_MODEL_CLASS_PATTERN, type);
     }
 
     public static boolean isV2ClientClass(JavaType type) {
         return type != null
-               && type.isAssignableFrom(V2_CLIENT_CLASS_PATTERN);
+               && isAssignableTo(V2_CLIENT_CLASS_PATTERN, type);
     }
 
     public static boolean isV2AsyncClientClass(JavaType type) {
         return type != null
-               && type.isAssignableFrom(V2_ASYNC_CLIENT_CLASS_PATTERN);
+               && isAssignableTo(V2_ASYNC_CLIENT_CLASS_PATTERN, type);
     }
 
     public static boolean isV2ClientBuilder(JavaType type) {
         return type != null
-               && type.isAssignableFrom(V2_CLIENT_BUILDER_PATTERN);
+               && isAssignableTo(V2_CLIENT_BUILDER_PATTERN, type);
     }
 
     public static boolean isV2TransferManager(JavaType type) {
         return type != null
-               && type.isAssignableFrom(V2_TRANSFER_MANAGER_PATTERN);
+               && isAssignableTo(V2_TRANSFER_MANAGER_PATTERN, type);
     }
 
     public static boolean isEligibleToConvertToBuilder(JavaType.FullyQualified type) {

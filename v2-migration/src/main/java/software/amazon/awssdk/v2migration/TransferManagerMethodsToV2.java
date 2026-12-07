@@ -21,6 +21,7 @@ import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.V2_TM_MODEL_PKG;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.v2TmMethodMatcher;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.v2TransferProgressMethodMatcher;
+import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isAssignableTo;
 
 import java.util.regex.Pattern;
 import org.openrewrite.ExecutionContext;
@@ -148,11 +149,11 @@ public class TransferManagerMethodsToV2 extends Recipe {
                 return newClass;
             }
 
-            if (type.isAssignableFrom(S3_TM_CREDENTIAL) &&
+            if (isAssignableTo(S3_TM_CREDENTIAL, type) &&
                 newClass.getArguments().size() == 1 &&
                 newClass.getArguments().get(0).getType() != null) {
                 Expression arg = newClass.getArguments().get(0);
-                if (arg.getType().isAssignableFrom(V2_AWS_CREDENTIALS)) {
+                if (isAssignableTo(V2_AWS_CREDENTIALS, arg.getType())) {
                     addS3AsyncClientImport();
                     addStaticCredentialsProviderImport();
 
@@ -165,7 +166,7 @@ public class TransferManagerMethodsToV2 extends Recipe {
                         .build()
                         .apply(getCursor(), newClass.getCoordinates().replace(), arg);
                 }
-                if (arg.getType().isAssignableFrom(V2_CREDENTIAL_PROVIDER)) {
+                if (isAssignableTo(V2_CREDENTIAL_PROVIDER, arg.getType())) {
                     addS3AsyncClientImport();
 
                     return JavaTemplate

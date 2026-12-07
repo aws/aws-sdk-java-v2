@@ -18,6 +18,7 @@ package software.amazon.awssdk.v2migration;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.V1_S3_PKG;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.V2_S3_PKG;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.createComments;
+import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isAssignableTo;
 import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isStringType;
 import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isUriType;
 
@@ -70,7 +71,7 @@ public class S3UriToV2 extends Recipe {
                 return varDec;
             }
 
-            if (!type.isAssignableFrom(V1_AMAZON_S3_URI)) {
+            if (!isAssignableTo(V1_AMAZON_S3_URI, type)) {
                 return varDec;
             }
 
@@ -95,7 +96,7 @@ public class S3UriToV2 extends Recipe {
                 return method;
             }
             JavaType selectType = select.getType();
-            if (selectType == null || !selectType.isAssignableFrom(V1_AMAZON_S3_URI)) {
+            if (selectType == null || !isAssignableTo(V1_AMAZON_S3_URI, selectType)) {
                 return method;
             }
 
@@ -130,7 +131,7 @@ public class S3UriToV2 extends Recipe {
             J.NewClass newClass = super.visitNewClass(previousNewClass, ctx).cast();
 
             JavaType type = newClass.getType();
-            if (!(type instanceof JavaType.FullyQualified) || !type.isAssignableFrom(V1_AMAZON_S3_URI)) {
+            if (!(type instanceof JavaType.FullyQualified) || !isAssignableTo(V1_AMAZON_S3_URI, type)) {
                 return newClass;
             }
 

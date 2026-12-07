@@ -20,6 +20,7 @@ import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.createComments;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.v1EnMethodMatcher;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.v1S3MethodMatcher;
+import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isAssignableTo;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -213,15 +214,15 @@ public class S3AddImportsAndComments extends Recipe {
             }
 
             boolean setBucketVersionUsingMFA =
-                type.isAssignableFrom(SET_BUCKET_VERSION_REQUEST) && newClass.getArguments().size() == 3;
-            if (type.isAssignableFrom(MULTI_FACTOR_AUTH) || setBucketVersionUsingMFA) {
+                isAssignableTo(SET_BUCKET_VERSION_REQUEST, type) && newClass.getArguments().size() == 3;
+            if (isAssignableTo(MULTI_FACTOR_AUTH, type) || setBucketVersionUsingMFA) {
                 removeV1S3ModelImport("MultiFactorAuthentication");
                 String comment = "v2 does not have a MultiFactorAuthentication POJO. Please manually set the String value on "
                                  + "the request POJO." + devGuideLink("MultifactorAuthentication");
                 return newClass.withComments(createComments(comment));
             }
 
-            if (type.isAssignableFrom(GET_OBJECT_REQUEST) && newClass.getArguments().size() == 1) {
+            if (isAssignableTo(GET_OBJECT_REQUEST, type) && newClass.getArguments().size() == 1) {
                 removeV1S3ModelImport("S3ObjectId");
                 String comment = "v2 does not have S3ObjectId class. Please manually migrate the code by setting the configs "
                                  + "directly into the request builder pattern."
@@ -229,7 +230,7 @@ public class S3AddImportsAndComments extends Recipe {
                 return newClass.withComments(createComments(comment));
             }
 
-            if (type.isAssignableFrom(INITIATE_MPU) && newClass.getArguments().size() == 3) {
+            if (isAssignableTo(INITIATE_MPU, type) && newClass.getArguments().size() == 3) {
                 String comment = "Transform for ObjectMetadata in initiateMultipartUpload() method is not supported. Please "
                                  + "manually migrate your code by replacing ObjectMetadata with individual setter methods "
                                  + "or metadata map in the request builder."
@@ -237,21 +238,21 @@ public class S3AddImportsAndComments extends Recipe {
                 return newClass.withComments(createComments(comment));
             }
 
-            if (type.isAssignableFrom(CREATE_BUCKET_REQUEST) && newClass.getArguments().size() == 2) {
+            if (isAssignableTo(CREATE_BUCKET_REQUEST, type) && newClass.getArguments().size() == 2) {
                 String comment = "Transform for createBucketRequest with region is not supported. Please manually "
                                  + "migrate your code by configuring the region as locationConstraint in "
                                  + "createBucketConfiguration in the request builder";
                 return newClass.withComments(createComments(comment));
             }
 
-            if (type.isAssignableFrom(DELETE_OBJECTS_RESULT)) {
+            if (isAssignableTo(DELETE_OBJECTS_RESULT, type)) {
                 String comment = "Transform for DeleteObjectsResult class is not supported. DeletedObject class is a "
                                  + "separate class in v2 (not nested). Please manually migrate your code by updating "
                                  + "DeleteObjectsResult.DeletedObject to s3.model.DeletedObject";
                 return newClass.withComments(createComments(comment));
             }
 
-            if (type.isAssignableFrom(BUCKET_NOTIFICATION_CONFIG)) {
+            if (isAssignableTo(BUCKET_NOTIFICATION_CONFIG, type)) {
                 String comment = "Transform for BucketNotificationConfiguration class is not supported. "
                                  + "BucketNotificationConfiguration is renamed to NotificationConfiguration. There is no common"
                                  + " abstract class for lambdaFunction/topic/queue configurations. Use specific builders "
@@ -267,7 +268,7 @@ public class S3AddImportsAndComments extends Recipe {
         private void maybeAddV2CannedAclImport(List<Expression> args, boolean isSetObjectAcl, boolean isSetBucketAcl) {
             for (Expression expr : args) {
                 JavaType type = expr.getType();
-                if (type == null || !type.isAssignableFrom(CANNED_ACL)) {
+                if (type == null || !isAssignableTo(CANNED_ACL, type)) {
                     continue;
                 }
                 removeV1S3ModelImport("CannedAccessControlList");
