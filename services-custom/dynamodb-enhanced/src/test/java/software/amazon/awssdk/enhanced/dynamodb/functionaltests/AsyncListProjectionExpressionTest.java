@@ -45,7 +45,7 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.DeleteTableRequest;
 
 /**
- * Async smoke coverage for list-index projection expressions against DynamoDB Local (#5603).
+ * Async smoke coverage for list-index projection expressions against DynamoDB Local.
  */
 public class AsyncListProjectionExpressionTest extends LocalDynamoDbAsyncTestBase {
 

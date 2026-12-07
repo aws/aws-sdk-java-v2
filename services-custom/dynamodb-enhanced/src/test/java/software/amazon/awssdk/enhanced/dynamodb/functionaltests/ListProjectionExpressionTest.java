@@ -53,7 +53,7 @@ import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 
 /**
- * Functional coverage for list-index projection expressions against DynamoDB Local (#5603).
+ * Functional coverage for list-index projection expressions against DynamoDB Local.
  */
 public class ListProjectionExpressionTest extends LocalDynamoDbSyncTestBase {
 

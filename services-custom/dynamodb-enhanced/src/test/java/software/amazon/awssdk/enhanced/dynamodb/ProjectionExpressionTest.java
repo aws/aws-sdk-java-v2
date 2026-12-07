@@ -150,7 +150,7 @@ public class ProjectionExpressionTest {
     @Test
     public void listDereference_hashPrefixedElement_isTreatedAsLiteralAttributeName() {
         // Supported form is create("phoneNumbers[1]", "type"). A "#type" element is a literal name "#type",
-        // not an ExpressionAttributeNames alias (see issue #5603 sample vs NestedAttributeName Javadoc).
+        // not an ExpressionAttributeNames alias (see NestedAttributeName Javadoc).
         Map<String, String> expectedAttributeNames = new HashMap<>();
         expectedAttributeNames.put("#AMZN_MAPPED_phoneNumbers", "phoneNumbers");
         expectedAttributeNames.put("#AMZN_MAPPED__type", "#type");
