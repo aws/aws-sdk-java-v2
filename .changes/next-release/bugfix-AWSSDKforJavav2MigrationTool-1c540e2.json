@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2 Migration Tool",
+    "contributor": "",
+    "description": "Fix `NoSuchMethodError` for `JavaType.isAssignableFrom(Pattern)` when running the migration recipes with newer OpenRewrite versions, which removed that deprecated method."
+}
