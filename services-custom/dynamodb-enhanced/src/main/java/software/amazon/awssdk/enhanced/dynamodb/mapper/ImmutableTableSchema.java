@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -47,6 +48,7 @@ import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedTypeDocumentConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.ExecutionContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbTimeToLiveAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.internal.AttributeConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.immutable.ImmutableInfo;
 import software.amazon.awssdk.enhanced.dynamodb.internal.immutable.ImmutableIntrospector;
@@ -243,6 +245,7 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
                                                    immutableClass.getAnnotation(DynamoDbImmutable.class)));
 
         List<ImmutableAttribute<T, B, ?>> attributes = new ArrayList<>();
+        AtomicInteger ttlAttributesCount = new AtomicInteger();
 
         immutableInfo.propertyDescriptors()
               .forEach(propertyDescriptor -> {
@@ -270,9 +273,20 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
                       addTagsToAttribute(attributeBuilder, propertyDescriptor);
                       attributes.add(attributeBuilder.build());
                   }
+
+                  DynamoDbTimeToLiveAttribute ttlAnnotation =
+                      getPropertyAnnotation(propertyDescriptor, DynamoDbTimeToLiveAttribute.class);
+                  if (ttlAnnotation != null) {
+                      ttlAttributesCount.getAndIncrement();
+                  }
               });
 
         builder.attributes(attributes);
+
+        if (ttlAttributesCount.intValue() > 1) {
+            throw new IllegalArgumentException(
+                "A @DynamoDbImmutable class could have maximum one @DynamoDbTimeToLiveAttribute.");
+        }
 
         return builder.build();
     }

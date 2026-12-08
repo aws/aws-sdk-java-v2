@@ -33,8 +33,15 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.BeanTableSche
  * <p>
  * To use this, the annotated method should return a {@link Long} value, which will be populated by the SDK at write time.
  * The {@code baseField} can be a temporal type such as {@link java.time.Instant}, {@link java.time.LocalDate},
- * {@link java.time.LocalDateTime}, etc., or a {@link Long} representing epoch seconds directly, serving as the reference point
- * for TTL calculation.
+ * {@link java.time.LocalDateTime}, {@link java.time.OffsetDateTime}, {@link java.time.ZonedDateTime},
+ * or a {@link Long} representing epoch seconds directly, serving as the reference point for TTL calculation.
+ * {@link java.time.LocalTime} is not supported.
+ * <p>
+ * When {@code duration} is greater than zero, {@code baseField} must be set to a non-blank attribute name.
+ * Requires {@link software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension} to be registered on the
+ * enhanced client (opt-in; not included in the default extensions).
+ *
+ * @since 2.45.0
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
@@ -45,7 +52,7 @@ public @interface DynamoDbTimeToLiveAttribute {
     /**
      * The name of the attribute whose value will serve as the base for TTL computation.
      * This can be a temporal type (e.g., {@link java.time.Instant}, {@link java.time.LocalDateTime})
-     * or a {@link Long} representing epoch seconds.
+     * or a {@link Long} representing epoch seconds. Required when {@link #duration()} is greater than zero.
      *
      * @return the attribute name to use as the base timestamp for TTL
      */
@@ -53,7 +60,7 @@ public @interface DynamoDbTimeToLiveAttribute {
 
     /**
      * The amount of time to add to the {@code baseField} when computing the TTL value.
-     * The resulting time will be converted to epoch seconds.
+     * The resulting time will be converted to epoch seconds. Must not be negative.
      *
      * @return the time offset to apply to the base field
      */
@@ -61,6 +68,7 @@ public @interface DynamoDbTimeToLiveAttribute {
 
     /**
      * The time unit associated with the {@code duration}. Defaults to {@link ChronoUnit#SECONDS}.
+     * Calendar units such as {@link ChronoUnit#MONTHS} and {@link ChronoUnit#YEARS} are supported.
      *
      * @return the time unit to use with the duration
      */

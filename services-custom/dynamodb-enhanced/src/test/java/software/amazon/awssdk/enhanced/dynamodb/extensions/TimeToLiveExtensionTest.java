@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -48,6 +49,7 @@ import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.Lon
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ZonedDateTimeAsStringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.DefaultDynamoDbExtensionContext;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.internal.operations.DefaultOperationContext;
 import software.amazon.awssdk.enhanced.dynamodb.internal.operations.OperationName;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTag;
@@ -141,11 +143,11 @@ public class TimeToLiveExtensionTest {
     }
 
     @Test
-    public void beforeWrite_withBlankBaseField_returnsNoTransformation() {
+    public void beforeWrite_withBlankBaseFieldAndZeroDuration_returnsNoTransformation() {
         WriteModification result = beforeWriteWithCustomMetadata("ttl", "",
                                                                  Instant.parse("2024-01-01T00:00:00Z"),
-                                                                 InstantAsStringAttributeConverter.create(), 5,
-                                                                 ChronoUnit.MINUTES);
+                                                                 InstantAsStringAttributeConverter.create(), 0,
+                                                                 ChronoUnit.SECONDS);
 
         assertThat(result.transformedItem()).isNull();
     }
@@ -190,17 +192,13 @@ public class TimeToLiveExtensionTest {
     }
 
     @Test
-    public void beforeWrite_computesTtlFromLocalTime() {
-        LocalTime baseTime = LocalTime.of(10, 15, 30);
-        long expectedBefore = LocalDate.now().atTime(baseTime).plusMinutes(45).toEpochSecond(ZoneOffset.UTC);
-
-        WriteModification result = beforeWriteWithCustomMetadata("ttl", "baseField", baseTime,
-                                                                 LocalTimeAttributeConverter.create(), 45,
-                                                                 ChronoUnit.MINUTES);
-
-        long expectedAfter = LocalDate.now().atTime(baseTime).plusMinutes(45).toEpochSecond(ZoneOffset.UTC);
-        assertThat(ttlFrom(result, "ttl")).isBetween(Math.min(expectedBefore, expectedAfter),
-                                                     Math.max(expectedBefore, expectedAfter));
+    public void beforeWrite_rejectsLocalTimeBaseField() {
+        assertThatThrownBy(() -> beforeWriteWithCustomMetadata("ttl", "baseField", LocalTime.of(10, 15, 30),
+                                                               LocalTimeAttributeConverter.create(), 45,
+                                                               ChronoUnit.MINUTES))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Unsupported base field type for TTL computation")
+            .hasMessageContaining(LocalTime.class.getName());
     }
 
     @Test
@@ -223,6 +221,32 @@ public class TimeToLiveExtensionTest {
         WriteModification result = beforeWriteWithCustomMetadata("ttl", "baseField", baseEpochSeconds,
                                                                  LongAttributeConverter.create(), 120,
                                                                  ChronoUnit.SECONDS);
+
+        assertThat(ttlFrom(result, "ttl")).isEqualTo(expectedTtl);
+    }
+
+    @Test
+    public void beforeWrite_computesTtlFromInstantWithMonths() {
+        Instant baseTime = Instant.parse("2024-01-31T12:00:00Z");
+        long expectedTtl = OffsetDateTime.ofInstant(baseTime, ZoneOffset.UTC).plusMonths(1).toEpochSecond();
+
+        WriteModification result = beforeWriteWithCustomMetadata("ttl", "baseField", baseTime,
+                                                                 InstantAsStringAttributeConverter.create(), 1,
+                                                                 ChronoUnit.MONTHS);
+
+        assertThat(ttlFrom(result, "ttl")).isEqualTo(expectedTtl);
+    }
+
+    @Test
+    public void beforeWrite_computesTtlFromLongWithYears() {
+        long baseEpochSeconds = Instant.parse("2024-01-01T00:00:00Z").getEpochSecond();
+        long expectedTtl = OffsetDateTime.ofInstant(Instant.ofEpochSecond(baseEpochSeconds), ZoneOffset.UTC)
+                                         .plusYears(2)
+                                         .toEpochSecond();
+
+        WriteModification result = beforeWriteWithCustomMetadata("ttl", "baseField", baseEpochSeconds,
+                                                                 LongAttributeConverter.create(), 2,
+                                                                 ChronoUnit.YEARS);
 
         assertThat(ttlFrom(result, "ttl")).isEqualTo(expectedTtl);
     }
@@ -281,43 +305,91 @@ public class TimeToLiveExtensionTest {
 
         ttlTag.modifyMetadata("expiresAt", AttributeValueType.N).accept(metadataBuilder);
 
-        Map<?, ?> metadata = metadataBuilder.build()
-                                           .customMetadataObject(TimeToLiveExtension.CUSTOM_METADATA_KEY, Map.class)
-                                           .orElseThrow(IllegalStateException::new);
+        TimeToLiveAttributeMetadata metadata = metadataBuilder.build()
+                                                              .customMetadataObject(TimeToLiveAttributeMetadata.CUSTOM_METADATA_KEY,
+                                                                                    TimeToLiveAttributeMetadata.class)
+                                                              .orElseThrow(IllegalStateException::new);
 
-        assertThat(metadata.get("attributeName")).isEqualTo("expiresAt");
-        assertThat(metadata.get("baseField")).isEqualTo("baseTimestamp");
-        assertThat(metadata.get("duration")).isEqualTo(7L);
-        assertThat(metadata.get("unit")).isEqualTo(ChronoUnit.HOURS);
+        assertThat(metadata.attributeName()).isEqualTo("expiresAt");
+        assertThat(metadata.baseField()).isEqualTo("baseTimestamp");
+        assertThat(metadata.duration()).isEqualTo(7L);
+        assertThat(metadata.unit()).isEqualTo(ChronoUnit.HOURS);
     }
 
     @Test
-    public void beforeWrite_withMissingDurationMetadata_throwsDescriptiveException() {
-        Map<String, Object> customMetadata = ttlMetadataWithoutDuration("ttl", "baseField", ChronoUnit.DAYS);
+    public void timeToLiveAttributeTag_modifyMetadata_rejectsNegativeDuration() {
+        StaticAttributeTag ttlTag = timeToLiveAttribute("baseTimestamp", -1, ChronoUnit.DAYS);
 
-        assertThatThrownBy(() -> beforeWriteWithInstantMetadata(customMetadata))
-            .isInstanceOf(NullPointerException.class)
-            .hasMessageContaining("Custom TTL metadata is missing required key 'duration'");
-    }
-
-    @Test
-    public void beforeWrite_withWrongMetadataType_throwsDescriptiveException() {
-        Map<String, Object> customMetadata = ttlMetadata("ttl", "baseField", 5L, ChronoUnit.DAYS);
-        customMetadata.put("duration", "5");
-
-        assertThatThrownBy(() -> beforeWriteWithInstantMetadata(customMetadata))
+        assertThatThrownBy(() -> ttlTag.modifyMetadata("expiresAt", AttributeValueType.N)
+                                       .accept(StaticTableMetadata.builder()))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Custom TTL metadata key 'duration' must be of type " + Long.class.getName())
-            .hasMessageContaining(String.class.getName());
+            .hasMessageContaining("duration must not be negative");
+    }
+
+    @Test
+    public void timeToLiveAttributeTag_modifyMetadata_rejectsBlankBaseFieldWhenDurationPositive() {
+        StaticAttributeTag ttlTag = timeToLiveAttribute("", 30, ChronoUnit.DAYS);
+
+        assertThatThrownBy(() -> ttlTag.modifyMetadata("expiresAt", AttributeValueType.N)
+                                       .accept(StaticTableMetadata.builder()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField must be set when duration is greater than 0");
+    }
+
+    @Test
+    public void timeToLiveAttributeTag_modifyMetadata_rejectsDuplicateTtlAttributesOnSameBuilder() {
+        StaticAttributeTag first = timeToLiveAttribute("baseTimestamp", 1, ChronoUnit.DAYS);
+        StaticAttributeTag second = timeToLiveAttribute("baseTimestamp", 2, ChronoUnit.DAYS);
+        StaticTableMetadata.Builder metadataBuilder = StaticTableMetadata.builder();
+
+        first.modifyMetadata("expiresAt1", AttributeValueType.N).accept(metadataBuilder);
+
+        assertThatThrownBy(() -> second.modifyMetadata("expiresAt2", AttributeValueType.N).accept(metadataBuilder))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("at most one Time-To-Live attribute")
+            .hasMessageContaining("expiresAt2");
+    }
+
+    @Test
+    public void staticTableSchema_rejectsDuplicateTtlAttributes() {
+        assertThatThrownBy(() -> StaticTableSchema.builder(TaggedTtlItem.class)
+                                                  .newItemSupplier(TaggedTtlItem::new)
+                                                  .addAttribute(String.class, a -> a.name("id")
+                                                                                    .getter(TaggedTtlItem::getId)
+                                                                                    .setter(TaggedTtlItem::setId)
+                                                                                    .tags(primaryPartitionKey()))
+                                                  .addAttribute(Long.class, a -> a.name("ttl1")
+                                                                                  .getter(TaggedTtlItem::getExpiresAt)
+                                                                                  .setter(TaggedTtlItem::setExpiresAt)
+                                                                                  .tags(timeToLiveAttribute("id", 1, ChronoUnit.DAYS)))
+                                                  .addAttribute(Long.class, a -> a.name("ttl2")
+                                                                                  .getter(TaggedTtlItem::getExpiresAt)
+                                                                                  .setter(TaggedTtlItem::setExpiresAt)
+                                                                                  .tags(timeToLiveAttribute("id", 2, ChronoUnit.DAYS)))
+                                                  .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("already been set");
     }
 
     @Test
     public void beforeWrite_withNegativeDurationMetadata_throwsDescriptiveException() {
-        Map<String, Object> customMetadata = ttlMetadata("ttl", "baseField", -5L, ChronoUnit.DAYS);
+        TimeToLiveAttributeMetadata customMetadata =
+            createMetadataBypassingValidation("ttl", "baseField", -5L, ChronoUnit.DAYS);
 
         assertThatThrownBy(() -> beforeWriteWithInstantMetadata(customMetadata))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Custom TTL metadata key 'duration' must not be negative");
+            .hasMessageContaining("duration")
+            .hasMessageContaining("negative");
+    }
+
+    @Test
+    public void beforeWrite_withPositiveDurationAndBlankBaseField_throwsDescriptiveException() {
+        TimeToLiveAttributeMetadata customMetadata =
+            createMetadataBypassingValidation("ttl", "", 30L, ChronoUnit.DAYS);
+
+        assertThatThrownBy(() -> beforeWriteWithInstantMetadata(customMetadata))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField must be set when duration is greater than 0");
     }
 
     private <T> WriteModification beforeWriteWithCustomMetadata(String ttlAttributeName,
@@ -326,14 +398,14 @@ public class TimeToLiveExtensionTest {
                                                                 AttributeConverter<T> converter,
                                                                 long duration,
                                                                 ChronoUnit unit) {
-        return beforeWriteWithMetadata(ttlMetadata(ttlAttributeName, baseFieldName, duration, unit),
+        return beforeWriteWithMetadata(TimeToLiveAttributeMetadata.create(ttlAttributeName, baseFieldName, duration, unit),
                                        baseFieldName,
                                        baseFieldValue,
                                        converter);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private <T> WriteModification beforeWriteWithMetadata(Map<String, Object> customMetadata,
+    private <T> WriteModification beforeWriteWithMetadata(TimeToLiveAttributeMetadata customMetadata,
                                                           String baseFieldName,
                                                           T baseFieldValue,
                                                           AttributeConverter<T> converter) {
@@ -341,7 +413,8 @@ public class TimeToLiveExtensionTest {
         item.put(baseFieldName, converter.transformFrom(baseFieldValue));
 
         TableMetadata tableMetadata = mock(TableMetadata.class);
-        when(tableMetadata.customMetadataObject(TimeToLiveExtension.CUSTOM_METADATA_KEY, Map.class))
+        when(tableMetadata.customMetadataObject(TimeToLiveAttributeMetadata.CUSTOM_METADATA_KEY,
+                                                TimeToLiveAttributeMetadata.class))
             .thenReturn(Optional.of(customMetadata));
 
         TableSchema tableSchema = mock(TableSchema.class);
@@ -353,23 +426,6 @@ public class TimeToLiveExtensionTest {
         when(context.tableSchema()).thenReturn(tableSchema);
 
         return extension.beforeWrite(context);
-    }
-
-    private Map<String, Object> ttlMetadata(String ttlAttributeName, String baseFieldName, long duration, ChronoUnit unit) {
-        Map<String, Object> customMetadata = new HashMap<>();
-        customMetadata.put("attributeName", ttlAttributeName);
-        customMetadata.put("baseField", baseFieldName);
-        customMetadata.put("duration", duration);
-        customMetadata.put("unit", unit);
-        return customMetadata;
-    }
-
-    private Map<String, Object> ttlMetadataWithoutDuration(String ttlAttributeName, String baseFieldName, ChronoUnit unit) {
-        Map<String, Object> customMetadata = new HashMap<>();
-        customMetadata.put("attributeName", ttlAttributeName);
-        customMetadata.put("baseField", baseFieldName);
-        customMetadata.put("unit", unit);
-        return customMetadata;
     }
 
     private long ttlFrom(WriteModification result, String attributeName) {
@@ -438,10 +494,29 @@ public class TimeToLiveExtensionTest {
         }
     }
 
-    private WriteModification beforeWriteWithInstantMetadata(Map<String, Object> customMetadata) {
+    private WriteModification beforeWriteWithInstantMetadata(TimeToLiveAttributeMetadata customMetadata) {
         return beforeWriteWithMetadata(customMetadata,
                                        "baseField",
                                        Instant.parse("2024-01-01T00:00:00Z"),
                                        InstantAsStringAttributeConverter.create());
+    }
+
+    /**
+     * Creates metadata without going through {@link TimeToLiveAttributeMetadata#create} validation so beforeWrite
+     * defensive checks can be unit-tested in isolation.
+     */
+    private static TimeToLiveAttributeMetadata createMetadataBypassingValidation(String attributeName,
+                                                                                 String baseField,
+                                                                                 long duration,
+                                                                                 ChronoUnit unit) {
+        try {
+            java.lang.reflect.Constructor<TimeToLiveAttributeMetadata> constructor =
+                TimeToLiveAttributeMetadata.class.getDeclaredConstructor(String.class, String.class, long.class,
+                                                                         ChronoUnit.class);
+            constructor.setAccessible(true);
+            return constructor.newInstance(attributeName, baseField, duration, unit);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

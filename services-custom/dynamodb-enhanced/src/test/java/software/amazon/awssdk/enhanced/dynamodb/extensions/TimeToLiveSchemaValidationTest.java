@@ -1,0 +1,214 @@
+/*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * A copy of the License is located at
+ *
+ *  http://aws.amazon.com/apache2.0
+ *
+ * or in the "license" file accompanying this file. This file is distributed
+ * on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+ * express or implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+
+package software.amazon.awssdk.enhanced.dynamodb.extensions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension.AttributeTags.timeToLiveAttribute;
+import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
+
+import java.time.temporal.ChronoUnit;
+import org.junit.Test;
+import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbTimeToLiveAttribute;
+import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithDefaultTTL;
+import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithSimpleTTL;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbImmutable;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
+
+public class TimeToLiveSchemaValidationTest {
+
+    @Test
+    public void beanTableSchema_rejectsMultipleTtlAnnotations() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithTwoTtlAttributes.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("maximum one @DynamoDbTimeToLiveAttribute");
+    }
+
+    @Test
+    public void immutableTableSchema_rejectsMultipleTtlAnnotations() {
+        assertThatThrownBy(() -> TableSchema.fromImmutableClass(ImmutableWithTwoTtlAttributes.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("maximum one @DynamoDbTimeToLiveAttribute");
+    }
+
+    @Test
+    public void beanTableSchema_withDefaultAnnotationValues_storesMetadata() {
+        TableSchema<RecordWithDefaultTTL> schema = TableSchema.fromBean(RecordWithDefaultTTL.class);
+
+        TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(schema.tableMetadata())
+                                                                          .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.attributeName()).isEqualTo("expirationDate");
+        assertThat(metadata.baseField()).isEqualTo("updatedDate");
+        assertThat(metadata.duration()).isZero();
+        assertThat(metadata.unit()).isEqualTo(ChronoUnit.SECONDS);
+    }
+
+    @Test
+    public void beanTableSchema_withSimpleTtlAnnotation_storesMetadataWithoutBaseField() {
+        TableSchema<RecordWithSimpleTTL> schema = TableSchema.fromBean(RecordWithSimpleTTL.class);
+
+        TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(schema.tableMetadata())
+                                                                          .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.attributeName()).isEqualTo("expirationDate");
+        assertThat(metadata.baseField()).isEmpty();
+        assertThat(metadata.duration()).isZero();
+    }
+
+    @Test
+    public void beanTableSchema_withPositiveDurationAndMissingBaseField_rejectsSchema() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithDurationMissingBaseField.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField must be set when duration is greater than 0");
+    }
+
+    @Test
+    public void staticTableSchema_withPositiveDurationAndBlankBaseField_rejectsSchema() {
+        assertThatThrownBy(() -> StaticTableSchema.builder(RecordWithSimpleTTL.class)
+                                                  .newItemSupplier(RecordWithSimpleTTL::new)
+                                                  .addAttribute(String.class, a -> a.name("id")
+                                                                                    .getter(RecordWithSimpleTTL::getId)
+                                                                                    .setter(RecordWithSimpleTTL::setId)
+                                                                                    .tags(primaryPartitionKey()))
+                                                  .addAttribute(Long.class, a -> a.name("expirationDate")
+                                                                                  .getter(RecordWithSimpleTTL::getExpirationDate)
+                                                                                  .setter(RecordWithSimpleTTL::setExpirationDate)
+                                                                                  .tags(timeToLiveAttribute("", 30, ChronoUnit.DAYS)))
+                                                  .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField must be set when duration is greater than 0");
+    }
+
+    @DynamoDbBean
+    public static class BeanWithTwoTtlAttributes {
+        private String id;
+        private Long ttl1;
+        private Long ttl2;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long getTtl1() {
+            return ttl1;
+        }
+
+        public void setTtl1(Long ttl1) {
+            this.ttl1 = ttl1;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long getTtl2() {
+            return ttl2;
+        }
+
+        public void setTtl2(Long ttl2) {
+            this.ttl2 = ttl2;
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableWithTwoTtlAttributes.Builder.class)
+    public static class ImmutableWithTwoTtlAttributes {
+        private final String id;
+        private final Long ttl1;
+        private final Long ttl2;
+
+        private ImmutableWithTwoTtlAttributes(Builder builder) {
+            this.id = builder.id;
+            this.ttl1 = builder.ttl1;
+            this.ttl2 = builder.ttl2;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long ttl1() {
+            return ttl1;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long ttl2() {
+            return ttl2;
+        }
+
+        public static final class Builder {
+            private String id;
+            private Long ttl1;
+            private Long ttl2;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder ttl1(Long ttl1) {
+                this.ttl1 = ttl1;
+                return this;
+            }
+
+            public Builder ttl2(Long ttl2) {
+                this.ttl2 = ttl2;
+                return this;
+            }
+
+            public ImmutableWithTwoTtlAttributes build() {
+                return new ImmutableWithTwoTtlAttributes(this);
+            }
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithDurationMissingBaseField {
+        private String id;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbTimeToLiveAttribute(duration = 30, unit = ChronoUnit.DAYS)
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
+        }
+    }
+}

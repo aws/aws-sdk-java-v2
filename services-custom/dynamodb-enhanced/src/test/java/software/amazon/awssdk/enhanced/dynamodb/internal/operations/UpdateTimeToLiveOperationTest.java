@@ -16,6 +16,7 @@
 package software.amazon.awssdk.enhanced.dynamodb.internal.operations;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.any;
@@ -78,10 +79,15 @@ public class UpdateTimeToLiveOperationTest {
                                                                       .build()));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void generateRequest_withoutTtlAnnotation_throwsIllegalArgumentException() {
         UpdateTimeToLiveOperation<FakeItem> updateTimeToLiveOperation = UpdateTimeToLiveOperation.create(true);
 
-        updateTimeToLiveOperation.generateRequest(FakeItem.getTableSchema(), PRIMARY_CONTEXT, null);
+        try {
+            updateTimeToLiveOperation.generateRequest(FakeItem.getTableSchema(), PRIMARY_CONTEXT, null);
+            throw new AssertionError("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            assertThat(e.getMessage(), containsString("No TTL attribute is configured in the table schema"));
+        }
     }
 }

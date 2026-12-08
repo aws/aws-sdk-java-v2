@@ -15,15 +15,13 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.internal.operations;
 
-import static software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension.CUSTOM_METADATA_KEY;
-
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClientExtension;
 import software.amazon.awssdk.enhanced.dynamodb.OperationContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.model.UpdateTimeToLiveEnhancedResponse;
 import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
@@ -54,12 +52,9 @@ public class UpdateTimeToLiveOperation<T> implements TableOperation<T, UpdateTim
     public UpdateTimeToLiveRequest generateRequest(TableSchema<T> tableSchema,
                                                    OperationContext operationContext,
                                                    DynamoDbEnhancedClientExtension extension) {
-        Map<String, ?> customTTLMetadata = tableSchema.tableMetadata()
-                                                      .customMetadataObject(CUSTOM_METADATA_KEY, Map.class).orElse(null);
-        if (customTTLMetadata == null) {
-            throw new IllegalArgumentException("Custom TTL metadata object is null");
-        }
-        String ttlAttributeName = (String) customTTLMetadata.get("attributeName");
+        TimeToLiveAttributeMetadata ttlMetadata = TimeToLiveAttributeMetadata.require(tableSchema.tableMetadata());
+        String ttlAttributeName = TimeToLiveAttributeMetadata.validateMetadataValue(
+            ttlMetadata.attributeName(), "attributeName", String.class);
 
         return UpdateTimeToLiveRequest.builder()
                                       .tableName(operationContext.tableName())

@@ -144,6 +144,6 @@ public class SyncTimeToLiveTableOperationSchemaVariantsTest extends LocalDynamoD
                                                .updateTimeToLive(true))
             .as(schemaType)
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Custom TTL metadata object is null");
+            .hasMessageContaining("No TTL attribute is configured in the table schema");
     }
 }
