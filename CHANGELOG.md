@@ -1,4 +1,48 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.60.2__ __2026-12-08__
+## __AWS Elemental MediaLive__
+  - ### Features
+    - AWS Elemental MediaLive adds motion graphics overlays for Smart crop outputs, letting you render separate HTML graphics on smart-cropped video descriptions.
+
+## __AWS Invoicing__
+  - ### Features
+    - Adds the GetEinvoiceDocument operation, which returns one of your e-invoices as a document in a standard e-invoicing format, and adds the CUSTOM procurement portal option with optional contacts for procurement portal preferences.
+
+## __AWS Lambda__
+  - ### Features
+    - Added ResourceConflictException to the RemovePermission API error list, returned when concurrent policy updates conflict. Added InvalidParameterValueException to the GetAccountSettings API error list, returned when a request is malformed.
+
+## __AWS Resilience Hub V2__
+  - ### Features
+    - AWS Resilience Hub adds resilience scores for services, with configurable weights and thresholds, score history, and the score on each service. It also adds the "Failed to complete" test run status and a reasonCode field explaining why a test run did not pass.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - Improve query parameter parsing performance when converting CRT-signed requests.
+
+## __Amazon Connect Contact Lens__
+  - ### Features
+    - Amazon Connect Contact Lens real-time analysis now returns automated interaction summaries, interaction stage, and DTMF or voice input type for self-service IVR segments.
+
+## __Amazon Elastic VMware Service__
+  - ### Features
+    - Amazon EVS adds support for the i7ie.metal-24xl EC2 bare metal instance type for self-deployed VMware Cloud Foundation environments. This instance type uses local NVMe instance storage with vSAN, like i7i.metal-24xl.
+
+## __Amazon S3 Tables__
+  - ### Features
+    - Adds support for Amazon CloudWatch metrics for S3 Tables replication. PutTableBucketReplication and PutTableReplication now support a metrics configuration for each replication destination, and GetTableBucketReplication and GetTableReplication return it.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds HiddenSpaceFeatures to StudioWebPortalSettings, letting administrators hide the remote access, space templates, and share-with-domain options in SageMaker Studio.
+
+## __Startups__
+  - ### Features
+    - Initial release of the AWS Startups service
+
 # __2.60.1__ __2026-12-07__
 ## __AWS Assurance__
   - ### Features
