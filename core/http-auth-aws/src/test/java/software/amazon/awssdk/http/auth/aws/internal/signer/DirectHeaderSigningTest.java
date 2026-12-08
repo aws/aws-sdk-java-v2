@@ -26,6 +26,8 @@ import static software.amazon.awssdk.http.auth.aws.signer.AwsV4HttpSigner.REGION
 import static software.amazon.awssdk.http.auth.aws.signer.AwsV4HttpSigner.SERVICE_SIGNING_NAME;
 import static software.amazon.awssdk.http.auth.spi.signer.HttpSigner.SIGNING_CLOCK;
 
+import io.reactivex.Flowable;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,17 +44,23 @@ import software.amazon.awssdk.checksums.spi.ChecksumAlgorithm;
 import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.auth.spi.signer.AsyncSignRequest;
+import software.amazon.awssdk.http.auth.spi.signer.BaseSignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.SignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.SignedRequest;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.identity.spi.AwsSessionCredentialsIdentity;
 
 /**
- * Plain header signing runs as one direct sequence in {@link DefaultAwsV4HttpSigner}. These cases check that it produces
- * exactly the request the composed checksummer, header request signer, and payload signer produce.
+ * Plain header signing runs as one direct sequence in {@link DefaultAwsV4HttpSigner#sign}. These cases check that it
+ * produces exactly the request the composed checksummer, header request signer, and payload signer produce, and the
+ * request {@link DefaultAwsV4HttpSigner#signAsync}, which always composes them, produces.
  */
 class DirectHeaderSigningTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-23T12:34:56.789Z"), ZoneOffset.UTC);
+    private static final AwsCredentialsIdentity SESSION_CREDENTIALS =
+        AwsSessionCredentialsIdentity.create("akid", "skid", "session-token");
+    private static final String FIXED_PAYLOAD = "{\"TableName\":\"t\"}";
 
     private static Stream<Arguments> requests() {
         List<AwsCredentialsIdentity> credentials = Arrays.asList(
@@ -78,26 +86,8 @@ class DirectHeaderSigningTest {
     @MethodSource("requests")
     void sign_plainHeaderRequest_matchesComposedSigners(AwsCredentialsIdentity identity, byte[] payload, String protocol,
                                                        boolean payloadSigning) {
-        SdkHttpRequest httpRequest = SdkHttpRequest.builder()
-                                                   .protocol(protocol)
-                                                   .host("dynamodb.us-east-1.amazonaws.com")
-                                                   .encodedPath("/foo/./bar")
-                                                   .method(SdkHttpMethod.POST)
-                                                   .putRawQueryParameter("b", "2")
-                                                   .putRawQueryParameter("a", "x y")
-                                                   .putHeader("Content-Type", "application/x-amz-json-1.0")
-                                                   .putHeader("X-Amz-Target", "DynamoDB_20120810.PutItem")
-                                                   .putHeader("X-Spaced", "  one   two ")
-                                                   .putHeader("User-Agent", "ignored")
-                                                   .build();
-        SignRequest.Builder<AwsCredentialsIdentity> builder = SignRequest.builder(identity)
-                                                                         .request(httpRequest)
-                                                                         .putProperty(REGION_NAME, "us-east-1")
-                                                                         .putProperty(SERVICE_SIGNING_NAME, "dynamodb")
-                                                                         .putProperty(SIGNING_CLOCK, CLOCK)
-                                                                         .putProperty(DOUBLE_URL_ENCODE, true)
-                                                                         .putProperty(NORMALIZE_PATH, true)
-                                                                         .putProperty(PAYLOAD_SIGNING_ENABLED, payloadSigning);
+        SignRequest.Builder<AwsCredentialsIdentity> builder = plainHeaderSigning(SignRequest.builder(identity), protocol,
+                                                                                 payloadSigning);
         ContentStreamProvider provider = payload == null ? null : ContentStreamProvider.fromByteArrayUnsafe(payload);
         if (provider != null) {
             builder.payload(provider);
@@ -110,6 +100,50 @@ class DirectHeaderSigningTest {
         assertThat(direct.request().headers()).isEqualTo(composed.headers());
         assertThat(direct.request().getUri()).isEqualTo(composed.getUri());
         assertThat(direct.payload().orElse(null)).isSameAs(provider);
+    }
+
+    @ParameterizedTest
+    @MethodSource("requests")
+    void signAsync_plainHeaderRequest_matchesSync(AwsCredentialsIdentity identity, byte[] payload, String protocol,
+                                                  boolean payloadSigning) {
+        SignRequest.Builder<AwsCredentialsIdentity> syncBuilder = plainHeaderSigning(SignRequest.builder(identity), protocol,
+                                                                                     payloadSigning);
+        AsyncSignRequest.Builder<AwsCredentialsIdentity> asyncBuilder =
+            plainHeaderSigning(AsyncSignRequest.builder(identity), protocol, payloadSigning);
+        if (payload != null) {
+            syncBuilder.payload(ContentStreamProvider.fromByteArrayUnsafe(payload));
+            asyncBuilder.payload(Flowable.just(ByteBuffer.wrap(payload)));
+        }
+
+        DefaultAwsV4HttpSigner signer = new DefaultAwsV4HttpSigner();
+        SdkHttpRequest sync = signer.sign(syncBuilder.build()).request();
+        SdkHttpRequest async = signer.signAsync(asyncBuilder.build()).join().request();
+
+        assertThat(async.headers()).isEqualTo(sync.headers());
+        assertThat(async.getUri()).isEqualTo(sync.getUri());
+    }
+
+    private static <B extends BaseSignRequest.Builder<B, ?, AwsCredentialsIdentity>> B plainHeaderSigning(
+        B builder, String protocol, boolean payloadSigning) {
+        SdkHttpRequest httpRequest = SdkHttpRequest.builder()
+                                                   .protocol(protocol)
+                                                   .host("dynamodb.us-east-1.amazonaws.com")
+                                                   .encodedPath("/foo/./bar")
+                                                   .method(SdkHttpMethod.POST)
+                                                   .putRawQueryParameter("b", "2")
+                                                   .putRawQueryParameter("a", "x y")
+                                                   .putHeader("Content-Type", "application/x-amz-json-1.0")
+                                                   .putHeader("X-Amz-Target", "DynamoDB_20120810.PutItem")
+                                                   .putHeader("X-Spaced", "  one   two ")
+                                                   .putHeader("User-Agent", "ignored")
+                                                   .build();
+        return builder.request(httpRequest)
+                      .putProperty(REGION_NAME, "us-east-1")
+                      .putProperty(SERVICE_SIGNING_NAME, "dynamodb")
+                      .putProperty(SIGNING_CLOCK, CLOCK)
+                      .putProperty(DOUBLE_URL_ENCODE, true)
+                      .putProperty(NORMALIZE_PATH, true)
+                      .putProperty(PAYLOAD_SIGNING_ENABLED, payloadSigning);
     }
 
     /**
@@ -133,6 +167,33 @@ class DirectHeaderSigningTest {
     @MethodSource("fixedVectors")
     void sign_headerRequest_matchesFixedSignature(String headerName, String headerValue, ChecksumAlgorithm checksumAlgorithm,
                                                   String signedHeaders, String signature) {
+        SignRequest<AwsCredentialsIdentity> request =
+            fixedVectorSigning(SignRequest.builder(SESSION_CREDENTIALS), headerName, headerValue, checksumAlgorithm)
+                .payload(ContentStreamProvider.fromUtf8String(FIXED_PAYLOAD))
+                .build();
+
+        SdkHttpRequest signed = new DefaultAwsV4HttpSigner().sign(request).request();
+
+        assertFixedSignature(signed, signedHeaders, signature);
+    }
+
+    @ParameterizedTest
+    @MethodSource("fixedVectors")
+    void signAsync_headerRequest_matchesFixedSignature(String headerName, String headerValue,
+                                                       ChecksumAlgorithm checksumAlgorithm, String signedHeaders,
+                                                       String signature) {
+        AsyncSignRequest<AwsCredentialsIdentity> request =
+            fixedVectorSigning(AsyncSignRequest.builder(SESSION_CREDENTIALS), headerName, headerValue, checksumAlgorithm)
+                .payload(Flowable.just(ByteBuffer.wrap(FIXED_PAYLOAD.getBytes(StandardCharsets.UTF_8))))
+                .build();
+
+        SdkHttpRequest signed = new DefaultAwsV4HttpSigner().signAsync(request).join().request();
+
+        assertFixedSignature(signed, signedHeaders, signature);
+    }
+
+    private static <B extends BaseSignRequest.Builder<B, ?, AwsCredentialsIdentity>> B fixedVectorSigning(
+        B builder, String headerName, String headerValue, ChecksumAlgorithm checksumAlgorithm) {
         SdkHttpRequest httpRequest = SdkHttpRequest.builder()
                                                    .protocol("https")
                                                    .host("dynamodb.us-east-1.amazonaws.com")
@@ -141,19 +202,17 @@ class DirectHeaderSigningTest {
                                                    .putHeader("Content-Type", "application/x-amz-json-1.0")
                                                    .putHeader(headerName, headerValue)
                                                    .build();
-        SignRequest.Builder<AwsCredentialsIdentity> builder =
-            SignRequest.builder((AwsCredentialsIdentity) AwsSessionCredentialsIdentity.create("akid", "skid", "session-token"))
-                       .request(httpRequest)
-                       .payload(ContentStreamProvider.fromUtf8String("{\"TableName\":\"t\"}"))
-                       .putProperty(REGION_NAME, "us-east-1")
-                       .putProperty(SERVICE_SIGNING_NAME, "dynamodb")
-                       .putProperty(SIGNING_CLOCK, CLOCK);
+        builder.request(httpRequest)
+               .putProperty(REGION_NAME, "us-east-1")
+               .putProperty(SERVICE_SIGNING_NAME, "dynamodb")
+               .putProperty(SIGNING_CLOCK, CLOCK);
         if (checksumAlgorithm != null) {
             builder.putProperty(CHECKSUM_ALGORITHM, checksumAlgorithm);
         }
+        return builder;
+    }
 
-        SdkHttpRequest signed = new DefaultAwsV4HttpSigner().sign(builder.build()).request();
-
+    private static void assertFixedSignature(SdkHttpRequest signed, String signedHeaders, String signature) {
         assertThat(signed.firstMatchingHeader("x-amz-content-sha256"))
             .hasValue("f28af92fc15f446717e10364e12f5128ef4611dfaeb8469b0ca93776dd9d3f5a");
         assertThat(signed.firstMatchingHeader("Authorization"))
