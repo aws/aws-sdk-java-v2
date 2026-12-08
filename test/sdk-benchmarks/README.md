@@ -12,8 +12,7 @@ or measurement time in order to get more reliable data.
 
 New DynamoDB Tier C (mocked pipeline) benchmarks live under
 `software.amazon.awssdk.benchmark.dynamodb.pipeline`. They are **manual-only** and are not
-selected by `BenchmarkRunner` / CI. See **[DYNAMODB.md](DYNAMODB.md)** for context on existing
-Tier A/B coverage, the Tier C inventory, commands, and interpretation notes.
+selected by `BenchmarkRunner` / CI.
 
 There are three ways to run benchmarks.
 
