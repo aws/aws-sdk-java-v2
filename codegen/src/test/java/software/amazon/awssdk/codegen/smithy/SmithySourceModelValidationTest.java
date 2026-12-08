@@ -50,16 +50,17 @@ class SmithySourceModelValidationTest {
 
     @Test
     void unapprovedEventStreamForLegacyService_fails() {
-        assertThatThrownBy(() -> build(eventStreamService("Kinesis", "NewEventStream"), CustomizationConfig.create()))
-            .hasMessageContaining("Encountered a new eventstream for service Kinesis: NewEventStream");
+        assertThatThrownBy(() -> build(eventStreamService("Transcribe Streaming", "NewEventStream"),
+                                       CustomizationConfig.create()))
+            .hasMessageContaining("Encountered a new eventstream for service Transcribe Streaming: NewEventStream");
     }
 
     @Test
     void approvedEventStreamForLegacyService_passes() {
-        IntermediateModel model = build(eventStreamService("Kinesis", "SubscribeToShardEventStream"),
+        IntermediateModel model = build(eventStreamService("Transcribe Streaming", "TranscriptResultStream"),
                                         CustomizationConfig.create());
 
-        assertThat(model.getShapes().get("SubscribeToShardEventStream").isEventStream()).isTrue();
+        assertThat(model.getShapes().get("TranscriptResultStream").isEventStream()).isTrue();
     }
 
     @Test
@@ -96,7 +97,7 @@ class SmithySourceModelValidationTest {
 
     @Test
     void protocolOverride_selectsLegacyCborForTheWholeModel() {
-        IntermediateModel model = build(awsJson("Kinesis"), protocolOverride("cbor"));
+        IntermediateModel model = build(awsJson("Demo"), protocolOverride("cbor"));
 
         assertThat(model.getMetadata().getProtocol()).isEqualTo(Protocol.CBOR);
         assertThat(model.getMetadata().getJsonVersion()).isEqualTo("1.1");
