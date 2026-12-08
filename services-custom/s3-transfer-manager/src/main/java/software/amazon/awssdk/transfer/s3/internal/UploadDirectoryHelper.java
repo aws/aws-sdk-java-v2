@@ -48,6 +48,7 @@ import software.amazon.awssdk.transfer.s3.model.FileUpload;
 import software.amazon.awssdk.transfer.s3.model.UploadDirectoryRequest;
 import software.amazon.awssdk.transfer.s3.model.UploadFileRequest;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.Validate;
@@ -174,7 +175,8 @@ public class UploadDirectoryHelper {
 
         Path confineToRoot = resolveConfineToRoot(uploadDirectoryRequest, uploadFileRequest, followSymbolicLinks, path);
 
-        log.debug(() -> String.format("Sending upload request (%s) for path (%s)", uploadFileRequest, path));
+        log.debug(() -> LogSanitizer.escapeControlCharacters(
+            String.format("Sending upload request (%s) for path (%s)", uploadFileRequest, path)));
         CompletableFuture<CompletedFileUpload> executionFuture =
             uploadFunction.apply(uploadFileRequest, confineToRoot).completionFuture();
         CompletableFuture<CompletedFileUpload> future = executionFuture.whenComplete((r, t) -> {
@@ -235,7 +237,7 @@ public class UploadDirectoryHelper {
             "Skipped uploading %s: %s is already being uploaded to key %s in this request. The delimiter \"%s\" appears in "
             + "a file or directory name, so two files map to the same key. Retrying this request would overwrite that object.",
             path, earlier, key, resolveDelimiter(uploadDirectoryRequest)));
-        log.debug(() -> e.getMessage());
+        log.debug(() -> LogSanitizer.escapeControlCharacters(e.getMessage()));
         failedFileUploads.add(FailedFileUpload.builder()
                                               .exception(e)
                                               .request(uploadFileRequest)
