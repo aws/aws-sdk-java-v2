@@ -99,37 +99,8 @@ public final class CrtHttpRequestConverter {
         }
 
         builder.encodedPath(fullUri.getRawPath());
-        String remainingQuery = fullUri.getRawQuery();
-
         builder.clearQueryParameters();
-        while (remainingQuery != null && !remainingQuery.isEmpty()) {
-            int nextQuery = remainingQuery.indexOf('&');
-            int nextAssign = remainingQuery.indexOf('=');
-            if (nextAssign < nextQuery || (nextAssign >= 0 && nextQuery < 0)) {
-                String queryName = remainingQuery.substring(0, nextAssign);
-                String queryValue = remainingQuery.substring(nextAssign + 1);
-                if (nextQuery >= 0) {
-                    queryValue = remainingQuery.substring(nextAssign + 1, nextQuery);
-                }
-
-                String decodedQueryValue = SdkHttpUtils.urlDecode(queryValue);
-                String decodedQueryName = SdkHttpUtils.urlDecode(queryName);
-                builder.appendRawQueryParameter(decodedQueryName, decodedQueryValue);
-            } else {
-                String queryName = remainingQuery;
-                if (nextQuery >= 0) {
-                    queryName = remainingQuery.substring(0, nextQuery);
-                }
-
-                builder.appendRawQueryParameter(queryName, null);
-            }
-
-            if (nextQuery >= 0) {
-                remainingQuery = remainingQuery.substring(nextQuery + 1);
-            } else {
-                break;
-            }
-        }
+        appendQueryParameters(builder, fullUri.getRawQuery());
 
         return builder.build();
     }
@@ -158,6 +129,35 @@ public final class CrtHttpRequestConverter {
             return "/";
         }
         return sdkEncodedPath;
+    }
+
+    private static void appendQueryParameters(SdkHttpRequest.Builder builder, String rawQuery) {
+        if (rawQuery == null) {
+            return;
+        }
+        int length = rawQuery.length();
+        int start = 0;
+        while (start < length) {
+            int end = rawQuery.indexOf('&', start);
+            if (end < 0) {
+                end = length;
+            }
+            // Search for '=' only within this segment so parsing stays linear in the query length.
+            int assign = -1;
+            for (int i = start; i < end; i++) {
+                if (rawQuery.charAt(i) == '=') {
+                    assign = i;
+                    break;
+                }
+            }
+            if (assign >= 0) {
+                builder.appendRawQueryParameter(SdkHttpUtils.urlDecode(rawQuery.substring(start, assign)),
+                                                SdkHttpUtils.urlDecode(rawQuery.substring(assign + 1, end)));
+            } else {
+                builder.appendRawQueryParameter(rawQuery.substring(start, end), null);
+            }
+            start = end + 1;
+        }
     }
 
     private static String encodedPathFromCrtFormat(String sdkEncodedPath, String crtEncodedPath) {
