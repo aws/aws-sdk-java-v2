@@ -76,6 +76,14 @@ public final class SdkEventLoopGroup {
         this.datagramChannelFactory = ChannelResolver.resolveDatagramChannelFactory(eventLoopGroup);
     }
 
+    SdkEventLoopGroup(EventLoopGroup eventLoopGroup,
+                      ChannelFactory<? extends Channel> channelFactory,
+                      ChannelFactory<? extends DatagramChannel> datagramChannelFactory) {
+        this.eventLoopGroup = Validate.paramNotNull(eventLoopGroup, "eventLoopGroup");
+        this.channelFactory = Validate.paramNotNull(channelFactory, "channelFactory");
+        this.datagramChannelFactory = Validate.paramNotNull(datagramChannelFactory, "datagramChannelFactory");
+    }
+
     /**
      * Create an instance of {@link SdkEventLoopGroup} from the builder
      */
