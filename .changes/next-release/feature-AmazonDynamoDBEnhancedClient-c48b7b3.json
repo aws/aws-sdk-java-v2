@@ -2,5 +2,5 @@
     "type": "feature",
     "category": "Amazon DynamoDB Enhanced Client",
     "contributor": "",
-    "description": "Added support for TimeToLive attributes in DynamoDB Enhanced Client"
+    "description": "Added opt-in TimeToLiveExtension with @DynamoDbTimeToLiveAttribute (including TtlWriteMode), plus describeTimeToLive and updateTimeToLive table APIs."
 }

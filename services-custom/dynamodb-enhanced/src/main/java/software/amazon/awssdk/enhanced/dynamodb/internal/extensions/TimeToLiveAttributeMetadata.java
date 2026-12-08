@@ -19,6 +19,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.enhanced.dynamodb.TableMetadata;
+import software.amazon.awssdk.enhanced.dynamodb.extensions.TtlWriteMode;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.Validate;
 
@@ -35,23 +36,41 @@ public final class TimeToLiveAttributeMetadata {
     private final String baseField;
     private final long duration;
     private final ChronoUnit unit;
+    private final TtlWriteMode writeMode;
 
-    private TimeToLiveAttributeMetadata(String attributeName, String baseField, long duration, ChronoUnit unit) {
+    private TimeToLiveAttributeMetadata(String attributeName,
+                                        String baseField,
+                                        long duration,
+                                        ChronoUnit unit,
+                                        TtlWriteMode writeMode) {
         this.attributeName = attributeName;
         this.baseField = baseField;
         this.duration = duration;
         this.unit = unit;
+        this.writeMode = writeMode;
     }
 
-    public static TimeToLiveAttributeMetadata create(String attributeName, String baseField, long duration, ChronoUnit unit) {
+    public static TimeToLiveAttributeMetadata create(String attributeName,
+                                                     String baseField,
+                                                     long duration,
+                                                     ChronoUnit unit) {
+        return create(attributeName, baseField, duration, unit, TtlWriteMode.ALWAYS);
+    }
+
+    public static TimeToLiveAttributeMetadata create(String attributeName,
+                                                     String baseField,
+                                                     long duration,
+                                                     ChronoUnit unit,
+                                                     TtlWriteMode writeMode) {
         Validate.paramNotNull(attributeName, "attributeName");
         Validate.paramNotNull(unit, "unit");
+        Validate.paramNotNull(writeMode, "writeMode");
         Validate.isTrue(duration >= 0, "duration must not be negative");
         if (duration > 0) {
             Validate.isTrue(StringUtils.isNotBlank(baseField),
                             "baseField must be set when duration is greater than 0");
         }
-        return new TimeToLiveAttributeMetadata(attributeName, baseField == null ? "" : baseField, duration, unit);
+        return new TimeToLiveAttributeMetadata(attributeName, baseField == null ? "" : baseField, duration, unit, writeMode);
     }
 
     public static Optional<TimeToLiveAttributeMetadata> find(TableMetadata tableMetadata) {
@@ -63,18 +82,6 @@ public final class TimeToLiveAttributeMetadata {
             "No TTL attribute is configured in the table schema. "
             + "Use @DynamoDbTimeToLiveAttribute on a Long attribute (or AttributeTags.timeToLiveAttribute(...)) "
             + "to designate the TTL attribute."));
-    }
-
-    public static <T> T validateMetadataValue(Object metadataObject, String description, Class<T> expectedType) {
-        Object value = Validate.notNull(metadataObject, "Custom TTL metadata is missing required value '%s'.", description);
-
-        if (!expectedType.isInstance(value)) {
-            throw new IllegalArgumentException(String.format("Custom TTL metadata '%s' must be of type %s, but was %s.",
-                                                             description, expectedType.getName(),
-                                                             value.getClass().getName()));
-        }
-
-        return expectedType.cast(value);
     }
 
     public String attributeName() {
@@ -91,5 +98,9 @@ public final class TimeToLiveAttributeMetadata {
 
     public ChronoUnit unit() {
         return unit;
+    }
+
+    public TtlWriteMode writeMode() {
+        return writeMode;
     }
 }

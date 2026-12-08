@@ -967,6 +967,12 @@ public interface DynamoDbTable<T> extends MappedTableResource<T> {
      * This operation calls the low-level DynamoDB API {@code UpdateTimeToLive} operation and uses the
      * TTL attribute configured in this table's schema metadata.
      * <p>
+     * This enables or disables <b>table-level</b> TTL for that attribute. It is separate from per-item TTL attribute
+     * value maintenance performed by
+     * {@link software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension}. Writing TTL attribute values on
+     * items does not enable table TTL; this method must be called explicitly. DynamoDB applies enablement asynchronously
+     * and rate-limits how often this setting can be changed.
+     * <p>
      * Example:
      * <pre>
      * {@code

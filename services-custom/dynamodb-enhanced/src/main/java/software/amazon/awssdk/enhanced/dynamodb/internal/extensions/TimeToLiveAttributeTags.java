@@ -28,7 +28,9 @@ public final class TimeToLiveAttributeTags {
     }
 
     public static StaticAttributeTag attributeTagFor(DynamoDbTimeToLiveAttribute annotation) {
-        return TimeToLiveExtension.AttributeTags.timeToLiveAttribute(annotation.baseField(), annotation.duration(),
-                                                                     annotation.unit());
+        return TimeToLiveExtension.AttributeTags.timeToLiveAttribute(annotation.baseField(),
+                                                                     annotation.duration(),
+                                                                     annotation.unit(),
+                                                                     annotation.writeMode());
     }
 }

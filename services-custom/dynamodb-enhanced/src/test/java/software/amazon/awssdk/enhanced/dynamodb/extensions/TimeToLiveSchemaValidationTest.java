@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension.AttributeTags.timeToLiveAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.junit.Test;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
@@ -59,6 +60,18 @@ public class TimeToLiveSchemaValidationTest {
         assertThat(metadata.baseField()).isEqualTo("updatedDate");
         assertThat(metadata.duration()).isZero();
         assertThat(metadata.unit()).isEqualTo(ChronoUnit.SECONDS);
+        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.ALWAYS);
+    }
+
+    @Test
+    public void beanTableSchema_withIfNotExistsWriteMode_storesMetadata() {
+        TableSchema<BeanWithIfNotExistsMode> schema = TableSchema.fromBean(BeanWithIfNotExistsMode.class);
+
+        TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(schema.tableMetadata())
+                                                                          .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.IF_NOT_EXISTS);
+        assertThat(metadata.attributeName()).isEqualTo("expirationDate");
     }
 
     @Test
@@ -185,6 +198,42 @@ public class TimeToLiveSchemaValidationTest {
             public ImmutableWithTwoTtlAttributes build() {
                 return new ImmutableWithTwoTtlAttributes(this);
             }
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithIfNotExistsMode {
+        private String id;
+        private Instant updatedDate;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public Instant getUpdatedDate() {
+            return updatedDate;
+        }
+
+        public void setUpdatedDate(Instant updatedDate) {
+            this.updatedDate = updatedDate;
+        }
+
+        @DynamoDbTimeToLiveAttribute(baseField = "updatedDate",
+                                     duration = 1,
+                                     unit = ChronoUnit.DAYS,
+                                     writeMode = TtlWriteMode.IF_NOT_EXISTS)
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
         }
     }
 

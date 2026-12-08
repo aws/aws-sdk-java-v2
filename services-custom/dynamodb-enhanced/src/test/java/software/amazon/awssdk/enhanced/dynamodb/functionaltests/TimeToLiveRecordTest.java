@@ -17,7 +17,10 @@ package software.amazon.awssdk.enhanced.dynamodb.functionaltests;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.AssertionsForClassTypes;
@@ -32,6 +35,8 @@ import software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithTTL;
 import software.amazon.awssdk.enhanced.dynamodb.internal.client.ExtensionResolver;
 import software.amazon.awssdk.enhanced.dynamodb.model.DescribeTimeToLiveEnhancedResponse;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.TimeToLiveStatus;
 
 public class TimeToLiveRecordTest extends LocalDynamoDbSyncTestBase {
@@ -113,5 +118,33 @@ public class TimeToLiveRecordTest extends LocalDynamoDbSyncTestBase {
         RecordWithTTL afterUpdate = mappedTable.getItem(record);
         assertThat(afterUpdate.getUpdatedDate()).isAfterOrEqualTo(afterPut.getUpdatedDate());
         assertThat(afterUpdate.getExpirationDate()).isEqualTo(originalExpiration);
+    }
+
+    @Test
+    public void updateItem_withTtlOmitted_refreshesTtlUnderAlwaysMode() {
+        String id = "id-refresh";
+        Instant oldBase = Instant.parse("2020-01-01T00:00:00Z");
+        long oldExpiration = oldBase.plus(30, ChronoUnit.DAYS).getEpochSecond();
+
+        Map<String, AttributeValue> seeded = new HashMap<>();
+        seeded.put("id", AttributeValue.builder().s(id).build());
+        seeded.put("attribute", AttributeValue.builder().s("attribute").build());
+        seeded.put("updatedDate", AttributeValue.builder().s(oldBase.toString()).build());
+        seeded.put("expirationDate", AttributeValue.builder().n(Long.toString(oldExpiration)).build());
+        getDynamoDbClient().putItem(PutItemRequest.builder()
+                                                  .tableName(getConcreteTableName("table-name"))
+                                                  .item(seeded)
+                                                  .build());
+
+        RecordWithTTL toUpdate = new RecordWithTTL();
+        toUpdate.setId(id);
+        toUpdate.setAttribute("updated-attribute");
+        toUpdate.setExpirationDate(null);
+        mappedTable.updateItem(r -> r.item(toUpdate).ignoreNulls(true));
+
+        RecordWithTTL afterUpdate = mappedTable.getItem(toUpdate);
+        assertThat(afterUpdate.getExpirationDate()).isEqualTo(
+            afterUpdate.getUpdatedDate().plus(30, ChronoUnit.DAYS).getEpochSecond());
+        assertThat(afterUpdate.getExpirationDate()).isNotEqualTo(oldExpiration);
     }
 }

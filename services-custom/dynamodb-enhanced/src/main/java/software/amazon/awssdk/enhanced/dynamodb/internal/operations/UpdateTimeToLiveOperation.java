@@ -53,13 +53,11 @@ public class UpdateTimeToLiveOperation<T> implements TableOperation<T, UpdateTim
                                                    OperationContext operationContext,
                                                    DynamoDbEnhancedClientExtension extension) {
         TimeToLiveAttributeMetadata ttlMetadata = TimeToLiveAttributeMetadata.require(tableSchema.tableMetadata());
-        String ttlAttributeName = TimeToLiveAttributeMetadata.validateMetadataValue(
-            ttlMetadata.attributeName(), "attributeName", String.class);
 
         return UpdateTimeToLiveRequest.builder()
                                       .tableName(operationContext.tableName())
                                       .timeToLiveSpecification(TimeToLiveSpecification.builder()
-                                                                                      .attributeName(ttlAttributeName)
+                                                                                      .attributeName(ttlMetadata.attributeName())
                                                                                       .enabled(enabled).build())
                                       .build();
     }

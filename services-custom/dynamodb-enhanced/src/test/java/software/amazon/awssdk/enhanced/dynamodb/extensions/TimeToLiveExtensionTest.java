@@ -314,6 +314,231 @@ public class TimeToLiveExtensionTest {
         assertThat(metadata.baseField()).isEqualTo("baseTimestamp");
         assertThat(metadata.duration()).isEqualTo(7L);
         assertThat(metadata.unit()).isEqualTo(ChronoUnit.HOURS);
+        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.ALWAYS);
+    }
+
+    @Test
+    public void timeToLiveAttributeTag_modifyMetadata_storesIfNotExistsWriteMode() {
+        StaticAttributeTag ttlTag = timeToLiveAttribute("baseTimestamp", 7, ChronoUnit.HOURS, TtlWriteMode.IF_NOT_EXISTS);
+        StaticTableMetadata.Builder metadataBuilder = StaticTableMetadata.builder();
+
+        ttlTag.modifyMetadata("expiresAt", AttributeValueType.N).accept(metadataBuilder);
+
+        TimeToLiveAttributeMetadata metadata = metadataBuilder.build()
+                                                              .customMetadataObject(TimeToLiveAttributeMetadata.CUSTOM_METADATA_KEY,
+                                                                                    TimeToLiveAttributeMetadata.class)
+                                                              .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.IF_NOT_EXISTS);
+    }
+
+    @Test
+    public void beforeWrite_alwaysMode_update_recomputesWhenTtlAbsentAndBasePresent() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        long expectedTtl = baseTime.plus(5, ChronoUnit.MINUTES).getEpochSecond();
+
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("id", AttributeValue.builder().s("id-1").build());
+        item.put("baseTimestamp", InstantAsStringAttributeConverter.create().transformFrom(baseTime));
+
+        WriteModification result = extension.beforeWrite(defaultContext(item, TAGGED_TTL_SCHEMA, OperationName.UPDATE_ITEM));
+
+        assertThat(result.updateExpression()).isNull();
+        assertThat(result.transformedItem()).containsEntry("expiresAt",
+                                                           AttributeValue.builder().n(String.valueOf(expectedTtl)).build());
+    }
+
+    @Test
+    public void beforeWrite_ifNotExistsMode_update_emitsIfNotExistsExpression() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        long expectedTtl = baseTime.plus(5, ChronoUnit.MINUTES).getEpochSecond();
+
+        WriteModification result = beforeWriteWithCustomMetadata("expiresAt",
+                                                                 "baseTimestamp",
+                                                                 baseTime,
+                                                                 InstantAsStringAttributeConverter.create(),
+                                                                 5,
+                                                                 ChronoUnit.MINUTES,
+                                                                 TtlWriteMode.IF_NOT_EXISTS,
+                                                                 OperationName.UPDATE_ITEM);
+
+        assertThat(result.transformedItem()).isNull();
+        assertThat(result.updateExpression()).isNotNull();
+        assertThat(result.updateExpression().setActions()).hasSize(1);
+        assertThat(result.updateExpression().setActions().get(0).value()).contains("if_not_exists");
+        assertThat(result.updateExpression().setActions().get(0).expressionValues().values())
+            .contains(AttributeValue.builder().n(String.valueOf(expectedTtl)).build());
+    }
+
+    @Test
+    public void timeToLiveAttributeTag_rejectsNullWriteMode() {
+        assertThatThrownBy(() -> timeToLiveAttribute("baseTimestamp", 5, ChronoUnit.MINUTES, null))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("writeMode");
+    }
+
+    @Test
+    public void timeToLiveAttributeTag_rejectsNullUnit() {
+        assertThatThrownBy(() -> timeToLiveAttribute("baseTimestamp", 5, null, TtlWriteMode.ALWAYS))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("unit");
+    }
+
+    @Test
+    public void beforeWrite_ifNotExistsMode_put_writesTtlToTransformedItem() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        long expectedTtl = baseTime.plus(5, ChronoUnit.MINUTES).getEpochSecond();
+
+        WriteModification result = beforeWriteWithCustomMetadata("expiresAt",
+                                                                 "baseTimestamp",
+                                                                 baseTime,
+                                                                 InstantAsStringAttributeConverter.create(),
+                                                                 5,
+                                                                 ChronoUnit.MINUTES,
+                                                                 TtlWriteMode.IF_NOT_EXISTS,
+                                                                 OperationName.PUT_ITEM);
+
+        assertThat(result.updateExpression()).isNull();
+        assertThat(result.transformedItem()).containsEntry("expiresAt",
+                                                           AttributeValue.builder().n(String.valueOf(expectedTtl)).build());
+    }
+
+    @Test
+    public void beforeWrite_withExplicitNullTtl_returnsNoTransformation_forBothModes() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("id", AttributeValue.builder().s("id-1").build());
+        item.put("baseTimestamp", InstantAsStringAttributeConverter.create().transformFrom(baseTime));
+        item.put("expiresAt", AttributeValue.builder().nul(true).build());
+
+        for (TtlWriteMode mode : TtlWriteMode.values()) {
+            for (OperationName operationName : new OperationName[] {OperationName.PUT_ITEM, OperationName.UPDATE_ITEM}) {
+                WriteModification result = beforeWriteWithItemMap(item,
+                                                                  "expiresAt",
+                                                                  "baseTimestamp",
+                                                                  InstantAsStringAttributeConverter.create(),
+                                                                  5,
+                                                                  ChronoUnit.MINUTES,
+                                                                  mode,
+                                                                  operationName);
+                assertThat(result.transformedItem())
+                    .withFailMessage("Expected no transform for mode=%s op=%s", mode, operationName)
+                    .isNull();
+                assertThat(result.updateExpression()).isNull();
+            }
+        }
+    }
+
+    @Test
+    public void beforeWrite_withNullBaseAttributeValue_returnsNoTransformation_forBothModes() {
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("id", AttributeValue.builder().s("id-1").build());
+        item.put("baseTimestamp", AttributeValue.builder().nul(true).build());
+
+        for (TtlWriteMode mode : TtlWriteMode.values()) {
+            for (OperationName operationName : new OperationName[] {OperationName.PUT_ITEM, OperationName.UPDATE_ITEM}) {
+                WriteModification result = beforeWriteWithItemMap(item,
+                                                                  "expiresAt",
+                                                                  "baseTimestamp",
+                                                                  InstantAsStringAttributeConverter.create(),
+                                                                  5,
+                                                                  ChronoUnit.MINUTES,
+                                                                  mode,
+                                                                  operationName);
+                assertThat(result.transformedItem())
+                    .withFailMessage("Expected no transform for mode=%s op=%s", mode, operationName)
+                    .isNull();
+                assertThat(result.updateExpression()).isNull();
+            }
+        }
+    }
+
+    @Test
+    public void beforeWrite_manualNonNullTtl_returnsNoTransformation_forBothModesAndOperations() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("id", AttributeValue.builder().s("id-1").build());
+        item.put("baseTimestamp", InstantAsStringAttributeConverter.create().transformFrom(baseTime));
+        item.put("expiresAt", AttributeValue.builder().n("999").build());
+
+        for (TtlWriteMode mode : TtlWriteMode.values()) {
+            for (OperationName operationName : new OperationName[] {OperationName.PUT_ITEM, OperationName.UPDATE_ITEM}) {
+                WriteModification result = beforeWriteWithItemMap(item,
+                                                                  "expiresAt",
+                                                                  "baseTimestamp",
+                                                                  InstantAsStringAttributeConverter.create(),
+                                                                  5,
+                                                                  ChronoUnit.MINUTES,
+                                                                  mode,
+                                                                  operationName);
+                assertThat(result.transformedItem()).isNull();
+                assertThat(result.updateExpression()).isNull();
+            }
+        }
+    }
+
+    @Test
+    public void beforeWrite_ttlAbsentAndBaseAbsent_returnsNoTransformation_forBothModes() {
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("id", AttributeValue.builder().s("id-1").build());
+
+        for (TtlWriteMode mode : TtlWriteMode.values()) {
+            WriteModification result = beforeWriteWithItemMap(item,
+                                                              "expiresAt",
+                                                              "baseTimestamp",
+                                                              InstantAsStringAttributeConverter.create(),
+                                                              5,
+                                                              ChronoUnit.MINUTES,
+                                                              mode,
+                                                              OperationName.UPDATE_ITEM);
+            assertThat(result.transformedItem()).isNull();
+            assertThat(result.updateExpression()).isNull();
+        }
+    }
+
+    @Test
+    public void beforeWrite_unsupportedOperationName_returnsNoTransformation() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        WriteModification result = beforeWriteWithCustomMetadata("expiresAt",
+                                                                 "baseTimestamp",
+                                                                 baseTime,
+                                                                 InstantAsStringAttributeConverter.create(),
+                                                                 5,
+                                                                 ChronoUnit.MINUTES,
+                                                                 TtlWriteMode.ALWAYS,
+                                                                 OperationName.BATCH_WRITE_ITEM);
+
+        assertThat(result.transformedItem()).isNull();
+        assertThat(result.updateExpression()).isNull();
+    }
+
+    @Test
+    public void beforeWrite_missingBaseFieldConverter_throwsDescriptiveException() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("baseTimestamp", InstantAsStringAttributeConverter.create().transformFrom(baseTime));
+
+        TimeToLiveAttributeMetadata metadata =
+            TimeToLiveAttributeMetadata.create("expiresAt", "baseTimestamp", 5, ChronoUnit.MINUTES, TtlWriteMode.ALWAYS);
+
+        TableMetadata tableMetadata = mock(TableMetadata.class);
+        when(tableMetadata.customMetadataObject(TimeToLiveAttributeMetadata.CUSTOM_METADATA_KEY,
+                                                TimeToLiveAttributeMetadata.class))
+            .thenReturn(Optional.of(metadata));
+
+        TableSchema tableSchema = mock(TableSchema.class);
+        when(tableSchema.converterForAttribute("baseTimestamp")).thenReturn(null);
+
+        DynamoDbExtensionContext.BeforeWrite context = mock(DynamoDbExtensionContext.BeforeWrite.class);
+        when(context.items()).thenReturn(item);
+        when(context.tableMetadata()).thenReturn(tableMetadata);
+        when(context.tableSchema()).thenReturn(tableSchema);
+        when(context.operationName()).thenReturn(OperationName.PUT_ITEM);
+
+        assertThatThrownBy(() -> extension.beforeWrite(context))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("baseField")
+            .hasMessageContaining("baseTimestamp");
     }
 
     @Test
@@ -398,10 +623,24 @@ public class TimeToLiveExtensionTest {
                                                                 AttributeConverter<T> converter,
                                                                 long duration,
                                                                 ChronoUnit unit) {
-        return beforeWriteWithMetadata(TimeToLiveAttributeMetadata.create(ttlAttributeName, baseFieldName, duration, unit),
-                                       baseFieldName,
-                                       baseFieldValue,
-                                       converter);
+        return beforeWriteWithCustomMetadata(ttlAttributeName, baseFieldName, baseFieldValue, converter, duration, unit,
+                                             TtlWriteMode.ALWAYS, OperationName.PUT_ITEM);
+    }
+
+    private <T> WriteModification beforeWriteWithCustomMetadata(String ttlAttributeName,
+                                                                String baseFieldName,
+                                                                T baseFieldValue,
+                                                                AttributeConverter<T> converter,
+                                                                long duration,
+                                                                ChronoUnit unit,
+                                                                TtlWriteMode writeMode,
+                                                                OperationName operationName) {
+        return beforeWriteWithMetadata(
+            TimeToLiveAttributeMetadata.create(ttlAttributeName, baseFieldName, duration, unit, writeMode),
+            baseFieldName,
+            baseFieldValue,
+            converter,
+            operationName);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -409,9 +648,42 @@ public class TimeToLiveExtensionTest {
                                                           String baseFieldName,
                                                           T baseFieldValue,
                                                           AttributeConverter<T> converter) {
+        return beforeWriteWithMetadata(customMetadata, baseFieldName, baseFieldValue, converter, OperationName.PUT_ITEM);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private <T> WriteModification beforeWriteWithMetadata(TimeToLiveAttributeMetadata customMetadata,
+                                                          String baseFieldName,
+                                                          T baseFieldValue,
+                                                          AttributeConverter<T> converter,
+                                                          OperationName operationName) {
         Map<String, AttributeValue> item = new HashMap<>();
         item.put(baseFieldName, converter.transformFrom(baseFieldValue));
+        return beforeWriteWithItemMap(item, customMetadata, baseFieldName, converter, operationName);
+    }
 
+    private <T> WriteModification beforeWriteWithItemMap(Map<String, AttributeValue> item,
+                                                         String ttlAttributeName,
+                                                         String baseFieldName,
+                                                         AttributeConverter<T> converter,
+                                                         long duration,
+                                                         ChronoUnit unit,
+                                                         TtlWriteMode writeMode,
+                                                         OperationName operationName) {
+        return beforeWriteWithItemMap(
+            item,
+            TimeToLiveAttributeMetadata.create(ttlAttributeName, baseFieldName, duration, unit, writeMode),
+            baseFieldName,
+            converter,
+            operationName);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private <T> WriteModification beforeWriteWithItemMap(Map<String, AttributeValue> item,
+                                                         TimeToLiveAttributeMetadata customMetadata,
+                                                         String baseFieldName,
+                                                         AttributeConverter<T> converter,
+                                                         OperationName operationName) {
         TableMetadata tableMetadata = mock(TableMetadata.class);
         when(tableMetadata.customMetadataObject(TimeToLiveAttributeMetadata.CUSTOM_METADATA_KEY,
                                                 TimeToLiveAttributeMetadata.class))
@@ -424,6 +696,7 @@ public class TimeToLiveExtensionTest {
         when(context.items()).thenReturn(item);
         when(context.tableMetadata()).thenReturn(tableMetadata);
         when(context.tableSchema()).thenReturn(tableSchema);
+        when(context.operationName()).thenReturn(operationName);
 
         return extension.beforeWrite(context);
     }
@@ -434,11 +707,17 @@ public class TimeToLiveExtensionTest {
     }
 
     private DynamoDbExtensionContext.BeforeWrite defaultContext(Map<String, AttributeValue> item, TableSchema<?> tableSchema) {
+        return defaultContext(item, tableSchema, OperationName.PUT_ITEM);
+    }
+
+    private DynamoDbExtensionContext.BeforeWrite defaultContext(Map<String, AttributeValue> item,
+                                                                TableSchema<?> tableSchema,
+                                                                OperationName operationName) {
         return DefaultDynamoDbExtensionContext.builder()
                                               .items(item)
                                               .tableSchema(tableSchema)
                                               .tableMetadata(tableSchema.tableMetadata())
-                                              .operationName(OperationName.UPDATE_ITEM)
+                                              .operationName(operationName)
                                               .operationContext(PRIMARY_CONTEXT)
                                               .build();
     }
@@ -512,9 +791,9 @@ public class TimeToLiveExtensionTest {
         try {
             java.lang.reflect.Constructor<TimeToLiveAttributeMetadata> constructor =
                 TimeToLiveAttributeMetadata.class.getDeclaredConstructor(String.class, String.class, long.class,
-                                                                         ChronoUnit.class);
+                                                                         ChronoUnit.class, TtlWriteMode.class);
             constructor.setAccessible(true);
-            return constructor.newInstance(attributeName, baseField, duration, unit);
+            return constructor.newInstance(attributeName, baseField, duration, unit, TtlWriteMode.ALWAYS);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
