@@ -328,27 +328,23 @@ public class S3PresignerIntegrationTest {
         S3TestUtils.addCleanupTask(S3PresignerIntegrationTest.class,
                                    () -> abortMultipartUploadIfExists(objectKey, create.uploadId()));
 
-        try {
-            client.uploadPart(uploadPartRequest(objectKey, create), RequestBody.fromString(testObjectContent));
+        client.uploadPart(uploadPartRequest(objectKey, create), RequestBody.fromString(testObjectContent));
 
-            PresignedGetPartRequest presigned =
-                presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
-                                              .getPartRequest(g -> g.bucket(testBucket)
-                                                                    .key(objectKey)
-                                                                    .uploadId(create.uploadId())
-                                                                    .partNumber(1)));
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                          .getPartRequest(g -> g.bucket(testBucket)
+                                                                .key(objectKey)
+                                                                .uploadId(create.uploadId())
+                                                                .partNumber(1)));
 
-            HttpExecuteResponse response = execute(presigned, null);
+        HttpExecuteResponse response = execute(presigned, null);
 
-            assertThat(response.httpResponse().isSuccessful()).isTrue();
-            assertThat(response.httpResponse().firstMatchingHeader("x-amz-multipart-upload-status"))
-                .contains("IN_PROGRESS");
-            assertThat(response.responseBody()).isPresent();
-            try (InputStream responseStream = response.responseBody().get()) {
-                assertThat(IoUtils.toUtf8String(responseStream)).isEqualTo(testObjectContent);
-            }
-        } finally {
-            abortMultipartUploadIfExists(objectKey, create.uploadId());
+        assertThat(response.httpResponse().isSuccessful()).isTrue();
+        assertThat(response.httpResponse().firstMatchingHeader("x-amz-multipart-upload-status"))
+            .contains("IN_PROGRESS");
+        assertThat(response.responseBody()).isPresent();
+        try (InputStream responseStream = response.responseBody().get()) {
+            assertThat(IoUtils.toUtf8String(responseStream)).isEqualTo(testObjectContent);
         }
     }
 

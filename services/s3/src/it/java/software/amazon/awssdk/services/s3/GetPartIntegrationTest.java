@@ -22,9 +22,9 @@ import static software.amazon.awssdk.testutils.service.S3BucketUtils.temporaryBu
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.model.ChecksumAlgorithm;
@@ -45,18 +45,23 @@ public class GetPartIntegrationTest extends S3IntegrationTestBase {
     private static final byte[] SECOND_PART_CONTENT = repeatedBytes(1024, (byte) 'b');
     private static final byte[] RANGE_PART_CONTENT = "0123456789".getBytes(StandardCharsets.UTF_8);
 
-    @BeforeClass
-    public static void setUpFixture() {
+    @BeforeAll
+    static void setUpFixture() throws Exception {
+        S3IntegrationTestBase.setUp();
         createBucket(BUCKET);
     }
 
-    @AfterClass
-    public static void tearDownFixture() {
-        deleteBucketAndAllContents(BUCKET);
+    @AfterAll
+    static void tearDownFixture() {
+        try {
+            deleteBucketAndAllContents(BUCKET);
+        } finally {
+            S3IntegrationTestBase.cleanUpResources();
+        }
     }
 
     @Test
-    public void getPart_beforeAndAfterCompletion_returnsExpectedPartsAndMetadata() {
+    void getPart_beforeAndAfterCompletion_returnsExpectedPartsAndMetadata() {
         String key = uniqueKey("get-part-before-and-after-completion");
         CreateMultipartUploadResponse createResponse =
             s3.createMultipartUpload(r -> r.bucket(BUCKET)
@@ -98,12 +103,12 @@ public class GetPartIntegrationTest extends S3IntegrationTestBase {
                        secondUpload.checksumCRC32(),
                        MultipartUploadStatus.COMPLETED);
         } finally {
-            cleanUpUpload(key, uploadId);
+            cleanUpUploadAndObject(key, uploadId);
         }
     }
 
     @Test
-    public void getPart_withRange_returnsRequestedBytesAndContentRange() {
+    void getPart_withRange_returnsRequestedBytesAndContentRange() {
         String key = uniqueKey("get-part-range");
         CreateMultipartUploadResponse createResponse =
             s3.createMultipartUpload(r -> r.bucket(BUCKET).key(key));
@@ -122,12 +127,12 @@ public class GetPartIntegrationTest extends S3IntegrationTestBase {
             assertThat(response.asByteArray()).containsExactly(Arrays.copyOfRange(RANGE_PART_CONTENT, 2, 6));
             assertThat(response.response().contentRange()).isEqualTo("bytes 2-5/10");
         } finally {
-            cleanUpUpload(key, uploadId);
+            abortMultipartUploadIfExists(key, uploadId);
         }
     }
 
     @Test
-    public void getPart_withMissingPart_throwsNoSuchPartException() {
+    void getPart_withMissingPart_throwsNoSuchPartException() {
         String key = uniqueKey("get-part-missing-part");
         CreateMultipartUploadResponse createResponse =
             s3.createMultipartUpload(r -> r.bucket(BUCKET).key(key));
@@ -146,7 +151,7 @@ public class GetPartIntegrationTest extends S3IntegrationTestBase {
             assertThatThrownBy(() -> s3.getPartAsBytes(request))
                 .isInstanceOf(NoSuchPartException.class);
         } finally {
-            cleanUpUpload(key, uploadId);
+            abortMultipartUploadIfExists(key, uploadId);
         }
     }
 
@@ -187,12 +192,18 @@ public class GetPartIntegrationTest extends S3IntegrationTestBase {
         assertThat(response.response().multipartUploadStatus()).isEqualTo(expectedStatus);
     }
 
-    private static void cleanUpUpload(String key, String uploadId) {
+    private static void cleanUpUploadAndObject(String key, String uploadId) {
+        try {
+            abortMultipartUploadIfExists(key, uploadId);
+        } finally {
+            s3.deleteObject(r -> r.bucket(BUCKET).key(key));
+        }
+    }
+
+    private static void abortMultipartUploadIfExists(String key, String uploadId) {
         try {
             s3.abortMultipartUpload(r -> r.bucket(BUCKET).key(key).uploadId(uploadId));
         } catch (NoSuchUploadException ignored) {
-        } finally {
-            s3.deleteObject(r -> r.bucket(BUCKET).key(key));
         }
     }
 
