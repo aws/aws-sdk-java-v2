@@ -477,6 +477,7 @@
         <module>assurance</module>
         <module>context</module>
         <module>partnercentralanalytics</module>
+        <module>startups</module>
     </modules>
     <description>The AWS Java SDK services</description>
     <url>https://aws.amazon.com/sdkforjava</url>
