@@ -13,14 +13,13 @@
  * permissions and limitations under the License.
  */
 
-package software.amazon.awssdk.utils.internal.proxy;
+package software.amazon.awssdk.utils;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
-import software.amazon.awssdk.annotations.SdkInternalApi;
-import software.amazon.awssdk.utils.StringUtils;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 
 /**
  * Matches request host names against non-proxy host entries without using regular expressions.
@@ -31,7 +30,7 @@ import software.amazon.awssdk.utils.StringUtils;
  * property or the {@code NO_PROXY} environment variable is turned back into {@code *}. Matching never backtracks. Its worst
  * case is proportional to the host length times the entry length.
  */
-@SdkInternalApi
+@SdkProtectedApi
 public final class NonProxyHostMatcher {
 
     private static final String WILDCARD = "*";
