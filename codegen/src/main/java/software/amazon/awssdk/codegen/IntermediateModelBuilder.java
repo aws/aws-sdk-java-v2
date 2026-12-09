@@ -69,12 +69,14 @@ public class IntermediateModelBuilder {
     private final EndpointRuleSetModel endpointRuleSet;
     private final EndpointTestSuiteModel endpointTestSuiteModel;
     private final EndpointBddModel endpointBddModel;
+    private ShapeNameCollisionChecker shapeNameCollisionChecker;
 
     public IntermediateModelBuilder(C2jModels models) {
         this.customConfig = models.customizationConfig();
         this.service = models.serviceModel();
         this.namingStrategy = new DefaultNamingStrategy(service, customConfig);
         this.typeUtils = new TypeUtils(namingStrategy);
+        this.shapeNameCollisionChecker = new ShapeNameCollisionChecker(customConfig);
         this.shapeProcessors = createShapeProcessors();
         this.paginators = models.paginatorsModel();
         this.waiters = models.waitersModel();
@@ -105,6 +107,7 @@ public class IntermediateModelBuilder {
         customization.preprocess(service);
 
         Map<String, ShapeModel> shapes = new HashMap<>();
+        shapeNameCollisionChecker = new ShapeNameCollisionChecker(customConfig);
 
         Map<String, OperationModel> operations = new TreeMap<>(new AddOperations(this).constructOperations());
 
@@ -130,9 +133,16 @@ public class IntermediateModelBuilder {
         }
 
         for (IntermediateModelShapeProcessor processor : shapeProcessors) {
-            shapes.putAll(processor.process(Collections.unmodifiableMap(operations),
-                                            Collections.unmodifiableMap(shapes)));
+            Map<String, ShapeModel> processedShapes = processor.process(Collections.unmodifiableMap(operations),
+                                                                        Collections.unmodifiableMap(shapes));
+            processedShapes.forEach((javaClassName, shape) -> {
+                if (shapes.putIfAbsent(javaClassName, shape) != null) {
+                    throw new IllegalStateException("Shape processor " + processor.getClass().getSimpleName()
+                                                    + " would replace the existing shape " + javaClassName);
+                }
+            });
         }
+        shapeNameCollisionChecker.validateAllowedCollisions();
 
         // Remove deprecated operations and their paginators
         operations.entrySet().removeIf(e -> customConfig.getDeprecatedOperations().contains(e.getKey()));
@@ -323,6 +333,10 @@ public class IntermediateModelBuilder {
 
     public CustomizationConfig getCustomConfig() {
         return customConfig;
+    }
+
+    ShapeNameCollisionChecker getShapeNameCollisionChecker() {
+        return shapeNameCollisionChecker;
     }
 
     public ServiceModel getService() {

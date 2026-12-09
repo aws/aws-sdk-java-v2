@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Fail code generation when two shapes or operations in a service model map to the same Java class name, instead of silently dropping one of them. Use the `allowedShapeNameCollisions` customization to choose which of two colliding exception shapes is generated."
+}

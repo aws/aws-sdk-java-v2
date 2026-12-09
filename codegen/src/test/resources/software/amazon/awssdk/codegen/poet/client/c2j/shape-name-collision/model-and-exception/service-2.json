@@ -1,0 +1,53 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2010-05-08",
+    "endpointPrefix": "shape-name-collision",
+    "protocol": "rest-json",
+    "serviceFullName": "Shape Name Collision Service",
+    "serviceId": "ShapeNameCollisionService",
+    "signatureVersion": "v4",
+    "uid": "shape-name-collision-2010-05-08"
+  },
+  "operations": {
+    "Ping": {
+      "name": "Ping",
+      "http": {
+        "method": "POST",
+        "requestUri": "/"
+      },
+      "input": {
+        "shape": "PingInput"
+      },
+      "errors": [
+        {
+          "shape": "ThrottledFault"
+        }
+      ]
+    }
+  },
+  "shapes": {
+    "PingInput": {
+      "type": "structure",
+      "members": {
+        "Details": {
+          "shape": "ThrottledException"
+        }
+      }
+    },
+    "ThrottledException": {
+      "type": "structure",
+      "members": {}
+    },
+    "ThrottledFault": {
+      "type": "structure",
+      "members": {},
+      "error": {
+        "code": "Throttled",
+        "httpStatusCode": 400,
+        "senderFault": true
+      },
+      "exception": true
+    }
+  }
+}
