@@ -292,14 +292,6 @@
                         </artifactSet>
                         <filters>
                             <filter>
-                                <artifact>*:*</artifact>
-                                <!-- Dependency descriptors refer to packages removed by relocation. -->
-                                <excludes>
-                                    <exclude>module-info.class</exclude>
-                                    <exclude>META-INF/versions/*/module-info.class</exclude>
-                                </excludes>
-                            </filter>
-                            <filter>
                                 <artifact>com.github.ben-manes.caffeine:caffeine</artifact>
                                 <excludes>
                                     <exclude>META-INF/jandex.idx</exclude>
@@ -335,9 +327,6 @@
                                 <shadedPattern>software.amazon.awssdk.thirdparty.com.google.errorprone</shadedPattern>
                             </relocation>
                         </relocations>
-                        <transformers>
-                            <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
-                        </transformers>
                         <shadedArtifactAttached>false</shadedArtifactAttached>
                         <createDependencyReducedPom>true</createDependencyReducedPom>
                         <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml
