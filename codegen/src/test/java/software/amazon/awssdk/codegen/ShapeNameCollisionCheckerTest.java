@@ -45,7 +45,7 @@ public class ShapeNameCollisionCheckerTest {
             .hasMessageContaining("Java class name 'LimitExceededException'")
             .hasMessageContaining("renameShapes")
             .hasMessageContaining("map 'LimitExceededException' to the name of the exception shape to generate (for example "
-                                  + "'LimitExceededFault') in the allowedShapeNameCollisions customization")
+                                  + "'LimitExceededException') in the allowedShapeNameCollisions customization")
             .hasMessageContaining("can change the error code");
     }
 

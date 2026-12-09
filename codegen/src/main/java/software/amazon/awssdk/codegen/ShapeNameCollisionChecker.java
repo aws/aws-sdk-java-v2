@@ -125,7 +125,7 @@ final class ShapeNameCollisionChecker {
         }
         if (allowable) {
             fixes.add(String.format("map '%s' to the name of the exception shape to generate (for example '%s') in the "
-                                    + "allowedShapeNameCollisions customization", javaClassName, existing.c2jName));
+                                    + "allowedShapeNameCollisions customization", javaClassName, incoming.c2jName));
         }
 
         StringBuilder message = new StringBuilder(String.format(
