@@ -256,8 +256,15 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
 
         mappableProperties.forEach(propertyDescriptor -> {
             DynamoDbFlatten dynamoDbFlatten = getPropertyAnnotation(propertyDescriptor, DynamoDbFlatten.class);
+            DynamoDbTimeToLiveAttribute ttlAnnotation = getPropertyAnnotation(propertyDescriptor,
+                                                                              DynamoDbTimeToLiveAttribute.class);
 
             if (dynamoDbFlatten != null) {
+                if (ttlAnnotation != null) {
+                    throw new IllegalArgumentException(
+                        "@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property. "
+                        + "Annotate a Long attribute on the flattened type or on the parent bean instead.");
+                }
                 Type returnType = propertyDescriptor.getReadMethod().getGenericReturnType();
                 if (isValidFlattenMapType(returnType)) {
                     // Map flattening
@@ -285,12 +292,10 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
 
                 addTagsToAttribute(attributeBuilder, propertyDescriptor);
                 attributes.add(attributeBuilder.build());
-            }
 
-            DynamoDbTimeToLiveAttribute ttlAnnotation = getPropertyAnnotation(propertyDescriptor,
-                                                                              DynamoDbTimeToLiveAttribute.class);
-            if (ttlAnnotation != null) {
-                ttlAttributesCount.getAndIncrement();
+                if (ttlAnnotation != null) {
+                    ttlAttributesCount.getAndIncrement();
+                }
             }
         });
 
@@ -298,7 +303,7 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
 
         if (ttlAttributesCount.intValue() > 1) {
             throw new IllegalArgumentException(
-                "A @DynamoDbBean class could have maximum one @DynamoDbTimeToLiveAttribute.");
+                "A @DynamoDbBean class can have at most one @DynamoDbTimeToLiveAttribute.");
         }
 
         return builder.build(context);

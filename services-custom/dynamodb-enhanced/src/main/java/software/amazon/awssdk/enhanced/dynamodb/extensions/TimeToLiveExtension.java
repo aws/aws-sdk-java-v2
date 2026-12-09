@@ -32,6 +32,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
+import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.enhanced.dynamodb.AttributeConverter;
@@ -98,16 +99,15 @@ import software.amazon.awssdk.utils.Validate;
  * Batch and transact put/update requests invoke this extension through {@code PutItemOperation} /
  * {@code UpdateItemOperation}, so the effective operation name is {@code PUT_ITEM} or {@code UPDATE_ITEM}. Soft
  * {@link TtlWriteMode#IF_NOT_EXISTS} semantics therefore apply to nested update actions the same way as standalone
- * {@code updateItem}. Unsupported operation names are ignored (no TTL transformation).
+ * {@code updateItem}. Unsupported operation names are ignored (no TTL transformation). Register this extension at most
+ * once; the enhanced client builder collapses duplicate {@code TimeToLiveExtension} registrations to the first
+ * occurrence.
  * <p>
  * LocalDate and LocalDateTime base fields are interpreted as UTC. A Long base field is treated as epoch seconds.
  * Calendar units such as {@link ChronoUnit#MONTHS} and {@link ChronoUnit#YEARS} are supported via UTC
  * {@link OffsetDateTime} arithmetic.
  *
- * <p>Maintainer: replace {@code @since} with the AWS SDK for Java v2 version that first ships this API before release.
- *
  * @see TtlWriteMode
- * @since 2.45.0
  */
 @SdkPublicApi
 @ThreadSafe
@@ -118,11 +118,18 @@ public final class TimeToLiveExtension implements DynamoDbEnhancedClientExtensio
     private TimeToLiveExtension() {
     }
 
+    /**
+     * Creates a builder for {@link TimeToLiveExtension}.
+     *
+     * @return a new builder
+     */
     public static TimeToLiveExtension.Builder builder() {
         return new TimeToLiveExtension.Builder();
     }
 
     /**
+     * Creates a {@link TimeToLiveExtension} with default settings.
+     *
      * @return a new {@link TimeToLiveExtension}
      */
     public static TimeToLiveExtension create() {
@@ -185,7 +192,8 @@ public final class TimeToLiveExtension implements DynamoDbEnhancedClientExtensio
 
         if (writeMode == TtlWriteMode.IF_NOT_EXISTS && context.operationName() == OperationName.UPDATE_ITEM) {
             // TTL is absent from the request map (manual values already returned above), so only emit
-            // if_not_exists; do not also place TTL on transformedItem.
+            // if_not_exists; do not also place TTL on transformedItem (that would add a plain SET for the
+            // same path and produce overlapping update-expression paths).
             return WriteModification.builder()
                                     .updateExpression(createIfNotExistsUpdateExpression(ttlAttributeName, ttlAttributeValue))
                                     .build();
@@ -255,15 +263,27 @@ public final class TimeToLiveExtension implements DynamoDbEnhancedClientExtensio
             + ". Supported types: Instant, OffsetDateTime, ZonedDateTime, LocalDateTime, LocalDate, Long.");
     }
 
+    /**
+     * Builder for {@link TimeToLiveExtension}.
+     */
+    @NotThreadSafe
     public static final class Builder {
         private Builder() {
         }
 
+        /**
+         * Builds a {@link TimeToLiveExtension}.
+         *
+         * @return a new {@link TimeToLiveExtension}
+         */
         public TimeToLiveExtension build() {
             return new TimeToLiveExtension();
         }
     }
 
+    /**
+     * Static attribute tags for designating a Time-To-Live attribute on a {@code StaticTableSchema}.
+     */
     public static final class AttributeTags {
         private AttributeTags() {
         }

@@ -29,11 +29,8 @@ import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbT
  * omitted ({@code ignoreNulls=true}), so auto-computation still runs. On update, omit the attribute (for example with
  * {@code ignoreNulls(true)}) to allow auto-computation; an explicit null typically removes the stored TTL.
  *
- * <p>Maintainer: replace {@code @since} with the AWS SDK for Java v2 version that first ships this API before release.
- *
  * @see DynamoDbTimeToLiveAttribute#writeMode()
  * @see TimeToLiveExtension
- * @since 2.45.0
  */
 @SdkPublicApi
 @ThreadSafe

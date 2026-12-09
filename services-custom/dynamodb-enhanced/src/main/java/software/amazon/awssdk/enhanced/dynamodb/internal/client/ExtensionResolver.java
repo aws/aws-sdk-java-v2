@@ -15,11 +15,13 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.internal.client;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClientExtension;
 import software.amazon.awssdk.enhanced.dynamodb.extensions.AtomicCounterExtension;
+import software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension;
 import software.amazon.awssdk.enhanced.dynamodb.extensions.VersionedRecordExtension;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.ChainExtension;
 
@@ -58,6 +60,9 @@ public final class ExtensionResolver {
      * otherwise it will combine them with the {@link software.amazon.awssdk.enhanced.dynamodb.internal.extensions.ChainExtension}
      * meta-extension using the order provided in the list.
      *
+     * <p>{@link TimeToLiveExtension} is kept at most once (first occurrence). Duplicate registration is unnecessary and
+     * would otherwise emit overlapping {@code if_not_exists} update actions for {@code TtlWriteMode.IF_NOT_EXISTS}.
+     *
      * @param extensions A list of extensions to be combined in strict order
      * @return A single extension that combines all the supplied extensions or null if no extensions were provided
      */
@@ -66,10 +71,28 @@ public final class ExtensionResolver {
             return null;
         }
 
-        if (extensions.size() == 1) {
-            return extensions.get(0);
+        List<DynamoDbEnhancedClientExtension> resolved = dedupeTimeToLiveExtensions(extensions);
+
+        if (resolved.size() == 1) {
+            return resolved.get(0);
         }
 
-        return ChainExtension.create(extensions);
+        return ChainExtension.create(resolved);
+    }
+
+    private static List<DynamoDbEnhancedClientExtension> dedupeTimeToLiveExtensions(
+        List<DynamoDbEnhancedClientExtension> extensions) {
+        boolean seenTimeToLiveExtension = false;
+        List<DynamoDbEnhancedClientExtension> resolved = new ArrayList<>(extensions.size());
+        for (DynamoDbEnhancedClientExtension extension : extensions) {
+            if (extension instanceof TimeToLiveExtension) {
+                if (seenTimeToLiveExtension) {
+                    continue;
+                }
+                seenTimeToLiveExtension = true;
+            }
+            resolved.add(extension);
+        }
+        return resolved;
     }
 }

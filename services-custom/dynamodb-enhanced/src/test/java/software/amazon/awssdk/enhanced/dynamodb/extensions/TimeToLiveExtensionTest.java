@@ -30,12 +30,15 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.Test;
 import software.amazon.awssdk.enhanced.dynamodb.AttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.AttributeValueType;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClientExtension;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbExtensionContext;
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.OperationContext;
@@ -48,6 +51,7 @@ import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.Loc
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.LongAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ZonedDateTimeAsStringAttributeConverter;
+import software.amazon.awssdk.enhanced.dynamodb.internal.client.ExtensionResolver;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.DefaultDynamoDbExtensionContext;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.internal.operations.DefaultOperationContext;
@@ -76,6 +80,25 @@ public class TimeToLiveExtensionTest {
                                                          .getter(TaggedTtlItem::getExpiresAt)
                                                          .setter(TaggedTtlItem::setExpiresAt)
                                                          .tags(timeToLiveAttribute("baseTimestamp", 5, ChronoUnit.MINUTES)))
+                         .build();
+
+    private static final TableSchema<TaggedTtlItem> TAGGED_TTL_IF_NOT_EXISTS_SCHEMA =
+        StaticTableSchema.builder(TaggedTtlItem.class)
+                         .newItemSupplier(TaggedTtlItem::new)
+                         .addAttribute(String.class, a -> a.name("id")
+                                                           .getter(TaggedTtlItem::getId)
+                                                           .setter(TaggedTtlItem::setId)
+                                                           .tags(primaryPartitionKey()))
+                         .addAttribute(Instant.class, a -> a.name("baseTimestamp")
+                                                            .getter(TaggedTtlItem::getBaseTimestamp)
+                                                            .setter(TaggedTtlItem::setBaseTimestamp))
+                         .addAttribute(Long.class, a -> a.name("expiresAt")
+                                                         .getter(TaggedTtlItem::getExpiresAt)
+                                                         .setter(TaggedTtlItem::setExpiresAt)
+                                                         .tags(timeToLiveAttribute("baseTimestamp",
+                                                                                   5,
+                                                                                   ChronoUnit.MINUTES,
+                                                                                   TtlWriteMode.IF_NOT_EXISTS)))
                          .build();
 
     private static final TableSchema<NoTtlItem> NO_TTL_SCHEMA =
@@ -150,6 +173,22 @@ public class TimeToLiveExtensionTest {
                                                                  ChronoUnit.SECONDS);
 
         assertThat(result.transformedItem()).isNull();
+    }
+
+    @Test
+    public void beforeWrite_withZeroDurationAndPresentBaseField_writesBaseEpochSeconds() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00.123Z");
+        long expectedTtl = baseTime.getEpochSecond();
+
+        WriteModification result = beforeWriteWithCustomMetadata("expiresAt",
+                                                                 "baseTimestamp",
+                                                                 baseTime,
+                                                                 InstantAsStringAttributeConverter.create(),
+                                                                 0,
+                                                                 ChronoUnit.SECONDS);
+
+        assertThat(result.transformedItem()).containsEntry("expiresAt",
+                                                           AttributeValue.builder().n(String.valueOf(expectedTtl)).build());
     }
 
     @Test
@@ -494,6 +533,31 @@ public class TimeToLiveExtensionTest {
             assertThat(result.transformedItem()).isNull();
             assertThat(result.updateExpression()).isNull();
         }
+    }
+
+    @Test
+    public void resolveExtensions_duplicateTimeToLiveExtension_keepsFirstAndEmitsSingleIfNotExistsAction() {
+        Instant baseTime = Instant.parse("2024-01-01T00:00:00Z");
+        long expectedTtl = baseTime.plus(5, ChronoUnit.MINUTES).getEpochSecond();
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("id", AttributeValue.builder().s("id-1").build());
+        item.put("baseTimestamp", InstantAsStringAttributeConverter.create().transformFrom(baseTime));
+
+        List<DynamoDbEnhancedClientExtension> extensions = Arrays.asList(
+            TimeToLiveExtension.create(),
+            TimeToLiveExtension.create());
+        DynamoDbEnhancedClientExtension resolved = ExtensionResolver.resolveExtensions(extensions);
+
+        WriteModification result =
+            resolved.beforeWrite(defaultContext(item, TAGGED_TTL_IF_NOT_EXISTS_SCHEMA, OperationName.UPDATE_ITEM));
+
+        assertThat(resolved).isInstanceOf(TimeToLiveExtension.class);
+        assertThat(result.transformedItem()).isNull();
+        assertThat(result.updateExpression()).isNotNull();
+        assertThat(result.updateExpression().setActions()).hasSize(1);
+        assertThat(result.updateExpression().setActions().get(0).value()).contains("if_not_exists");
+        assertThat(result.updateExpression().setActions().get(0).expressionValues().values())
+            .contains(AttributeValue.builder().n(String.valueOf(expectedTtl)).build());
     }
 
     @Test

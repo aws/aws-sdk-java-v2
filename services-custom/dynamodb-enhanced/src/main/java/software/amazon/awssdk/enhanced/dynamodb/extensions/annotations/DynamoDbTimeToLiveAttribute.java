@@ -60,11 +60,8 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.BeanTableSche
  * {@link TtlWriteMode#IF_NOT_EXISTS} sets a computed TTL on update only if the attribute is absent in DynamoDB;
  * put still writes a computed value because put replaces the item.
  *
- * <p>Maintainer: replace {@code @since} with the AWS SDK for Java v2 version that first ships this API before release.
- *
  * @see TtlWriteMode
  * @see TimeToLiveExtension
- * @since 2.45.0
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

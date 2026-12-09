@@ -30,6 +30,7 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWit
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbFlatten;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbImmutable;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
 
@@ -39,14 +40,14 @@ public class TimeToLiveSchemaValidationTest {
     public void beanTableSchema_rejectsMultipleTtlAnnotations() {
         assertThatThrownBy(() -> TableSchema.fromBean(BeanWithTwoTtlAttributes.class))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("maximum one @DynamoDbTimeToLiveAttribute");
+            .hasMessageContaining("at most one @DynamoDbTimeToLiveAttribute");
     }
 
     @Test
     public void immutableTableSchema_rejectsMultipleTtlAnnotations() {
         assertThatThrownBy(() -> TableSchema.fromImmutableClass(ImmutableWithTwoTtlAttributes.class))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("maximum one @DynamoDbTimeToLiveAttribute");
+            .hasMessageContaining("at most one @DynamoDbTimeToLiveAttribute");
     }
 
     @Test
@@ -91,6 +92,30 @@ public class TimeToLiveSchemaValidationTest {
         assertThatThrownBy(() -> TableSchema.fromBean(BeanWithDurationMissingBaseField.class))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("baseField must be set when duration is greater than 0");
+    }
+
+    @Test
+    public void beanTableSchema_rejectsTtlAnnotationOnFlattenProperty() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithTtlOnFlattenProperty.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property");
+    }
+
+    @Test
+    public void beanTableSchema_withValidTtlAndUnrelatedFlatten_buildsSuccessfully() {
+        TableSchema<BeanWithTtlAndFlatten> schema = TableSchema.fromBean(BeanWithTtlAndFlatten.class);
+
+        TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(schema.tableMetadata())
+                                                                          .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.attributeName()).isEqualTo("expirationDate");
+    }
+
+    @Test
+    public void immutableTableSchema_rejectsTtlAnnotationOnFlattenProperty() {
+        assertThatThrownBy(() -> TableSchema.fromImmutableClass(ImmutableWithTtlOnFlattenProperty.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property");
     }
 
     @Test
@@ -258,6 +283,132 @@ public class TimeToLiveSchemaValidationTest {
 
         public void setExpirationDate(Long expirationDate) {
             this.expirationDate = expirationDate;
+        }
+    }
+
+    @DynamoDbBean
+    public static class FlattenedNestedBean {
+        private String nestedAttribute;
+
+        public String getNestedAttribute() {
+            return nestedAttribute;
+        }
+
+        public void setNestedAttribute(String nestedAttribute) {
+            this.nestedAttribute = nestedAttribute;
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithTtlOnFlattenProperty {
+        private String id;
+        private FlattenedNestedBean nested;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbFlatten
+        @DynamoDbTimeToLiveAttribute
+        public FlattenedNestedBean getNested() {
+            return nested;
+        }
+
+        public void setNested(FlattenedNestedBean nested) {
+            this.nested = nested;
+        }
+
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithTtlAndFlatten {
+        private String id;
+        private FlattenedNestedBean nested;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbFlatten
+        public FlattenedNestedBean getNested() {
+            return nested;
+        }
+
+        public void setNested(FlattenedNestedBean nested) {
+            this.nested = nested;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableWithTtlOnFlattenProperty.Builder.class)
+    public static class ImmutableWithTtlOnFlattenProperty {
+        private final String id;
+        private final FlattenedNestedBean nested;
+
+        private ImmutableWithTtlOnFlattenProperty(Builder builder) {
+            this.id = builder.id;
+            this.nested = builder.nested;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        @DynamoDbFlatten
+        @DynamoDbTimeToLiveAttribute
+        public FlattenedNestedBean nested() {
+            return nested;
+        }
+
+        public static final class Builder {
+            private String id;
+            private FlattenedNestedBean nested;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder nested(FlattenedNestedBean nested) {
+                this.nested = nested;
+                return this;
+            }
+
+            public ImmutableWithTtlOnFlattenProperty build() {
+                return new ImmutableWithTtlOnFlattenProperty(this);
+            }
         }
     }
 }
