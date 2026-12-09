@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Security Incident Response",
+    "contributor": "",
+    "description": "Adds additional response fields to GetFindingMetrics API to support more accurate lifecycle metrics."
+}
