@@ -30,7 +30,7 @@
     <description>Tests the Netty NIO HTTP client, built against the SDK's default Netty version, running on Netty 4.2.</description>
 
     <properties>
-        <netty42.version>4.2.21.Final</netty42.version>
+        <netty42.version>${netty.version}</netty42.version>
     </properties>
 
     <dependencyManagement>
