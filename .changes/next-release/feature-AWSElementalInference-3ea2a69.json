@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS Elemental Inference",
+    "contributor": "",
+    "description": "Adds soccer and ice hockey as supported sports for play-by-play event clipping and fixture search. DeleteFeedPolicy can now return ConflictException."
+}
