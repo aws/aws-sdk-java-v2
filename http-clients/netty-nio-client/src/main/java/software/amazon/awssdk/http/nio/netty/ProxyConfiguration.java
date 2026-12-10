@@ -279,10 +279,10 @@ public final class ProxyConfiguration implements ToCopyableBuilder<ProxyConfigur
         /**
          * Set the set of hosts that should not be proxied. Any request whose host portion matches one of these entries will be
          * sent to the remote host directly instead of through the proxy.
-         * <p>Entries supplied here are treated as exact host names (e.g. {@code example.com}) or CIDR ranges for IP addresses
-         * (e.g. {@code 10.0.0.0/8}). Wildcard patterns such as {@code *.example.com} or a bare {@code *} are not supported for
-         * entries supplied here; to use wildcards, configure them through the {@code http.nonProxyHosts} system property or the
-         * {@code NO_PROXY} environment variable instead.
+         * <p>Each entry is compared against the request host name, ignoring case. Every character of an entry is literal
+         * except {@code *}, which matches any run of characters, including none. For example, {@code *.example.com} matches
+         * {@code a.example.com} but not {@code example.com}, and a bare {@code *} matches every host. Entries are never
+         * interpreted as regular expressions.
          *
          * @param nonProxyHosts The set of hosts that should not be proxied.
          * @return This object for method chaining.
@@ -332,9 +332,11 @@ public final class ProxyConfiguration implements ToCopyableBuilder<ProxyConfigur
          * be obtained from System Property Values, and no partial settings will be obtained from Environment Variable Values.
          * <p>Pipe-separated host names in the {@code http.nonProxyHosts} system property indicate multiple hosts to exclude
          * from proxy settings. Surrounding empty spaces around each host name are trimmed, so both {@code "a.com|b.com"} and
-         * {@code "a.com | b.com"} are accepted. Each entry may be an exact host name (e.g. {@code example.com}), a
-         * leading-wildcard suffix (e.g. {@code *.example.com}, which matches {@code example.com} and its subdomains),
-         * a single {@code *} (which matches all hosts), or a CIDR range for IP addresses (e.g. {@code 10.0.0.0/8}).
+         * {@code "a.com | b.com"} are accepted. Each entry is matched the same way as the entries given to
+         * {@link #nonProxyHosts(Set)}: case-insensitively, with {@code *} as the only wildcard and every other character
+         * literal. For example, {@code *.example.com} matches {@code a.example.com} but not {@code example.com}, and a bare
+         * {@code *} matches every host. CIDR ranges such as {@code 10.0.0.0/8} are not supported. The AWS CRT HTTP clients
+         * match these entries differently: for them, {@code *.example.com} also matches {@code example.com}.
          *
          * @param useSystemPropertyValues The option whether to use system property values
          * @return This object for method chaining.
@@ -351,9 +353,11 @@ public final class ProxyConfiguration implements ToCopyableBuilder<ProxyConfigur
          * from System Property Values.
          * <p>Comma-separated host names in the NO_PROXY environment variable indicate multiple hosts to exclude from
          * proxy settings. Surrounding empty spaces around each host name are trimmed, so both {@code "a.com,b.com"} and
-         * {@code "a.com, b.com"} are accepted. Each entry may be an exact host name (e.g. {@code example.com}), a
-         * leading-wildcard suffix (e.g. {@code *.example.com}, which matches {@code example.com} and its subdomains),
-         * a single {@code *} (which matches all hosts), or a CIDR range for IP addresses (e.g. {@code 10.0.0.0/8}).
+         * {@code "a.com, b.com"} are accepted. Each entry is matched the same way as the entries given to
+         * {@link #nonProxyHosts(Set)}: case-insensitively, with {@code *} as the only wildcard and every other character
+         * literal. For example, {@code *.example.com} matches {@code a.example.com} but not {@code example.com}, and a bare
+         * {@code *} matches every host. CIDR ranges such as {@code 10.0.0.0/8} are not supported. The AWS CRT HTTP clients
+         * match these entries differently: for them, {@code *.example.com} also matches {@code example.com}.
          *
          * @param useEnvironmentVariablesValues The option whether to use environment variable values
          * @return This object for method chaining.

@@ -46,4 +46,9 @@ public class AsyncCrtClientProxyConfigurationTest extends HttpClientDefaultProxy
     protected SdkHttpClient createSyncHttpClientWithDefaultProxy() {
         throw new IllegalArgumentException("Sync client is not supported for this test.");
     }
+
+    @Override
+    protected boolean usesCurlStyleNonProxyHostMatching() {
+        return true;
+    }
 }

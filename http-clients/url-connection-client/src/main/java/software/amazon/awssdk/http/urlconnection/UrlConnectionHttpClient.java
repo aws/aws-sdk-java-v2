@@ -38,7 +38,6 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -68,6 +67,7 @@ import software.amazon.awssdk.http.TlsTrustManagersProvider;
 import software.amazon.awssdk.utils.AttributeMap;
 import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.awssdk.utils.Logger;
+import software.amazon.awssdk.utils.NonProxyHostMatcher;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.Validate;
 
@@ -89,10 +89,13 @@ public final class UrlConnectionHttpClient implements SdkHttpClient {
     private final AttributeMap options;
     private final UrlConnectionFactory connectionFactory;
     private final ProxyConfiguration proxyConfiguration;
+    private final NonProxyHostMatcher nonProxyHostMatcher;
 
     private UrlConnectionHttpClient(AttributeMap options, UrlConnectionFactory connectionFactory, DefaultBuilder builder) {
         this.options = options;
         this.proxyConfiguration = builder != null ? builder.proxyConfiguration : null;
+        this.nonProxyHostMatcher = NonProxyHostMatcher.create(
+            this.proxyConfiguration != null ? this.proxyConfiguration.nonProxyHosts() : null);
 
         if (connectionFactory != null) {
             this.connectionFactory = connectionFactory;
@@ -240,9 +243,7 @@ public final class UrlConnectionHttpClient implements SdkHttpClient {
     }
 
     private boolean isProxyHostIncluded(URI uri) {
-        return this.proxyConfiguration.nonProxyHosts()
-                                      .stream()
-                                      .noneMatch(uri.getHost().toLowerCase(Locale.getDefault())::matches);
+        return !nonProxyHostMatcher.matches(uri.getHost());
     }
 
     private boolean isProxyEnabled() {

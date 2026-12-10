@@ -47,4 +47,9 @@ public class SyncCrtClientProxyConfigurationTest extends HttpClientDefaultProxyC
     protected SdkHttpClient createSyncHttpClientWithDefaultProxy() {
         return AwsCrtHttpClient.create();
     }
+
+    @Override
+    protected boolean usesCurlStyleNonProxyHostMatching() {
+        return true;
+    }
 }

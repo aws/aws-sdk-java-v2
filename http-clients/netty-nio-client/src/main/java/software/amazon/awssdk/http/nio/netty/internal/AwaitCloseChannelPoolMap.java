@@ -49,6 +49,7 @@ import software.amazon.awssdk.http.nio.netty.ProxyConfiguration;
 import software.amazon.awssdk.http.nio.netty.SdkEventLoopGroup;
 import software.amazon.awssdk.http.nio.netty.internal.http2.HttpOrHttp2ChannelPool;
 import software.amazon.awssdk.http.nio.netty.internal.utils.NettyClientLogger;
+import software.amazon.awssdk.utils.NonProxyHostMatcher;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.ThreadFactoryBuilder;
 
@@ -90,6 +91,7 @@ public final class AwaitCloseChannelPoolMap extends SdkChannelPoolMap<URI, Simpl
     private final int initialWindowSize;
     private final SslProvider sslProvider;
     private final ProxyConfiguration proxyConfiguration;
+    private final NonProxyHostMatcher nonProxyHostMatcher;
     private final BootstrapProvider bootstrapProvider;
     private final SslContextProvider sslContextProvider;
     private final Boolean useNonBlockingDnsResolver;
@@ -107,6 +109,8 @@ public final class AwaitCloseChannelPoolMap extends SdkChannelPoolMap<URI, Simpl
         this.initialWindowSize = builder.initialWindowSize;
         this.sslProvider = builder.sslProvider;
         this.proxyConfiguration = builder.proxyConfiguration;
+        this.nonProxyHostMatcher = NonProxyHostMatcher.create(proxyConfiguration == null ? null
+                                                                                         : proxyConfiguration.nonProxyHosts());
         this.bootstrapProvider = createBootStrapProvider.apply(builder);
         this.sslContextProvider = new SslContextProvider(configuration, protocol, protocolNegotiation, sslProvider);
         this.useNonBlockingDnsResolver = builder.useNonBlockingDnsResolver;
@@ -265,9 +269,7 @@ public final class AwaitCloseChannelPoolMap extends SdkChannelPoolMap<URI, Simpl
         }
 
 
-        return shouldProxyForHostCache.computeIfAbsent(remoteAddr, (uri) ->
-           proxyConfiguration.nonProxyHosts().stream().noneMatch(h -> uri.getHost().matches(h))
-        );
+        return shouldProxyForHostCache.computeIfAbsent(remoteAddr, uri -> !nonProxyHostMatcher.matches(uri.getHost()));
     }
 
     private String bootstrapHost(URI remoteHost) {
