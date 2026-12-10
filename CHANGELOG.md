@@ -1,4 +1,74 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.60.4__ __2026-12-10__
+## __AWS End User Messaging__
+  - ### Features
+    - AWS End User Messaging now supports agreements. Use ListAgreements and GetAgreement to view terms, and CreateAgreementAcceptance, GetAgreementAcceptance, ListAgreementAcceptances, UpdateAgreementAcceptance, and DeleteAgreementAcceptance to manage your acceptance.
+
+## __AWS End User Messaging Social__
+  - ### Features
+    - AWS End User Messaging Social now supports WhatsApp business usernames. Use UpdateWhatsAppUsername, ListWhatsAppUsernameSuggestions, and DeleteWhatsAppUsername to set, suggest, and remove a username. GetLinkedWhatsAppBusinessAccountPhoneNumber now returns the phone number's username.
+
+## __AWS Marketplace Agreement Service__
+  - ### Features
+    - This release adds invoiceDescription and invoiceId to the AWS Marketplace payment request APIs. Variable payment terms now return paymentRequestApprovalStrategies. GetAgreementRequestApprovalPlans returns the policySource of each buyer approval plan, and organization admins can now call it.
+
+## __AWS Marketplace Discovery__
+  - ### Features
+    - GetOffer API now returns seller compliance documents by country, GetOfferTerms API adds payment request approval strategies to variable payment terms, and ListFulfillmentOptions API adds RTB Fabric Module, ECR Public, Data as a Service, and VPC SSE Connect fulfillment options.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+## __Amazon Athena__
+  - ### Features
+    - Marks the AuthToken fields returned by GetSessionEndpoint and CreatePresignedNotebookUrl as sensitive, so SDKs and the AWS CLI no longer print the session token in logs or default output.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Adds support for point-in-time recovery (PITR) in Amazon Aurora DSQL. Create a new cluster from an existing or deleted cluster at a chosen point in time within the configured retention window of 1-35 days.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Adding new reserved volume parameters
+
+## __Amazon Omics__
+  - ### Features
+    - Adds the manifestLogStream field to the logLocation returned by GetRun. It names the CloudWatch Logs log stream that holds the run manifest.
+
+## __Amazon OpenSearch Service__
+  - ### Features
+    - Adds APIs to create, get, list, and cancel ingestion jobs, and to create, get, list, and delete ingestion streams, for ingesting data from Amazon S3 into Amazon OpenSearch Service.
+
+## __Amazon S3 Vectors__
+  - ### Features
+    - Amazon S3 Vectors now supports server access logging, providing you detailed records of the requests made to your vector buckets.
+
+## __Amazon Simple Email Service__
+  - ### Features
+    - Fixes the CreateExportJob and ListExportJobs examples, adds a UTC time zone to the StartDate and EndDate values, and corrects the CreatedTimestamp value.
+
+## __Elastic Load Balancing__
+  - ### Features
+    - This release adds support for QUIC connection ID encryption on Network Load Balancer target groups. When you create a QUIC target group, you can have your targets encrypt the server ID in QUIC connection IDs using keys that Elastic Load Balancing manages in AWS Secrets Manager.
+
+## __Inspector2__
+  - ### Features
+    - Amazon Inspector adds support for AWS Lambda package and code scanning for Node.js 26.x, and code scanning for Node.js 24.x.
+
+## __Interconnect__
+  - ### Features
+    - Adds the StartPartnerAvailabilitySearch, GetPartnerAvailabilitySearch, and ListPartnerAvailabilitySearches APIs, which let you find Last Mile partners that offer connectivity at a given address.
+
+## __Netty NIO HTTP Client__
+  - ### Bugfixes
+    - Fixed an issue where `NettyNioAsyncHttpClient` ignored the datagram channel factory set with `SdkEventLoopGroup.Builder#datagramChannelFactory` when the group was passed to `NettyNioAsyncHttpClient.Builder#eventLoopGroup`. The client used a factory chosen from the event loop group type instead. With this fix, the client uses the configured factory.
+    - Fixed handling of connection resets on JDK 13 and later. A reset reported as `Connection reset` instead of `Connection reset by peer` was not recognized as a closed connection, so the request failed without the SDK's closed-connection message. With this fix, these resets fail HTTP/1.1 and HTTP/2 requests with the same `IOException` as `Connection reset by peer`. Custom retry conditions that check only the direct cause for `SocketException` should check the full cause chain.
+
+## __PcaConnectorAd__
+  - ### Features
+    - AWS Private CA Connector for Active Directory now supports FIPS endpoints in the AWS GovCloud (US-East) and AWS GovCloud (US-West) Regions.
+
 # __2.60.3__ __2026-12-09__
 ## __AWS CloudFormation__
   - ### Features
