@@ -1,0 +1,6 @@
+{
+    "type": "removal",
+    "category": "AWS Proton",
+    "contributor": "",
+    "description": "Remove end-of-life service client: `proton`"
+}

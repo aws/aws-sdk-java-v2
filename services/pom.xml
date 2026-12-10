@@ -259,12 +259,10 @@
         <module>lexmodelsv2</module>
         <module>fis</module>
         <module>mgn</module>
-        <module>lookoutequipment</module>
         <module>ssmincidents</module>
         <module>ssmcontacts</module>
         <module>applicationcostprofiler</module>
         <module>apprunner</module>
-        <module>proton</module>
         <module>route53recoveryreadiness</module>
         <module>route53recoverycontrolconfig</module>
         <module>route53recoverycluster</module>
