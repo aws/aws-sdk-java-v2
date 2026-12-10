@@ -50,6 +50,8 @@ import software.amazon.awssdk.http.nio.netty.internal.utils.NettyClientLogger;
  */
 @SdkInternalApi
 public class MultiplexedChannelRecord {
+    public static final String CONNECTION_ERROR_MESSAGE_PREFIX = "An error occurred on the connection: ";
+
     private static final NettyClientLogger log = NettyClientLogger.getLogger(MultiplexedChannelRecord.class);
 
     private final Channel connection;
@@ -235,7 +237,7 @@ public class MultiplexedChannelRecord {
 
     private Throwable decorateConnectionException(Throwable t) {
         String message =
-            String.format("An error occurred on the connection: %s, [channel: %s]. All streams will be closed", t,
+            String.format(CONNECTION_ERROR_MESSAGE_PREFIX + "%s, [channel: %s]. All streams will be closed", t,
                           connection.id());
         if (t instanceof IOException) {
             return new IOException(message, t);
