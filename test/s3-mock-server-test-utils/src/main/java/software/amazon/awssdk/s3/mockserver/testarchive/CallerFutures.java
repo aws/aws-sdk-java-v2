@@ -22,8 +22,10 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
@@ -41,7 +43,11 @@ public final class CallerFutures {
 
     private static final int PUBLISH_YIELDS = 10_000;
 
+    private static volatile CallerFutures active;
+
     private final List<Recorded> futures = new ArrayList<>();
+
+    private final Map<Long, Integer> handedOverOnceAllDone = new HashMap<>();
 
     private final Runnable yield;
     private String unrecorded;
@@ -136,7 +142,35 @@ public final class CallerFutures {
         return unrecorded;
     }
 
-    private void add(String operation, CompletableFuture<?> future) {
+    static void activate(CallerFutures recording) {
+        active = recording;
+    }
+
+    static void deactivate(CallerFutures recording) {
+        if (active == recording) {
+            active = null;
+        }
+    }
+
+    public static void handedOver(long handedOverNanos) {
+        CallerFutures recording = active;
+        if (recording != null) {
+            recording.noteHandover(handedOverNanos);
+        }
+    }
+
+    synchronized void noteHandover(long handedOverNanos) {
+        if (!futures.isEmpty() && futures.stream().allMatch(r -> r.future.isDone())) {
+            handedOverOnceAllDone.put(handedOverNanos, futures.size());
+        }
+    }
+
+    public synchronized boolean handedOverAfterTheOutcome(long handedOverNanos) {
+        Integer recordedThen = handedOverOnceAllDone.get(handedOverNanos);
+        return recordedThen != null && recordedThen == futures.size();
+    }
+
+    void add(String operation, CompletableFuture<?> future) {
         Recorded recorded = new Recorded(operation, future);
         synchronized (this) {
             futures.add(recorded);
