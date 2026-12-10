@@ -21,6 +21,7 @@ import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.V2_TM_CLIENT;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.createComments;
 import static software.amazon.awssdk.v2migration.internal.utils.S3TransformUtils.v2TmMethodMatcher;
+import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isAssignableTo;
 
 import java.util.regex.Pattern;
 import org.openrewrite.ExecutionContext;
@@ -106,10 +107,10 @@ public class S3TmAddComments extends Recipe {
                 return newClass;
             }
 
-            if (type.isAssignableFrom(S3_TM) &&
+            if (isAssignableTo(S3_TM, type) &&
                 !newClass.getArguments().isEmpty() &&
                 newClass.getArguments().get(0).getType() != null) {
-                if (newClass.getArguments().get(0).getType().isAssignableFrom(S3_CLIENT)) {
+                if (isAssignableTo(S3_CLIENT, newClass.getArguments().get(0).getType())) {
                     String comment = "S3TransferManager requires S3AsyncClient in v2. Please create a new S3AsyncClient "
                                      + "instance for v2 S3TransferManager.";
                     return newClass.withComments(createComments(comment));
