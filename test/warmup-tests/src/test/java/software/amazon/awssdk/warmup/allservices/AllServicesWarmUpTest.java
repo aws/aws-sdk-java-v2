@@ -59,8 +59,6 @@ class AllServicesWarmUpTest {
         "cloudhsm",
         "iotthingsgraph",
         "lexmodelbuilding",
-        "lookoutequipment",
-        "proton",
 
         // All streaming operations
         "kinesisvideomedia",

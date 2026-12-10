@@ -295,12 +295,6 @@ recipeList:
       newVersion: ${sdkVersion}
   - org.openrewrite.java.dependencies.ChangeDependency:
       oldGroupId: com.amazonaws
-      oldArtifactId: aws-java-sdk-lookoutequipment
-      newGroupId: software.amazon.awssdk
-      newArtifactId: lookoutequipment
-      newVersion: ${sdkVersion}
-  - org.openrewrite.java.dependencies.ChangeDependency:
-      oldGroupId: com.amazonaws
       oldArtifactId: aws-java-sdk-pcaconnectorad
       newGroupId: software.amazon.awssdk
       newArtifactId: pcaconnectorad
@@ -526,12 +520,6 @@ recipeList:
       oldArtifactId: aws-java-sdk-fis
       newGroupId: software.amazon.awssdk
       newArtifactId: fis
-      newVersion: ${sdkVersion}
-  - org.openrewrite.java.dependencies.ChangeDependency:
-      oldGroupId: com.amazonaws
-      oldArtifactId: aws-java-sdk-proton
-      newGroupId: software.amazon.awssdk
-      newArtifactId: proton
       newVersion: ${sdkVersion}
   - org.openrewrite.java.dependencies.ChangeDependency:
       oldGroupId: com.amazonaws
