@@ -15,28 +15,25 @@
 
 package software.amazon.awssdk.core.internal.async;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.Optional;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.reactivestreams.Subscriber;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncRequestBodyFromInputStreamConfiguration;
 import software.amazon.awssdk.core.async.BlockingInputStreamAsyncRequestBody;
-import software.amazon.awssdk.core.exception.NonRetryableException;
+import software.amazon.awssdk.core.internal.async.RequestInputStreamSource.AttemptInputStream;
 import software.amazon.awssdk.core.internal.util.NoopSubscription;
 import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.ThreadFactoryBuilder;
+import software.amazon.awssdk.utils.async.EventListeningSubscriber;
 
 /**
  * A {@link AsyncRequestBody} that allows reading data off of an {@link InputStream} using a background
@@ -47,9 +44,10 @@ import software.amazon.awssdk.utils.ThreadFactoryBuilder;
 @SdkInternalApi
 public class InputStreamWithExecutorAsyncRequestBody implements AsyncRequestBody {
     private static final Logger log = Logger.loggerFor(InputStreamWithExecutorAsyncRequestBody.class);
+    private static final Duration RETRY_RESET_WAIT = Duration.ofSeconds(10);
 
     private final Object subscribeLock = new Object();
-    private final InputStream inputStream;
+    private final RequestInputStreamSource streamSource;
     private final Long contentLength;
     private final ExecutorService executor;
 
@@ -62,7 +60,14 @@ public class InputStreamWithExecutorAsyncRequestBody implements AsyncRequestBody
     }
 
     public InputStreamWithExecutorAsyncRequestBody(AsyncRequestBodyFromInputStreamConfiguration configuration) {
-        this.inputStream = configuration.inputStream();
+        this(configuration, RETRY_RESET_WAIT);
+    }
+
+    @SdkTestInternalApi
+    public InputStreamWithExecutorAsyncRequestBody(AsyncRequestBodyFromInputStreamConfiguration configuration,
+                                                   Duration retryResetWait) {
+        InputStream inputStream = configuration.inputStream();
+        this.streamSource = new RequestInputStreamSource(inputStream, retryResetWait);
         this.contentLength = configuration.contentLength();
         this.executor = configuration.executor() != null
             ? configuration.executor()
@@ -80,15 +85,14 @@ public class InputStreamWithExecutorAsyncRequestBody implements AsyncRequestBody
         // Each subscribe cancels the previous subscribe.
         synchronized (subscribeLock) {
             try {
+                AttemptInputStream attemptStream = streamSource.startAttempt();
                 if (writeFuture != null) {
                     writeFuture.cancel(true);
-                    waitForCancellation(writeFuture); // Wait for the cancellation
-                    tryReset(inputStream);
                 }
 
                 BlockingInputStreamAsyncRequestBody delegate = AsyncRequestBody.forBlockingInputStream(contentLength);
-                writeFuture = executor.submit(() -> doBlockingWrite(delegate));
-                delegate.subscribe(s);
+                writeFuture = executor.submit(() -> doBlockingWrite(delegate, attemptStream));
+                delegate.subscribe(onCancel(s, attemptStream::cancel));
             } catch (Throwable t) {
                 s.onSubscribe(new NoopSubscription(s));
                 s.onError(t);
@@ -101,15 +105,6 @@ public class InputStreamWithExecutorAsyncRequestBody implements AsyncRequestBody
         return BodyType.STREAM.getName();
     }
 
-    private void tryReset(InputStream inputStream) {
-        try {
-            inputStream.reset();
-        } catch (IOException e) {
-            String message = "Request cannot be retried, because the request stream could not be reset.";
-            throw NonRetryableException.create(message, e);
-        }
-    }
-
     @SdkTestInternalApi
     public Future<?> activeWriteFuture() {
         synchronized (subscribeLock) {
@@ -117,25 +112,16 @@ public class InputStreamWithExecutorAsyncRequestBody implements AsyncRequestBody
         }
     }
 
-    private void doBlockingWrite(BlockingInputStreamAsyncRequestBody asyncRequestBody) {
+    private void doBlockingWrite(BlockingInputStreamAsyncRequestBody asyncRequestBody, InputStream attemptStream) {
         try {
-            asyncRequestBody.writeInputStream(inputStream);
+            asyncRequestBody.writeInputStream(attemptStream);
         } catch (Throwable t) {
             log.debug(() -> "Encountered error while writing input stream to service.", t);
             throw t;
         }
     }
 
-    private void waitForCancellation(Future<?> writeFuture) {
-        try {
-            writeFuture.get(10, TimeUnit.SECONDS);
-        } catch (ExecutionException | CancellationException e) {
-            // Expected - we cancelled.
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RuntimeException(e);
-        } catch (TimeoutException e) {
-            throw new IllegalStateException("Timed out waiting to reset the input stream.", e);
-        }
+    private static <T> Subscriber<T> onCancel(Subscriber<T> subscriber, Runnable cancelListener) {
+        return new EventListeningSubscriber<>(subscriber, null, null, cancelListener);
     }
 }

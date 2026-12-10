@@ -397,6 +397,14 @@ public interface AsyncRequestBody extends SdkPublisher<ByteBuffer> {
      * non-blocking event loop threads owned by the SDK. Consider using {@link #fromInputStream(InputStream, Long)} instead,
      * which lets the SDK manage threading internally.
      *
+     * <p><b>Retries:</b> If the input stream supports {@link InputStream#mark(int)} and {@link InputStream#reset()}, the SDK
+     * resets the stream before each retry to the position it had when this request body was created. Before resetting, a
+     * retry waits a bounded time (currently 10 seconds) for a read of the stream that is still in progress from the previous
+     * attempt to return. If that read does not return in time, the retry fails with
+     * {@link software.amazon.awssdk.core.exception.NonRetryableException}. To avoid this, use an input stream whose
+     * {@code read()} does not block indefinitely, or use {@link #fromFile(Path)} or {@link #fromBytes(byte[])} when the data
+     * is already on disk or in memory.
+     *
      * <p><b>Executor Guidance:</b> The provided executor is used to run a blocking task that reads from the input stream and
      * pushes data to the HTTP connection. If the executor has fewer threads than the number of concurrent requests using it,
      * tasks are serialized — one slow or failing request may block other requests from writing data in a timely manner,
