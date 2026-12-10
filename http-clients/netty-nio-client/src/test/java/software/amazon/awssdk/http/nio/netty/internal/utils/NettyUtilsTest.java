@@ -280,6 +280,10 @@ public class NettyUtilsTest {
             .isEqualTo(NettyUtils.CLOSED_CHANNEL_ERROR_MESSAGE);
     }
 
+    private static final String HTTP2_CONNECTION_ERROR =
+        "An error occurred on the connection: java.net.SocketException: Connection reset, [channel: 1]. "
+        + "All streams will be closed";
+
     private static Stream<Arguments> decorateExceptionWrappedCases() {
         return Stream.of(
             Arguments.of(new TimeoutException("...Acquire operation took longer..."),
@@ -295,7 +299,9 @@ public class NettyUtilsTest {
             Arguments.of(new IOException("...Connection reset by peer..."),
                          IOException.class, IOException.class),
             Arguments.of(new SocketException("Connection reset"),
-                         IOException.class, SocketException.class)
+                         IOException.class, SocketException.class),
+            Arguments.of(new IOException(HTTP2_CONNECTION_ERROR, new SocketException("Connection reset")),
+                         IOException.class, IOException.class)
         );
     }
 
@@ -320,7 +326,9 @@ public class NettyUtilsTest {
             Arguments.of(new SocketException("Broken pipe")),
             Arguments.of(new IOException("Connection refused")),
             Arguments.of(new IllegalStateException("Connection reset")),
-            Arguments.of(new IOException("Connection reset. Error - CANCEL(8)"))
+            Arguments.of(new IOException("Connection reset. Error - CANCEL(8)")),
+            Arguments.of(new IOException("Unable to send CONNECT request to proxy", new SocketException("Connection reset"))),
+            Arguments.of(new IOException(HTTP2_CONNECTION_ERROR, new SocketException("Broken pipe")))
         );
     }
 

@@ -51,6 +51,7 @@ import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLParameters;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.http.nio.netty.internal.ChannelDiagnostics;
+import software.amazon.awssdk.http.nio.netty.internal.http2.MultiplexedChannelRecord;
 import software.amazon.awssdk.utils.FunctionalUtils;
 import software.amazon.awssdk.utils.Lazy;
 import software.amazon.awssdk.utils.Logger;
@@ -93,7 +94,9 @@ public final class NettyUtils {
             return new IOException(errorMessageWithChannelDiagnostics(channel, "Write timed out"), originalCause);
         }
 
-        if (originalCause instanceof ClosedChannelException || isConnectionResetException(originalCause)) {
+        if (originalCause instanceof ClosedChannelException
+            || isConnectionResetException(originalCause)
+            || isHttp2ConnectionReset(originalCause)) {
             return new IOException(closedChannelMessage(channel), originalCause);
         }
 
@@ -105,6 +108,17 @@ public final class NettyUtils {
         return originalCause instanceof IOException &&
                message != null &&
                (message.contains("Connection reset by peer") || message.equals("Connection reset"));
+    }
+
+    // Checks the cause only for the HTTP/2 connection wrapper, so wrappers such as proxy CONNECT failures keep their message.
+    private static boolean isHttp2ConnectionReset(Throwable originalCause) {
+        String message = originalCause.getMessage();
+        Throwable cause = originalCause.getCause();
+        return originalCause instanceof IOException &&
+               message != null &&
+               message.startsWith(MultiplexedChannelRecord.CONNECTION_ERROR_MESSAGE_PREFIX) &&
+               cause != null &&
+               isConnectionResetException(cause);
     }
 
     private static boolean isAcquireTimeoutException(Throwable originalCause) {

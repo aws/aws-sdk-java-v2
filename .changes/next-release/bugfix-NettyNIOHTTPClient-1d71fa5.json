@@ -2,5 +2,5 @@
     "type": "bugfix",
     "category": "Netty NIO HTTP Client",
     "contributor": "",
-    "description": "Use the datagram channel factory set with `SdkEventLoopGroup.Builder#datagramChannelFactory` when the group is passed to `NettyNioAsyncHttpClient.Builder#eventLoopGroup`."
+    "description": "Fixed an issue where `NettyNioAsyncHttpClient` ignored the datagram channel factory set with `SdkEventLoopGroup.Builder#datagramChannelFactory` when the group was passed to `NettyNioAsyncHttpClient.Builder#eventLoopGroup`. The client used a factory chosen from the event loop group type instead. With this fix, the client uses the configured factory."
 }

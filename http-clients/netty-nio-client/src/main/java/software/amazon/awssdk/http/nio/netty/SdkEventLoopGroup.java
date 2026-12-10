@@ -69,11 +69,7 @@ public final class SdkEventLoopGroup {
     private final ChannelFactory<? extends DatagramChannel> datagramChannelFactory;
 
     SdkEventLoopGroup(EventLoopGroup eventLoopGroup, ChannelFactory<? extends Channel> channelFactory) {
-        Validate.paramNotNull(eventLoopGroup, "eventLoopGroup");
-        Validate.paramNotNull(channelFactory, "channelFactory");
-        this.eventLoopGroup = eventLoopGroup;
-        this.channelFactory = channelFactory;
-        this.datagramChannelFactory = ChannelResolver.resolveDatagramChannelFactory(eventLoopGroup);
+        this(eventLoopGroup, channelFactory, null);
     }
 
     SdkEventLoopGroup(EventLoopGroup eventLoopGroup,
@@ -81,7 +77,9 @@ public final class SdkEventLoopGroup {
                       ChannelFactory<? extends DatagramChannel> datagramChannelFactory) {
         this.eventLoopGroup = Validate.paramNotNull(eventLoopGroup, "eventLoopGroup");
         this.channelFactory = Validate.paramNotNull(channelFactory, "channelFactory");
-        this.datagramChannelFactory = Validate.paramNotNull(datagramChannelFactory, "datagramChannelFactory");
+        this.datagramChannelFactory = datagramChannelFactory != null
+                                      ? datagramChannelFactory
+                                      : ChannelResolver.resolveDatagramChannelFactory(eventLoopGroup);
     }
 
     /**
