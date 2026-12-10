@@ -49,10 +49,7 @@ public interface Checksummer {
      * x-amz-content-sha256 header.
      */
     static Checksummer create() {
-        return new FlexibleChecksummer(
-            NoOpPayloadChecksumStore.create(),
-            option().headerName(X_AMZ_CONTENT_SHA256).algorithm(SHA256).formatter(BinaryUtils::toHex).build()
-        );
+        return Sha256Checksummer.create();
     }
 
     /**

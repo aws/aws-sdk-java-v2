@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.http.auth.aws.internal.signer.util;
 
+import java.util.Objects;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.identity.spi.AwsSessionCredentialsIdentity;
@@ -40,16 +41,20 @@ public final class CredentialUtils {
     public static AwsCredentialsIdentity sanitizeCredentials(AwsCredentialsIdentity credentials) {
         String accessKeyId = StringUtils.trim(credentials.accessKeyId());
         String secretKey = StringUtils.trim(credentials.secretAccessKey());
-
         if (credentials instanceof AwsSessionCredentialsIdentity) {
             AwsSessionCredentialsIdentity sessionCredentials = (AwsSessionCredentialsIdentity) credentials;
-            return AwsSessionCredentialsIdentity.create(accessKeyId,
-                                                        secretKey,
-                                                        StringUtils.trim(sessionCredentials.sessionToken()));
+            String sessionToken = StringUtils.trim(sessionCredentials.sessionToken());
+            if (Objects.equals(accessKeyId, credentials.accessKeyId())
+                && Objects.equals(secretKey, credentials.secretAccessKey())
+                && Objects.equals(sessionToken, sessionCredentials.sessionToken())) {
+                return credentials;
+            }
+            return AwsSessionCredentialsIdentity.create(accessKeyId, secretKey, sessionToken);
         }
 
-        // given credentials are anonymous, so don't create new instance
-        if (accessKeyId == null && secretKey == null) {
+        // given credentials are anonymous, or have nothing to trim, so don't create new instance
+        if (Objects.equals(accessKeyId, credentials.accessKeyId())
+            && Objects.equals(secretKey, credentials.secretAccessKey())) {
             return credentials;
         }
 

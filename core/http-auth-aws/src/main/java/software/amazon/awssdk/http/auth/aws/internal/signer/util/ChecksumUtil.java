@@ -191,7 +191,18 @@ public final class ChecksumUtil {
         boolean isTrailing = request.request().firstMatchingHeader(X_AMZ_TRAILER).isPresent();
         boolean isFlexible = request.hasProperty(CHECKSUM_ALGORITHM) && !hasChecksumHeader;
         boolean isAnonymous = CredentialUtils.isAnonymous(request.identity());
+        return checksummer(isPayloadSigning, isEventStreaming, isChunkEncoding, isTrailing, isFlexible, isAnonymous,
+                           request.property(CHECKSUM_ALGORITHM), payloadChecksumStore);
+    }
 
+    /**
+     * Returns the checksummer for a request whose signing properties and headers have already been read. The arguments
+     * mean the same as the values {@link #checksummer(BaseSignRequest, Boolean, PayloadChecksumStore)} reads.
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Checksummer checksummer(boolean isPayloadSigning, boolean isEventStreaming, boolean isChunkEncoding,
+                                          boolean isTrailing, boolean isFlexible, boolean isAnonymous,
+                                          ChecksumAlgorithm checksumAlgorithm, PayloadChecksumStore payloadChecksumStore) {
         if (isEventStreaming) {
             return Checksummer.forPrecomputed256Checksum(STREAMING_EVENTS_PAYLOAD);
         }
@@ -205,7 +216,7 @@ public final class ChecksumUtil {
             }
 
             if (isFlexible) {
-                return Checksummer.forFlexibleChecksum(request.property(CHECKSUM_ALGORITHM), payloadChecksumStore);
+                return Checksummer.forFlexibleChecksum(checksumAlgorithm, payloadChecksumStore);
             }
             return Checksummer.create();
         }
@@ -217,7 +228,7 @@ public final class ChecksumUtil {
         }
 
         if (isFlexible) {
-            return Checksummer.forFlexibleChecksum(UNSIGNED_PAYLOAD, request.property(CHECKSUM_ALGORITHM), payloadChecksumStore);
+            return Checksummer.forFlexibleChecksum(UNSIGNED_PAYLOAD, checksumAlgorithm, payloadChecksumStore);
         }
 
         if (isAnonymous) {
