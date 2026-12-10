@@ -22,6 +22,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.core.io.SdkFilterInputStream;
@@ -38,10 +39,18 @@ import software.amazon.awssdk.utils.Validate;
  * <p>
  * <b>NOTE:</b> You must read this stream promptly to avoid automatic cancellation. The default timeout for reading is 60
  * seconds, which starts when the response stream is ready. If {@link #read()} is not invoked before the timeout, the stream will
- * automatically abort to prevent resource leakage.
+ * automatically abort to prevent resource leakage. After the stream is aborted this way, every {@code read} method throws an
+ * {@link IOException}.
  * <p>
  * The timeout can be customized by passing a {@link Duration} to the constructor, or disabled entirely by
  * passing {@link Duration#ZERO} or a negative {@link Duration}.
+ * <p>
+ * <b>Checksum validation:</b> When the SDK validates the checksum of an Amazon S3 {@code GetObject} response, it reports a
+ * checksum mismatch only on the read that reaches the end of this stream, the read that returns -1. If your code reads exactly
+ * the number of bytes in the response and then closes the stream, that read doesn't happen, so no error is thrown, even if the
+ * data is corrupted. To make sure the checksum is checked, keep reading until a read returns -1, or use a method that reads the
+ * whole response for you, such as {@code getObjectAsBytes} on the Amazon S3 client. This also applies to streams returned by
+ * {@link software.amazon.awssdk.core.async.AsyncResponseTransformer#toBlockingInputStream()}.
  * <p>
  * Note about the Apache http client: This input stream can be used to leverage a feature of the Apache http client where
  * connections are released back to the connection pool to be reused. As such, calling {@link ResponseInputStream#close() close}
@@ -64,8 +73,9 @@ public final class ResponseInputStream<ResponseT> extends SdkFilterInputStream i
     private static final long THREAD_IDLE_TIMEOUT_SECONDS = 60;
     private final ResponseT response;
     private final Abortable abortable;
+    private final AtomicReference<FirstReadState> firstReadState = new AtomicReference<>(FirstReadState.PENDING);
+    private final long timeoutInMillis;
     private ScheduledFuture<?> timeoutTask;
-    private volatile boolean hasRead = false;
 
     public ResponseInputStream(ResponseT resp, AbortableInputStream in) {
         this(resp, in, null);
@@ -77,7 +87,8 @@ public final class ResponseInputStream<ResponseT> extends SdkFilterInputStream i
         this.abortable = Validate.paramNotNull(in, "abortableInputStream");
         
         Duration resolvedTimeout = timeout != null ? timeout : DEFAULT_TIMEOUT;
-        scheduleTimeoutTask(resolvedTimeout);
+        this.timeoutInMillis = resolvedTimeout.toMillis();
+        scheduleTimeoutTask(resolvedTimeout, TimeoutScheduler.INSTANCE);
     }
 
     public ResponseInputStream(ResponseT resp, InputStream in) {
@@ -85,12 +96,18 @@ public final class ResponseInputStream<ResponseT> extends SdkFilterInputStream i
     }
 
     public ResponseInputStream(ResponseT resp, InputStream in, Duration timeout) {
+        this(resp, in, timeout, TimeoutScheduler.INSTANCE);
+    }
+
+    @SdkTestInternalApi
+    ResponseInputStream(ResponseT resp, InputStream in, Duration timeout, ScheduledExecutorService timeoutScheduler) {
         super(in);
         this.response = Validate.paramNotNull(resp, "response");
         this.abortable = in instanceof Abortable ? (Abortable) in : null;
 
         Duration resolvedTimeout = timeout != null ? timeout : DEFAULT_TIMEOUT;
-        scheduleTimeoutTask(resolvedTimeout);
+        this.timeoutInMillis = resolvedTimeout.toMillis();
+        scheduleTimeoutTask(resolvedTimeout, timeoutScheduler);
     }
 
     /**
@@ -102,42 +119,58 @@ public final class ResponseInputStream<ResponseT> extends SdkFilterInputStream i
 
     @Override
     public int read() throws IOException {
-        cancelTimeoutTask();
+        startRead();
         return super.read();
     }
 
     @Override
     public int read(byte[] b) throws IOException {
-        cancelTimeoutTask();
-        return super.read(b);
+        return read(b, 0, b.length);
     }
 
     @Override
     public int read(byte[] b, int off, int len) throws IOException {
-        cancelTimeoutTask();
+        startRead();
         return super.read(b, off, len);
     }
 
-    private void cancelTimeoutTask() {
-        if (!hasRead && timeoutTask != null) {
+    /**
+     * Marks the stream as read so the first-read timeout no longer applies, or throws if the timeout already aborted the stream.
+     */
+    private void startRead() throws IOException {
+        if (firstReadState.get() == FirstReadState.PENDING
+            && firstReadState.compareAndSet(FirstReadState.PENDING, FirstReadState.READ)
+            && timeoutTask != null) {
             timeoutTask.cancel(false);
         }
-        hasRead = true;
+        if (firstReadState.get() == FirstReadState.TIMED_OUT) {
+            throw new IOException(String.format("The response stream was aborted because it was not read within the "
+                                                + "first-read timeout of [%d] milliseconds. Start reading the stream "
+                                                + "sooner, or configure a longer timeout, for example with "
+                                                + "ResponseTransformer.toInputStream(Duration).", timeoutInMillis));
+        }
     }
 
-    private void scheduleTimeoutTask(Duration timeout) {
+    private void scheduleTimeoutTask(Duration timeout, ScheduledExecutorService timeoutScheduler) {
         if (timeout.equals(Duration.ZERO) || timeout.isNegative()) {
             return;
         }
 
-        long timeoutInMillis = timeout.toMillis();
-        timeoutTask = TimeoutScheduler.INSTANCE.schedule(() -> {
-            if (!hasRead) {
-                log.debug(() -> String.format("InputStream was not read before timeout of [%d] milliseconds, aborting "
-                                              + "stream and closing connection.", timeoutInMillis));
-                abort();
-            }
-        }, timeoutInMillis, TimeUnit.MILLISECONDS);
+        timeoutTask = timeoutScheduler.schedule(this::abortIfNotRead, timeoutInMillis, TimeUnit.MILLISECONDS);
+    }
+
+    private void abortIfNotRead() {
+        if (firstReadState.compareAndSet(FirstReadState.PENDING, FirstReadState.TIMED_OUT)) {
+            log.debug(() -> String.format("InputStream was not read before timeout of [%d] milliseconds, aborting "
+                                          + "stream and closing connection.", timeoutInMillis));
+            abort();
+        }
+    }
+
+    private enum FirstReadState {
+        PENDING,
+        READ,
+        TIMED_OUT
     }
 
     private static final class TimeoutScheduler {
@@ -164,10 +197,13 @@ public final class ResponseInputStream<ResponseT> extends SdkFilterInputStream i
         if (timeoutTask != null) {
             timeoutTask.cancel(false);
         }
-        if (abortable != null) {
-            abortable.abort();
+        try {
+            if (abortable != null) {
+                abortable.abort();
+            }
+        } finally {
+            IoUtils.closeQuietlyV2(in, log);
         }
-        IoUtils.closeQuietlyV2(in, log);
     }
 
     @SdkTestInternalApi

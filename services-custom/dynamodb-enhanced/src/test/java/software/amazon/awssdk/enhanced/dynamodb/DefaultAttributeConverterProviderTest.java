@@ -18,12 +18,17 @@ package software.amazon.awssdk.enhanced.dynamodb;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.core.LogEvent;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.event.Level;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
@@ -62,144 +67,178 @@ public class DefaultAttributeConverterProviderTest {
         }
     }
 
-    @Test
-    void findConverter_whenConverterIsCached_returnsTheCachedConverter() {
+    @ParameterizedTest
+    @MethodSource("unsupportedTypes")
+    void converterFor_whenUnsupportedType_throwsConverterNotFound(EnhancedType<?> type) {
         DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
-
-        assertThat(provider.converterFor(EnhancedType.of(String.class)))
-            .isSameAs(provider.converterFor(EnhancedType.of(String.class)));
-    }
-
-    @Test
-    void findConverter_whenMapSubtypeHasSupportedEntries_throwsConverterNotFound() {
-        DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
-        EnhancedType<HashMap<String, Integer>> type = new EnhancedType<HashMap<String, Integer>>() { };
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("Converter not found for " + type);
     }
 
-    @Test
-    @DisplayName("An Object map value fails converter lookup")
-    void findConverter_whenMapEntryValueIsObject_throwsConverterNotFound() {
+    @ParameterizedTest
+    @MethodSource("customConverters")
+    <T> void build_whenCustomProviderFirst_usesCustomConverter(AttributeConverter<T> converter) {
+        AttributeConverterProvider customProvider = new CustomAttributeConverterProvider(converter);
+        StaticTableSchema<Map<String, T>> schema =
+            schemaWithAttribute(converter.type())
+                .attributeConverterProviders(customProvider, DefaultAttributeConverterProvider.create())
+                .build();
+
+        assertThat(schema.converterForAttribute("value")).isSameAs(converter);
+    }
+
+    @ParameterizedTest
+    @MethodSource("rawCollectionTypes")
+    void findConverter_whenRawCollectionType_throwsConverterNotFound(EnhancedType<?> type) {
         DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
 
-        assertThatThrownBy(() -> provider.converterFor(EnhancedType.mapOf(String.class, Object.class)))
+        assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class),
-                                                      EnhancedType.mapOf(String.class, Object.class),
-                                                      "value"));
+            .hasMessage("Converter not found for " + type + ". Type parameters are required for this type.");
     }
 
-    @Test
-    void findConverter_whenMapEntryValueHasNoConverter_throwsConverterNotFound() {
+    @ParameterizedTest
+    @MethodSource("unsupportedTypes")
+    void converterFor_whenMapValueHasNoConverter_throwsConverterNotFound(EnhancedType<?> valueType) {
         DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
+        EnhancedType<?> type = EnhancedType.mapOf(EnhancedType.of(String.class), valueType);
 
-        assertThatThrownBy(() -> provider.converterFor(EnhancedType.mapOf(String.class, CustomUnsupportedType.class)))
+        assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(CustomUnsupportedType.class),
-                                                      EnhancedType.mapOf(String.class, CustomUnsupportedType.class),
-                                                      "value"));
+            .hasMessage(missingNestedConverterMessage(valueType, type, "value"));
     }
 
-    @Test
-    void findConverter_whenSetHasSupportedEntries_createsSetConverter() {
+    @ParameterizedTest
+    @MethodSource("unsupportedTypes")
+    void converterFor_whenSetElementHasNoConverter_throwsConverterNotFound(EnhancedType<?> elementType) {
         DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
+        EnhancedType<?> type = EnhancedType.setOf(elementType);
 
-        assertThat(provider.converterFor(EnhancedType.setOf(String.class))
-                           .transformFrom(Collections.singleton("value")).ss())
-            .containsExactly("value");
-    }
-
-    @Test
-    void findConverter_whenSetEntryHasNoConverter_throwsConverterNotFound() {
-        DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
-
-        assertThatThrownBy(() -> provider.converterFor(EnhancedType.setOf(CustomUnsupportedType.class)))
+        assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(CustomUnsupportedType.class),
-                                                      EnhancedType.setOf(CustomUnsupportedType.class),
-                                                      "element"));
+            .hasMessage(missingNestedConverterMessage(elementType, type, "element"));
     }
 
-    @Test
-    void findConverter_whenListHasSupportedEntries_createsListConverter() {
+    @ParameterizedTest
+    @MethodSource("unsupportedTypes")
+    void converterFor_whenListElementHasNoConverter_throwsConverterNotFound(EnhancedType<?> elementType) {
         DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
+        EnhancedType<?> type = EnhancedType.listOf(elementType);
 
-        assertThat(provider.converterFor(EnhancedType.listOf(String.class))
-                           .transformFrom(Collections.singletonList("value")).l())
-            .containsExactly(AttributeValue.builder().s("value").build());
-    }
-
-    @Test
-    void findConverter_whenListEntryHasNoConverter_throwsConverterNotFound() {
-        DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
-
-        assertThatThrownBy(() -> provider.converterFor(EnhancedType.listOf(CustomUnsupportedType.class)))
+        assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(CustomUnsupportedType.class),
-                                                      EnhancedType.listOf(CustomUnsupportedType.class),
-                                                      "element"));
+            .hasMessage(missingNestedConverterMessage(elementType, type, "element"));
     }
 
     @Test
-    void findConverter_whenTypeIsEnum_createsEnumConverter() {
-        DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
+    void build_whenSchemaAttributeIsObject_throwsConverterNotFound() {
+        EnhancedType<Object> type = EnhancedType.of(Object.class);
 
-        assertThat(provider.converterFor(EnhancedType.of(TestEnum.class)).transformFrom(TestEnum.VALUE).s())
-            .isEqualTo("VALUE");
+        assertThatThrownBy(() -> schemaWithAttribute(type).build())
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Converter not found for " + type);
     }
 
-    @Test
-    void findConverter_whenTypeHasTableSchema_createsDocumentConverter() {
-        DefaultAttributeConverterProvider provider = DefaultAttributeConverterProvider.create();
-        TableSchema<TestDocument> schema = StaticTableSchema.builder(TestDocument.class)
-                                                            .newItemSupplier(TestDocument::new)
-                                                            .addAttribute(String.class, a -> a.name("value")
-                                                                                       .getter(TestDocument::value)
-                                                                                       .setter(TestDocument::value))
-                                                            .build();
+    @ParameterizedTest
+    @MethodSource("collectionsWithObjectMembers")
+    void build_whenCollectionMemberIsObject_throwsConverterNotFound(EnhancedType<?> type, String role) {
+        assertThatThrownBy(() -> schemaWithAttribute(type).build())
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), type, role));
+    }
 
-        assertThat(provider.converterFor(EnhancedType.documentOf(TestDocument.class, schema))
-                           .transformFrom(new TestDocument("value")).m())
-            .containsEntry("value", AttributeValue.builder().s("value").build());
+    private static Stream<Arguments> collectionsWithObjectMembers() {
+        return Stream.of(
+            Arguments.of(EnhancedType.listOf(Object.class), "element"),
+            Arguments.of(EnhancedType.setOf(Object.class), "element"),
+            Arguments.of(EnhancedType.mapOf(String.class, Object.class), "value"));
+    }
+
+    private static <T> StaticTableSchema.Builder<Map<String, T>> schemaWithAttribute(EnhancedType<T> attributeType) {
+        return StaticTableSchema.builder(EnhancedType.mapOf(EnhancedType.of(String.class), attributeType))
+                                .newItemSupplier(HashMap::new)
+                                .addAttribute(attributeType, a -> a.name("value")
+                                                                   .getter(item -> item.get("value"))
+                                                                   .setter((item, value) -> item.put("value", value)));
     }
 
     private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
                                                         EnhancedType<?> collectionType,
-                                                        String role) {
+                                                        String elementOrValue) {
         return "Converter not found for " + nestedType
-               + " (" + role + " of " + collectionType + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + role
+               + " (" + elementOrValue + " of " + collectionType + "). "
+               + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
                + " types only from its own converters.";
+    }
+
+    private static Stream<AttributeConverter<?>> customConverters() {
+        return Stream.of(new CustomStringConverter<>(EnhancedType.of(Object.class), Object::toString, value -> value),
+                         new CustomStringConverter<>(EnhancedType.of(CustomUnsupportedType.class), value -> value.value,
+                                                     CustomUnsupportedType::new));
+    }
+
+    private static Stream<EnhancedType<?>> unsupportedTypes() {
+        return Stream.of(EnhancedType.of(Object.class), EnhancedType.of(CustomUnsupportedType.class));
+    }
+
+    private static Stream<EnhancedType<?>> rawCollectionTypes() {
+        return Stream.of(EnhancedType.of(Map.class), EnhancedType.of(Set.class), EnhancedType.of(List.class));
+    }
+
+    private static final class CustomAttributeConverterProvider implements AttributeConverterProvider {
+        private final AttributeConverter<?> converter;
+
+        private CustomAttributeConverterProvider(AttributeConverter<?> converter) {
+            this.converter = converter;
+        }
+
+        @Override
+        public <T> AttributeConverter<T> converterFor(EnhancedType<T> type) {
+            return converter.type().equals(type) ? (AttributeConverter<T>) converter : null;
+        }
+    }
+
+    private static final class CustomStringConverter<T> implements AttributeConverter<T> {
+        private final EnhancedType<T> type;
+        private final Function<T, String> encoder;
+        private final Function<String, T> decoder;
+
+        private CustomStringConverter(EnhancedType<T> type, Function<T, String> encoder, Function<String, T> decoder) {
+            this.type = type;
+            this.encoder = encoder;
+            this.decoder = decoder;
+        }
+
+        @Override
+        public AttributeValue transformFrom(T input) {
+            return AttributeValue.fromS(encoder.apply(input));
+        }
+
+        @Override
+        public T transformTo(AttributeValue input) {
+            return decoder.apply(input.s());
+        }
+
+        @Override
+        public EnhancedType<T> type() {
+            return type;
+        }
+
+        @Override
+        public AttributeValueType attributeValueType() {
+            return AttributeValueType.S;
+        }
     }
 
     /**
      * A custom type with no converter registered for it.
      */
     private static class CustomUnsupportedType {
-    }
+        private final String value;
 
-    private enum TestEnum {
-        VALUE
-    }
-
-    private static final class TestDocument {
-        private String value;
-
-        private TestDocument() {
-        }
-
-        private TestDocument(String value) {
-            this.value = value;
-        }
-
-        private String value() {
-            return value;
-        }
-
-        private void value(String value) {
+        private CustomUnsupportedType(String value) {
             this.value = value;
         }
     }

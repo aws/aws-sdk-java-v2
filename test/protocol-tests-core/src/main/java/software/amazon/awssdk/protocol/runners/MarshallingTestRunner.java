@@ -149,7 +149,8 @@ class MarshallingTestRunner {
                 loggedRequest.isBrowserProxyRequest(),
                 loggedRequest.getLoggedDate(),
                 loggedRequest.getBody(),
-                loggedRequest.getParts()
+                loggedRequest.getParts(),
+                loggedRequest.getProtocol()
             );
         }
     }
