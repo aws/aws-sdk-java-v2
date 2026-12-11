@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "description": "Fixed `ProfileCredentialsProvider` failing for a profile that has `role_arn` and `source_profile` together with an `sso_session` property. Such a profile is now treated as an assume-role profile, as in the AWS CLI, and no longer requires the SSO properties.",
+    "contributor": "tejasmehra"
+}
