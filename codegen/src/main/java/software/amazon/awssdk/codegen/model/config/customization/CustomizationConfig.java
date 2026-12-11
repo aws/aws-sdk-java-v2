@@ -386,6 +386,14 @@ public class CustomizationConfig {
      */
     private List<String> allowedUnderscoreNames = new ArrayList<>();
 
+    /**
+     * Map from a Java class name that more than one exception shape is allowed to map to, to the name of the exception shape
+     * to generate for it. The other exception shapes that map to that name are not generated. Codegen fails on any other
+     * collision, on any listed Java class name that no two exception shapes collide on, and on any listed shape that is not
+     * one of the colliding exception shapes.
+     */
+    private Map<String, String> allowedShapeNameCollisions = new HashMap<>();
+
     private CustomizationConfig() {
     }
 
@@ -1005,6 +1013,14 @@ public class CustomizationConfig {
 
     public void setAllowedUnderscoreNames(List<String> allowedUnderscoreNames) {
         this.allowedUnderscoreNames = allowedUnderscoreNames;
+    }
+
+    public Map<String, String> getAllowedShapeNameCollisions() {
+        return allowedShapeNameCollisions;
+    }
+
+    public void setAllowedShapeNameCollisions(Map<String, String> allowedShapeNameCollisions) {
+        this.allowedShapeNameCollisions = allowedShapeNameCollisions;
     }
 
     public List<String> getGenerateDirectUnionConstructors() {
