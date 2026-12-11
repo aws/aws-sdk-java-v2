@@ -344,6 +344,14 @@ public class NettyUtilsTest {
         assertThat(output).isSameAs(input);
     }
 
+    @ParameterizedTest
+    @MethodSource("decorateExceptionPassthroughCases")
+    public void decorateAcquireFailure_noMatchingException_returnsOriginal(Throwable input) {
+        Throwable output = NettyUtils.decorateAcquireFailure(input);
+
+        assertThat(output).isSameAs(input);
+    }
+
     private static Stream<Arguments> socketCreationFailureCases() {
         return Stream.of(
             Arguments.of(new ChannelException("Failed to open a socket.", new SocketException("Too many open files"))),
