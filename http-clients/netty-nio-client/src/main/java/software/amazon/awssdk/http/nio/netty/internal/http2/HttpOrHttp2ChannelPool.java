@@ -58,10 +58,21 @@ public class HttpOrHttp2ChannelPool implements SdkChannelPool {
                                   EventLoopGroup group,
                                   int maxConcurrency,
                                   NettyConfiguration configuration) {
+        this(delegatePool, group, group.next(), maxConcurrency, configuration);
+    }
+
+    /**
+     * Creates a pool that runs its acquire and release work on {@code eventLoop}, which must belong to {@code group}.
+     */
+    public HttpOrHttp2ChannelPool(ChannelPool delegatePool,
+                                  EventLoopGroup group,
+                                  EventLoop eventLoop,
+                                  int maxConcurrency,
+                                  NettyConfiguration configuration) {
         this.delegatePool = delegatePool;
         this.maxConcurrency = maxConcurrency;
         this.eventLoopGroup = group;
-        this.eventLoop = group.next();
+        this.eventLoop = eventLoop;
         this.configuration = configuration;
         this.protocolImplPromise = eventLoop.newPromise();
     }
