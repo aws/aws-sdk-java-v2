@@ -76,7 +76,7 @@ public class IntermediateModelBuilder {
         this.service = models.serviceModel();
         this.namingStrategy = new DefaultNamingStrategy(service, customConfig);
         this.typeUtils = new TypeUtils(namingStrategy);
-        this.shapeNameCollisionChecker = new ShapeNameCollisionChecker(customConfig);
+        this.shapeNameCollisionChecker = new ShapeNameCollisionChecker(customConfig, service);
         this.shapeProcessors = createShapeProcessors();
         this.paginators = models.paginatorsModel();
         this.waiters = models.waitersModel();
@@ -107,7 +107,7 @@ public class IntermediateModelBuilder {
         customization.preprocess(service);
 
         Map<String, ShapeModel> shapes = new HashMap<>();
-        shapeNameCollisionChecker = new ShapeNameCollisionChecker(customConfig);
+        shapeNameCollisionChecker = new ShapeNameCollisionChecker(customConfig, service);
 
         Map<String, OperationModel> operations = new TreeMap<>(new AddOperations(this).constructOperations());
 
@@ -137,6 +137,10 @@ public class IntermediateModelBuilder {
                                                                         Collections.unmodifiableMap(shapes));
             processedShapes.forEach((javaClassName, shape) -> {
                 if (shapes.putIfAbsent(javaClassName, shape) != null) {
+                    if (shapeNameCollisionChecker.isReplaceable(javaClassName)) {
+                        shapes.put(javaClassName, shape);
+                        return;
+                    }
                     throw new IllegalStateException("Shape processor " + processor.getClass().getSimpleName()
                                                     + " would replace the existing shape " + javaClassName);
                 }

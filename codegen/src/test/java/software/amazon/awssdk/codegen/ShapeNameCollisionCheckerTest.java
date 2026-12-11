@@ -110,7 +110,32 @@ public class ShapeNameCollisionCheckerTest {
         assertFailsWith(() -> build("model-and-request", noAllowedCollisions()), ValidationErrorId.SHAPE_NAME_COLLISION)
             .hasMessageContaining("request shape 'PingInput' of operation 'Ping'")
             .hasMessageContaining("the shape 'PingRequest'")
+            .hasMessageContaining("The shape 'PingRequest' is used by a member of another shape, so it cannot be dropped.")
             .hasMessageContaining("Only collisions between two exception shapes can be allowed");
+    }
+
+    @Test
+    public void build_unusedModelShapesMapToRequestAndResponseNames_keepsOperationShapes() {
+        IntermediateModel model = build("unused-model-and-request", noAllowedCollisions());
+
+        ShapeModel request = model.getShapes().get("PingRequest");
+        assertThat(request.getC2jName()).isEqualTo("PingInput");
+        assertThat(request.getShapeType()).isEqualTo(ShapeType.Request);
+        ShapeModel response = model.getShapes().get("PingResponse");
+        assertThat(response.getC2jName()).isEqualTo("PingOutput");
+        assertThat(response.getShapeType()).isEqualTo(ShapeType.Response);
+    }
+
+    @Test
+    public void build_unusedModelShapesMapToEmptyRequestAndResponseNames_keepsEmptyShapes() {
+        IntermediateModel model = build("unused-model-and-empty-shapes", noAllowedCollisions());
+
+        ShapeModel request = model.getShapes().get("PingRequest");
+        assertThat(request.getShapeType()).isEqualTo(ShapeType.Request);
+        assertThat(request.getMembers()).isEmpty();
+        ShapeModel response = model.getShapes().get("PingResponse");
+        assertThat(response.getShapeType()).isEqualTo(ShapeType.Response);
+        assertThat(response.getMembers()).isEmpty();
     }
 
     @Test
@@ -161,7 +186,8 @@ public class ShapeNameCollisionCheckerTest {
     public void build_modelShapeMapsToEmptyRequestName_throws() {
         assertFailsWith(() -> build("empty-input", noAllowedCollisions()), ValidationErrorId.SHAPE_NAME_COLLISION)
             .hasMessageContaining("The shape 'PingRequest'")
-            .hasMessageContaining("empty request shape generated for operation 'Ping'");
+            .hasMessageContaining("empty request shape generated for operation 'Ping'")
+            .hasMessageContaining("is used by a member of another shape");
     }
 
     @Test

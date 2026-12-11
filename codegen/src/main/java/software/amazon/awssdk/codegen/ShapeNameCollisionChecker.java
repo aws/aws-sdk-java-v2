@@ -26,6 +26,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
+import software.amazon.awssdk.codegen.model.service.Member;
+import software.amazon.awssdk.codegen.model.service.ServiceModel;
+import software.amazon.awssdk.codegen.model.service.Shape;
 import software.amazon.awssdk.codegen.validation.ModelInvalidException;
 import software.amazon.awssdk.codegen.validation.ValidationEntry;
 import software.amazon.awssdk.codegen.validation.ValidationErrorId;
@@ -35,18 +38,24 @@ import software.amazon.awssdk.codegen.validation.ValidationErrorSeverity;
  * Records which source claims each Java class name while the shape processors build the intermediate model, and fails when
  * two different sources claim the same name, which would otherwise cause one of them to be silently dropped.
  *
- * <p>Only collisions between two exception shapes can be allowed through
- * {@link CustomizationConfig#getAllowedShapeNameCollisions()}, which names the exception shape to generate for each Java
- * class name. Any other collision would leave an operation or member pointing at a missing or wrong class.
+ * <p>When an operation's request or response shape collides with a model shape that no member uses, the request or response
+ * shape is generated and the model shape is dropped without an error, because nothing refers to it. Only collisions between
+ * two exception shapes can be allowed through {@link CustomizationConfig#getAllowedShapeNameCollisions()}, which names the
+ * exception shape to generate for each Java class name. Any other collision would leave an operation or member pointing at
+ * a missing or wrong class.
  */
 final class ShapeNameCollisionChecker {
 
     private final CustomizationConfig customizationConfig;
+    private final ServiceModel serviceModel;
     private final Map<String, Source> claimedNames = new HashMap<>();
     private final Set<String> usedAllowedCollisions = new HashSet<>();
+    private final Set<String> replaceableNames = new HashSet<>();
+    private Set<String> memberTargets;
 
-    ShapeNameCollisionChecker(CustomizationConfig customizationConfig) {
+    ShapeNameCollisionChecker(CustomizationConfig customizationConfig, ServiceModel serviceModel) {
         this.customizationConfig = customizationConfig;
+        this.serviceModel = serviceModel;
     }
 
     /**
@@ -69,6 +78,16 @@ final class ShapeNameCollisionChecker {
             return false;
         }
 
+        Source modelShape = operationShapeCollidingModelShape(existing, source);
+        if (modelShape != null && !memberTargets().contains(modelShape.c2jName)) {
+            if (modelShape == existing) {
+                claimedNames.put(javaClassName, source);
+                replaceableNames.add(javaClassName);
+                return true;
+            }
+            return false;
+        }
+
         boolean allowable = existing.kind == Kind.EXCEPTION && source.kind == Kind.EXCEPTION;
         String keptShapeName = allowedCollisions().get(javaClassName);
         if (allowable && keptShapeName != null) {
@@ -83,7 +102,50 @@ final class ShapeNameCollisionChecker {
         throw ModelInvalidException.fromEntry(ValidationEntry.create(
             ValidationErrorId.SHAPE_NAME_COLLISION,
             ValidationErrorSeverity.DANGER,
-            collisionMessage(javaClassName, existing, source, allowable)));
+            collisionMessage(javaClassName, existing, source, allowable, modelShape)));
+    }
+
+    /**
+     * Returns true if a shape processor may replace the shape already added under {@code javaClassName}, because
+     * {@link #claim} let a request or response shape take the name from a model shape that no member uses.
+     */
+    boolean isReplaceable(String javaClassName) {
+        return replaceableNames.contains(javaClassName);
+    }
+
+    /**
+     * Returns the model shape when one of {@code existing} and {@code incoming} is a model shape and the other is an
+     * operation's request or response shape, or null otherwise.
+     */
+    private static Source operationShapeCollidingModelShape(Source existing, Source incoming) {
+        if (existing.kind == Kind.MODEL && incoming.isOperationShape()) {
+            return existing;
+        }
+        if (incoming.kind == Kind.MODEL && existing.isOperationShape()) {
+            return incoming;
+        }
+        return null;
+    }
+
+    private Set<String> memberTargets() {
+        if (memberTargets == null) {
+            memberTargets = new HashSet<>();
+            for (Shape shape : serviceModel.getShapes().values()) {
+                if (shape.getMembers() != null) {
+                    shape.getMembers().values().forEach(member -> memberTargets.add(member.getShape()));
+                }
+                addMemberTarget(shape.getListMember());
+                addMemberTarget(shape.getMapKeyType());
+                addMemberTarget(shape.getMapValueType());
+            }
+        }
+        return memberTargets;
+    }
+
+    private void addMemberTarget(Member member) {
+        if (member != null) {
+            memberTargets.add(member.getShape());
+        }
     }
 
     /**
@@ -118,7 +180,8 @@ final class ShapeNameCollisionChecker {
         return allowed == null ? Collections.emptyMap() : allowed;
     }
 
-    private static String collisionMessage(String javaClassName, Source existing, Source incoming, boolean allowable) {
+    private static String collisionMessage(String javaClassName, Source existing, Source incoming, boolean allowable,
+                                           Source usedModelShape) {
         List<String> fixes = new ArrayList<>();
         if (existing.isNamedByModelShape() || incoming.isNamedByModelShape()) {
             fixes.add("rename a model shape with the renameShapes customization");
@@ -137,6 +200,10 @@ final class ShapeNameCollisionChecker {
         if (!existing.isNamedByModelShape() && !incoming.isNamedByModelShape()) {
             message.append(" The operation names map to the same Java class name, so the service model must give them "
                            + "distinct names.");
+        }
+        if (usedModelShape != null) {
+            message.append(String.format(" The shape '%s' is used by a member of another shape, so it cannot be dropped.",
+                                         usedModelShape.c2jName));
         }
         if (!allowable) {
             message.append(" Only collisions between two exception shapes can be allowed.");
@@ -205,6 +272,10 @@ final class ShapeNameCollisionChecker {
 
         private boolean isModeledOperationShape() {
             return kind == Kind.REQUEST || kind == Kind.RESPONSE;
+        }
+
+        private boolean isOperationShape() {
+            return isModeledOperationShape() || kind == Kind.EMPTY_REQUEST || kind == Kind.EMPTY_RESPONSE;
         }
     }
 }
