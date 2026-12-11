@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "Fail a request with the underlying error, instead of a connection acquire timeout, when the first connection to an endpoint fails immediately, for example because a socket cannot be opened. With more than one event loop thread, this happened only intermittently."
+}

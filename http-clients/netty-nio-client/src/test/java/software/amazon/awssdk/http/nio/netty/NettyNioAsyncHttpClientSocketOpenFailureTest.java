@@ -31,6 +31,8 @@ import io.netty.channel.socket.nio.NioSocketChannel;
 import java.io.IOException;
 import java.net.SocketException;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +45,11 @@ import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.async.AsyncExecuteRequest;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 
+/**
+ * Uses a single-thread event loop group so that the connection pool, the socket open, and its failure all run on the same
+ * event loop. That is the ordering in which a failure on the pool's first connection used to go unreported until the
+ * acquire timeout.
+ */
 public class NettyNioAsyncHttpClientSocketOpenFailureTest {
     @RegisterExtension
     static WireMockExtension wireMock = WireMockExtension.newInstance()
@@ -56,9 +63,6 @@ public class NettyNioAsyncHttpClientSocketOpenFailureTest {
     public void setUp() {
         wireMock.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200).withHeader("Connection", "close")));
         eventLoopGroup = new NioEventLoopGroup(1);
-        client = NettyNioAsyncHttpClient.builder()
-                                        .eventLoopGroup(SdkEventLoopGroup.create(eventLoopGroup, failSecondSocketOpen()))
-                                        .build();
     }
 
     @AfterEach
@@ -67,13 +71,27 @@ public class NettyNioAsyncHttpClientSocketOpenFailureTest {
         eventLoopGroup.shutdownGracefully();
     }
 
+    @Test
+    public void socketOpenFailsOnFirstConnection_failsBeforeAcquireTimeoutWithIOException() {
+        client = clientFailingSocketOpen(1);
+
+        Throwable failure = catchThrowable(() -> execute().completeFuture().get(5, TimeUnit.SECONDS));
+
+        assertThat(failure).isInstanceOf(ExecutionException.class);
+        assertThat(failure.getCause()).isExactlyInstanceOf(IOException.class)
+                                      .hasMessageContaining("Too many open files")
+                                      .hasMessageContaining("file descriptor limit")
+                                      .hasCauseExactlyInstanceOf(ChannelException.class)
+                                      .hasRootCauseExactlyInstanceOf(SocketException.class);
+    }
+
     /**
      * The first request sets up the connection pool, and its response closes the connection, so the second request opens a
-     * new socket. The failure is not injected on the pool's first connection because a synchronous failure there is only
-     * reported at the acquire timeout (see {@code HttpOrHttp2ChannelPool#acquire0}).
+     * new socket on the existing pool.
      */
     @Test
-    public void socketOpenFails_reportsIOExceptionWithOriginalCause() {
+    public void socketOpenFailsOnExistingPool_reportsIOExceptionWithOriginalCause() {
+        client = clientFailingSocketOpen(2);
         execute().completeFuture().join();
 
         Throwable failure = catchThrowable(() -> execute().completeFuture().join());
@@ -83,6 +101,12 @@ public class NettyNioAsyncHttpClientSocketOpenFailureTest {
                                       .hasMessageContaining("Too many open files")
                                       .hasCauseExactlyInstanceOf(ChannelException.class)
                                       .hasRootCauseExactlyInstanceOf(SocketException.class);
+    }
+
+    private SdkAsyncHttpClient clientFailingSocketOpen(int failingOpen) {
+        return NettyNioAsyncHttpClient.builder()
+                                      .eventLoopGroup(SdkEventLoopGroup.create(eventLoopGroup, failSocketOpen(failingOpen)))
+                                      .build();
     }
 
     private RecordingResponseHandler execute() {
@@ -102,12 +126,12 @@ public class NettyNioAsyncHttpClientSocketOpenFailureTest {
     }
 
     /**
-     * Throws, on the second socket open only, the exception {@code NioSocketChannel} throws when a socket cannot be opened.
+     * Throws, on the given socket open only, the exception {@code NioSocketChannel} throws when a socket cannot be opened.
      */
-    private static ChannelFactory<Channel> failSecondSocketOpen() {
+    private static ChannelFactory<Channel> failSocketOpen(int failingOpen) {
         AtomicInteger socketOpens = new AtomicInteger();
         return () -> {
-            if (socketOpens.incrementAndGet() == 2) {
+            if (socketOpens.incrementAndGet() == failingOpen) {
                 throw new ChannelException("Failed to open a socket.", new SocketException("Too many open files"));
             }
             return new NioSocketChannel();

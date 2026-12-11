@@ -294,11 +294,7 @@ public class NettyUtilsTest {
             Arguments.of(new ClosedChannelException(),
                          IOException.class, ClosedChannelException.class),
             Arguments.of(new IOException("...Connection reset by peer..."),
-                         IOException.class, IOException.class),
-            Arguments.of(new ChannelException("Failed to open a socket.", new SocketException("Too many open files")),
-                         IOException.class, ChannelException.class),
-            Arguments.of(new ChannelException(new IOException("newSocketStream(..) failed: Too many open files")),
-                         IOException.class, ChannelException.class)
+                         IOException.class, IOException.class)
         );
     }
 
@@ -334,12 +330,38 @@ public class NettyUtilsTest {
         assertThat(output).isSameAs(input);
     }
 
+    private static Stream<Arguments> socketCreationFailureCases() {
+        return Stream.of(
+            Arguments.of(new ChannelException("Failed to open a socket.", new SocketException("Too many open files"))),
+            Arguments.of(new ChannelException(new IOException("newSocketStream(..) failed: Too many open files")))
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("socketCreationFailureCases")
+    public void decorateException_socketCreationFailure_returnsOriginal(Throwable input) {
+        Channel channel = mock(Channel.class);
+        Throwable output = NettyUtils.decorateException(channel, input);
+
+        assertThat(output).isSameAs(input);
+    }
+
+    @ParameterizedTest
+    @MethodSource("socketCreationFailureCases")
+    public void decorateAcquireFailure_socketCreationFailure_wrapsInIOException(Throwable input) {
+        Throwable output = NettyUtils.decorateAcquireFailure(input);
+
+        assertThat(output).isExactlyInstanceOf(IOException.class)
+                          .hasMessageContaining("Too many open files")
+                          .hasCause(input);
+    }
+
     @Test
-    public void decorateException_socketOpenFailure_explainsFailureAndKeepsOriginalCause() {
+    public void decorateAcquireFailure_socketOpenFailure_explainsFailureAndKeepsOriginalCause() {
         ChannelException socketOpenFailure =
             new ChannelException("Failed to open a socket.", new SocketException("Too many open files"));
 
-        Throwable output = NettyUtils.decorateException(null, socketOpenFailure);
+        Throwable output = NettyUtils.decorateAcquireFailure(socketOpenFailure);
 
         assertThat(output).isExactlyInstanceOf(IOException.class)
                           .hasMessageStartingWith("Failed to open or configure a socket, so the request was not sent: "
@@ -347,6 +369,17 @@ public class NettyUtilsTest {
                           .hasMessageContaining("If the error is \"Too many open files\", the process has reached its file "
                                                 + "descriptor limit. Reuse SDK clients instead of creating new ones")
                           .hasCause(socketOpenFailure);
+    }
+
+    @Test
+    public void decorateAcquireFailure_acquireTimeout_decoratesLikeDecorateException() {
+        TimeoutException acquireTimeout = new TimeoutException("Acquire operation took longer than 10000 milliseconds.");
+
+        Throwable output = NettyUtils.decorateAcquireFailure(acquireTimeout);
+
+        assertThat(output).isExactlyInstanceOf(Throwable.class)
+                          .hasMessage(NettyUtils.decorateException(null, acquireTimeout).getMessage())
+                          .hasCause(acquireTimeout);
     }
 
     private static Stream<Arguments> channelDiagnosticsExceptionCases() {

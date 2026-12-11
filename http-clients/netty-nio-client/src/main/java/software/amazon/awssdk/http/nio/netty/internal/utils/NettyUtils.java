@@ -98,11 +98,20 @@ public final class NettyUtils {
             return new IOException(closedChannelMessage(channel), originalCause);
         }
 
+        return originalCause;
+    }
+
+    /**
+     * Decorates a failure to acquire a channel for a request. On top of {@link #decorateException}, wraps a failure to open
+     * or configure a socket in an {@link IOException}. Use this only for acquire failures: the message says the request was
+     * not sent, which holds only when no channel was handed to the request. On other paths the request may already be sent.
+     */
+    public static Throwable decorateAcquireFailure(Throwable originalCause) {
         if (isSocketCreationException(originalCause)) {
             return new IOException(socketCreationFailureMessage(originalCause), originalCause);
         }
 
-        return originalCause;
+        return decorateException(null, originalCause);
     }
 
     /**
