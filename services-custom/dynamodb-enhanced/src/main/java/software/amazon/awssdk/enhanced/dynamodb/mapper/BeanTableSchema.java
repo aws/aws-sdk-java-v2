@@ -52,7 +52,9 @@ import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedTypeDocumentConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.ExecutionContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbTimeToLiveAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.internal.AttributeConfiguration;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.BeanAttributeGetter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.BeanAttributeSetter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.MetaTableSchema;
@@ -250,11 +252,19 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
         builder.attributeConverterProviders(createConverterProvidersFromAnnotation(beanClass, lookup, dynamoDbBean));
 
         List<StaticAttribute<T, ?>> attributes = new ArrayList<>();
+        List<String> ttlAttributeNames = new ArrayList<>();
 
         mappableProperties.forEach(propertyDescriptor -> {
             DynamoDbFlatten dynamoDbFlatten = getPropertyAnnotation(propertyDescriptor, DynamoDbFlatten.class);
+            DynamoDbTimeToLiveAttribute ttlAnnotation = getPropertyAnnotation(propertyDescriptor,
+                                                                              DynamoDbTimeToLiveAttribute.class);
 
             if (dynamoDbFlatten != null) {
+                if (ttlAnnotation != null) {
+                    throw new IllegalArgumentException(
+                        "@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property. "
+                        + "Annotate a Long or long attribute on the flattened type or on the parent bean instead.");
+                }
                 Type returnType = propertyDescriptor.getReadMethod().getGenericReturnType();
                 if (isValidFlattenMapType(returnType)) {
                     // Map flattening
@@ -282,10 +292,20 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
 
                 addTagsToAttribute(attributeBuilder, propertyDescriptor);
                 attributes.add(attributeBuilder.build());
+
+                if (ttlAnnotation != null) {
+                    ttlAttributeNames.add(attributeNameForProperty(propertyDescriptor));
+                }
             }
         });
 
         builder.attributes(attributes);
+
+        if (ttlAttributeNames.size() > 1) {
+            throw new IllegalArgumentException(
+                "A @DynamoDbBean class can have at most one @DynamoDbTimeToLiveAttribute. "
+                + TimeToLiveConfiguration.namedTtlAttributesClause(ttlAttributeNames));
+        }
 
         return builder.build(context);
     }

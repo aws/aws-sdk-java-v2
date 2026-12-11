@@ -23,6 +23,7 @@ import software.amazon.awssdk.enhanced.dynamodb.model.CreateTableEnhancedRequest
 import software.amazon.awssdk.enhanced.dynamodb.model.DeleteItemEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.DeleteItemEnhancedResponse;
 import software.amazon.awssdk.enhanced.dynamodb.model.DescribeTableEnhancedResponse;
+import software.amazon.awssdk.enhanced.dynamodb.model.DescribeTimeToLiveEnhancedResponse;
 import software.amazon.awssdk.enhanced.dynamodb.model.GetItemEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.GetItemEnhancedResponse;
 import software.amazon.awssdk.enhanced.dynamodb.model.Page;
@@ -34,6 +35,7 @@ import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.ScanEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.UpdateItemEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.UpdateItemEnhancedResponse;
+import software.amazon.awssdk.enhanced.dynamodb.model.UpdateTimeToLiveEnhancedResponse;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.DescribeTableRequest;
@@ -935,6 +937,65 @@ public interface DynamoDbTable<T> extends MappedTableResource<T> {
      *
      */
     default DescribeTableEnhancedResponse describeTable() {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Describes the time to live (TTL) configuration of the table with the name defined for this
+     * {@link DynamoDbTable}.
+     * <p>
+     * This operation calls the low-level DynamoDB API {@code DescribeTimeToLive} operation.
+     * <p>
+     * Example:
+     * <pre>
+     * {@code
+     *
+     * DescribeTimeToLiveEnhancedResponse response = mappedTable.describeTimeToLive();
+     * }
+     * </pre>
+     *
+     * @return The TTL description returned by DynamoDB.
+     */
+    default DescribeTimeToLiveEnhancedResponse describeTimeToLive() {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Updates the time to live (TTL) configuration of the table with the name defined for this
+     * {@link DynamoDbTable}.
+     * <p>
+     * This operation calls the low-level DynamoDB API {@code UpdateTimeToLive} operation and uses the
+     * TTL attribute configured in this table's schema metadata.
+     * <p>
+     * This enables or disables <b>table-level</b> TTL for that attribute. It is separate from per-item TTL attribute
+     * value maintenance performed by
+     * {@link software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension}. Writing TTL attribute values on
+     * items does not enable table TTL; this method must be called explicitly. The schema must designate a TTL attribute
+     * ({@code @DynamoDbTimeToLiveAttribute} or {@code AttributeTags.timeToLiveAttribute(...)}), and
+     * {@code TimeToLiveExtension} must be registered on the enhanced client; otherwise this call fails with guidance
+     * for the missing configuration.
+     * <p>
+     * DynamoDB {@code UpdateTimeToLive} is <b>not idempotent</b>. If TTL is already in the requested state (for example
+     * calling {@code updateTimeToLive(true)} when TTL is already enabled), DynamoDB returns a
+     * {@code ValidationException}. The change can take up to about one hour to fully process; another
+     * {@code UpdateTimeToLive} call for the same table within that window also returns a {@code ValidationException}.
+     * Prefer {@link #describeTimeToLive()} first (for example at application start-up) and call this method only when
+     * the desired enabled state differs from the current status.
+     * <p>
+     * Example:
+     * <pre>
+     * {@code
+     * DescribeTimeToLiveEnhancedResponse status = mappedTable.describeTimeToLive();
+     * if (status.timeToLiveDescription().timeToLiveStatus() != TimeToLiveStatus.ENABLED) {
+     *     mappedTable.updateTimeToLive(true);
+     * }
+     * }
+     * </pre>
+     *
+     * @param enabled Whether TTL should be enabled or disabled for the table.
+     * @return The TTL specification returned by DynamoDB after the update request is accepted.
+     */
+    default UpdateTimeToLiveEnhancedResponse updateTimeToLive(boolean enabled) {
         throw new UnsupportedOperationException();
     }
 }

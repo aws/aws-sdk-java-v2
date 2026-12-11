@@ -40,14 +40,16 @@ public class OperationNameTest {
             OperationName.SEARCH_VECTORS,
             OperationName.TRANSACT_GET_ITEMS,
             OperationName.TRANSACT_WRITE_ITEMS,
-            OperationName.UPDATE_ITEM
+            OperationName.UPDATE_ITEM,
+            OperationName.DESCRIBE_TIME_TO_LIVE,
+            OperationName.UPDATE_TIME_TO_LIVE
         }, OperationName.values());
     }
 
     @Test
     public void label_returnsExpectedLabelForEachConstant() {
         int operationNameCount = OperationName.values().length;
-        assertEquals(15, operationNameCount);
+        assertEquals(17, operationNameCount);
 
         assertNull(OperationName.NONE.label());
         assertEquals("BatchGetItem", OperationName.BATCH_GET_ITEM.label());
@@ -64,5 +66,7 @@ public class OperationNameTest {
         assertEquals("TransactGetItems", OperationName.TRANSACT_GET_ITEMS.label());
         assertEquals("TransactWriteItems", OperationName.TRANSACT_WRITE_ITEMS.label());
         assertEquals("UpdateItem", OperationName.UPDATE_ITEM.label());
+        assertEquals("DescribeTimeToLive", OperationName.DESCRIBE_TIME_TO_LIVE.label());
+        assertEquals("UpdateTimeToLive", OperationName.UPDATE_TIME_TO_LIVE.label());
     }
 }

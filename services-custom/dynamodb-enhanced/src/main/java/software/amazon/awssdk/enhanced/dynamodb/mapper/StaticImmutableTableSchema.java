@@ -42,6 +42,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DefaultAttributeConverterProvide
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.ConverterProviderResolver;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.ResolvedImmutableAttribute;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
@@ -225,6 +226,8 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
                 mutableIndexedMappers.put(attributeName, resolvedAttribute);
 
                 // Merge in metadata associated with attribute
+                TimeToLiveConfiguration.rejectDuplicateTtlMetadata(tableMetadataBuilder,
+                                                                   resolvedAttribute.tableMetadata());
                 tableMetadataBuilder.mergeWith(resolvedAttribute.tableMetadata());
             }
         );
@@ -245,6 +248,8 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
                     }
                 );
 
+                TimeToLiveConfiguration.rejectDuplicateTtlMetadata(
+                    tableMetadataBuilder, flattenedMapper.getOtherItemTableSchema().tableMetadata());
                 tableMetadataBuilder.mergeWith(flattenedMapper.getOtherItemTableSchema().tableMetadata());
             }
         );
@@ -268,6 +273,9 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
         this.buildItemFunction = builder.buildItemFunction;
         this.tableMetadata = tableMetadataBuilder.build();
         this.itemType = builder.itemType;
+        TimeToLiveConfiguration.validateBaseFieldAgainstAttributeNames(this.tableMetadata, this.attributeNames);
+        TimeToLiveConfiguration.validateBaseFieldType(this);
+        TimeToLiveConfiguration.validateNoWriteIfNotExistsOnTtlAttribute(this.tableMetadata);
     }
 
     /**
