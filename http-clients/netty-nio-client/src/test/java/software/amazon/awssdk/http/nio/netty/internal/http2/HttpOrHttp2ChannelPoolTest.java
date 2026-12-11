@@ -26,6 +26,7 @@ import static software.amazon.awssdk.http.SdkHttpConfigurationOption.REAP_IDLE_C
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.PROTOCOL_FUTURE;
 
 import io.netty.channel.Channel;
+import io.netty.channel.EventLoop;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.pool.ChannelPool;
@@ -34,6 +35,7 @@ import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.Promise;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -297,5 +299,33 @@ public class HttpOrHttp2ChannelPoolTest {
         
         // Assert the returned future completes (within the test timeout)
         acquireFuture.await();
+    }
+
+    @Test(timeout = 5_000)
+    public void acquire_withEventLoopArgument_acquiresFromDelegateOnThatEventLoop() throws Exception {
+        EventLoopGroup group = new NioEventLoopGroup(2);
+        try {
+            EventLoop eventLoop = group.next();
+            CompletableFuture<Boolean> acquiredInEventLoop = new CompletableFuture<>();
+            when(mockDelegatePool.acquire()).thenAnswer(i -> {
+                acquiredInEventLoop.complete(eventLoop.inEventLoop());
+                return eventLoop.newPromise();
+            });
+
+            HttpOrHttp2ChannelPool pool = new HttpOrHttp2ChannelPool(mockDelegatePool,
+                                                                     group,
+                                                                     eventLoop,
+                                                                     4,
+                                                                     new NettyConfiguration(AttributeMap.builder()
+                                                                         .put(CONNECTION_ACQUIRE_TIMEOUT, Duration.ofSeconds(1))
+                                                                         .put(MAX_PENDING_CONNECTION_ACQUIRES, 5)
+                                                                         .put(REAP_IDLE_CONNECTIONS, false)
+                                                                         .build()));
+            pool.acquire();
+
+            assertThat(acquiredInEventLoop.get(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            group.shutdownGracefully().await();
+        }
     }
 }

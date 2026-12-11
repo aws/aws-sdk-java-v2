@@ -19,6 +19,7 @@ import static software.amazon.awssdk.http.nio.netty.internal.NettyConfiguration.
 
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.Channel;
+import io.netty.channel.EventLoop;
 import io.netty.channel.pool.ChannelPool;
 import io.netty.channel.pool.ChannelPoolHandler;
 import io.netty.handler.ssl.SslContext;
@@ -307,9 +308,13 @@ public final class AwaitCloseChannelPoolMap extends SdkChannelPoolMap<URI, Simpl
         // Wrap the channel pool such that the ChannelAttributeKey.CLOSE_ON_RELEASE flag is honored.
         channelPool = new HonorCloseOnReleaseChannelPool(channelPool);
 
+        // The health check and protocol pools share one event loop, so an acquire hops to it only once.
+        EventLoop acquireEventLoop = bootstrap.config().group().next();
+
         // Wrap the channel pool such that HTTP 2 channels won't be released to the underlying pool while they're still in use.
         SdkChannelPool sdkChannelPool = new HttpOrHttp2ChannelPool(channelPool,
                                                                    bootstrap.config().group(),
+                                                                   acquireEventLoop,
                                                                    configuration.maxConnections(),
                                                                    configuration);
 
@@ -333,7 +338,8 @@ public final class AwaitCloseChannelPoolMap extends SdkChannelPoolMap<URI, Simpl
 
         // Wrap the channel pool to guarantee all channels checked out are healthy, and all unhealthy channels checked in are
         // closed.
-        sdkChannelPool = new HealthCheckedChannelPool(bootstrap.config().group(), configuration, sdkChannelPool);
+        sdkChannelPool = new HealthCheckedChannelPool(bootstrap.config().group(), acquireEventLoop, configuration,
+                                                      sdkChannelPool);
 
         // Wrap the channel pool such that if the Promise given to acquire(Promise) is done when the channel is acquired
         // from the underlying pool, the channel is closed and released.

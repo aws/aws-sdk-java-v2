@@ -39,6 +39,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,9 +63,11 @@ public class HealthCheckedChannelPoolTest {
                                                .put(CONNECTION_ACQUIRE_TIMEOUT, Duration.ofMillis(10))
                                                .build());
 
-    private HealthCheckedChannelPool channelPool = new HealthCheckedChannelPool(eventLoopGroup,
-                                                                                NETTY_CONFIGURATION,
-                                                                                downstreamChannelPool);
+    private HealthCheckedChannelPool channelPool;
+
+    private final EventLoop acquireEventLoop = Mockito.mock(EventLoop.class);
+    private final List<Runnable> acquireEventLoopTasks = new ArrayList<>();
+    private boolean inAcquireEventLoop;
 
     @BeforeEach
     public void reset() {
@@ -72,6 +75,8 @@ public class HealthCheckedChannelPoolTest {
         channels.clear();
 
         Mockito.when(eventLoopGroup.next()).thenReturn(eventLoop);
+        Mockito.when(eventLoop.inEventLoop()).thenReturn(true);
+        channelPool = new HealthCheckedChannelPool(eventLoopGroup, eventLoop, NETTY_CONFIGURATION, downstreamChannelPool);
         Mockito.when(eventLoop.newPromise())
                .thenAnswer((Answer<Promise<Object>>) i -> new DefaultPromise<>(GlobalEventExecutor.INSTANCE));
     }
@@ -165,13 +170,13 @@ public class HealthCheckedChannelPoolTest {
     public void slowAcquireTimesOut() throws Exception {
         stubIncompleteDownstreamAcquire();
 
-        Mockito.when(eventLoopGroup.schedule(Mockito.any(Runnable.class), Mockito.eq(10), Mockito.eq(TimeUnit.MILLISECONDS)))
+        Mockito.when(eventLoop.schedule(Mockito.any(Runnable.class), anyLong(), Mockito.eq(TimeUnit.NANOSECONDS)))
                .thenAnswer(i -> scheduledFuture);
 
         Future<Channel> acquire = channelPool.acquire();
 
         ArgumentCaptor<Runnable> timeoutTask = ArgumentCaptor.forClass(Runnable.class);
-        Mockito.verify(eventLoopGroup).schedule(timeoutTask.capture(), anyLong(), any());
+        Mockito.verify(eventLoop).schedule(timeoutTask.capture(), anyLong(), any());
         timeoutTask.getValue().run();
 
         try {
@@ -208,6 +213,110 @@ public class HealthCheckedChannelPoolTest {
 
         Mockito.verify(channel, times(1)).close();
         Mockito.verify(downstreamChannelPool, times(1)).release(channel);
+    }
+
+    @Test
+    public void acquire_whenCalledOffEventLoop_setsUpAcquireOnSharedEventLoop() {
+        HealthCheckedChannelPool pool = sharedEventLoopChannelPool(NETTY_CONFIGURATION);
+        List<Boolean> scheduledInEventLoop = new ArrayList<>();
+        Mockito.when(acquireEventLoop.schedule(any(Runnable.class), anyLong(), any())).thenAnswer(i -> {
+            scheduledInEventLoop.add(inAcquireEventLoop);
+            return scheduledFuture;
+        });
+        List<Boolean> acquiredInEventLoop = new ArrayList<>();
+        Mockito.when(downstreamChannelPool.acquire(any())).thenAnswer(i -> {
+            acquiredInEventLoop.add(inAcquireEventLoop);
+            return i.getArgument(0, Promise.class);
+        });
+
+        pool.acquire();
+        runAcquireEventLoopTasks();
+
+        assertThat(scheduledInEventLoop).containsExactly(true);
+        assertThat(acquiredInEventLoop).containsExactly(true);
+        Mockito.verify(eventLoopGroup, never()).schedule(any(Runnable.class), anyLong(), any());
+    }
+
+    @Test
+    public void acquire_whenSetupRunsAfterDeadline_timesOutWithoutDelegateAcquire() {
+        NettyConfiguration zeroTimeout = new NettyConfiguration(AttributeMap.builder()
+                                                                            .put(CONNECTION_ACQUIRE_TIMEOUT, Duration.ZERO)
+                                                                            .build());
+        HealthCheckedChannelPool pool = sharedEventLoopChannelPool(zeroTimeout);
+
+        Future<Channel> acquire = pool.acquire();
+        runAcquireEventLoopTasks();
+
+        assertThat(acquire.isDone()).isTrue();
+        assertThat(acquire.cause()).isInstanceOf(TimeoutException.class)
+                                   .hasMessage("Acquire operation took longer than 0 milliseconds.");
+        Mockito.verify(downstreamChannelPool, never()).acquire(any());
+        Mockito.verify(acquireEventLoop, never()).schedule(any(Runnable.class), anyLong(), any());
+    }
+
+    @Test
+    public void acquire_whenPromiseAlreadyDone_doesNotScheduleOrAcquire() {
+        HealthCheckedChannelPool pool = sharedEventLoopChannelPool(NETTY_CONFIGURATION);
+        Promise<Channel> promise = new DefaultPromise<>(GlobalEventExecutor.INSTANCE);
+        promise.setFailure(new IOException("Already failed"));
+
+        pool.acquire(promise);
+        runAcquireEventLoopTasks();
+
+        Mockito.verify(acquireEventLoop, never()).schedule(any(Runnable.class), anyLong(), any());
+        Mockito.verify(eventLoopGroup, never()).schedule(any(Runnable.class), anyLong(), any());
+        Mockito.verify(downstreamChannelPool, never()).acquire(any());
+    }
+
+    @Test
+    public void acquire_whenPromiseCompletesDuringTimeoutScheduling_cancelsTimeoutWithoutDelegateAcquire() {
+        HealthCheckedChannelPool pool = sharedEventLoopChannelPool(NETTY_CONFIGURATION);
+        Promise<Channel> promise = new DefaultPromise<>(GlobalEventExecutor.INSTANCE);
+        Mockito.when(acquireEventLoop.schedule(any(Runnable.class), anyLong(), any())).thenAnswer(i -> {
+            promise.cancel(false);
+            return scheduledFuture;
+        });
+
+        pool.acquire(promise);
+        runAcquireEventLoopTasks();
+
+        Mockito.verify(scheduledFuture).cancel(false);
+        Mockito.verify(downstreamChannelPool, never()).acquire(any());
+    }
+
+    @Test
+    public void acquire_whenSetupRejected_failsPromise() {
+        HealthCheckedChannelPool pool = sharedEventLoopChannelPool(NETTY_CONFIGURATION);
+        Mockito.when(acquireEventLoop.submit(any(Runnable.class)))
+               .thenThrow(new RejectedExecutionException("event executor terminated"));
+
+        Future<Channel> acquire = pool.acquire();
+
+        assertThat(acquire.isDone()).isTrue();
+        assertThat(acquire.cause()).isInstanceOf(RejectedExecutionException.class)
+                                   .hasMessage("event executor terminated");
+        Mockito.verify(downstreamChannelPool, never()).acquire(any());
+    }
+
+    private HealthCheckedChannelPool sharedEventLoopChannelPool(NettyConfiguration configuration) {
+        Mockito.when(acquireEventLoop.inEventLoop()).thenAnswer(i -> inAcquireEventLoop);
+        Mockito.when(acquireEventLoop.submit(any(Runnable.class))).thenAnswer(i -> {
+            acquireEventLoopTasks.add(i.getArgument(0, Runnable.class));
+            return null;
+        });
+        return new HealthCheckedChannelPool(eventLoopGroup, acquireEventLoop, configuration, downstreamChannelPool);
+    }
+
+    // Runs the tasks submitted to the mocked acquire event loop as if on that loop's thread.
+    private void runAcquireEventLoopTasks() {
+        inAcquireEventLoop = true;
+        try {
+            while (!acquireEventLoopTasks.isEmpty()) {
+                acquireEventLoopTasks.remove(0).run();
+            }
+        } finally {
+            inAcquireEventLoop = false;
+        }
     }
 
     public void stubAcquireHealthySequence(Boolean... acquireHealthySequence) {
@@ -258,7 +367,7 @@ public class HealthCheckedChannelPoolTest {
     }
 
     public void stubForIgnoredTimeout() {
-        Mockito.when(eventLoopGroup.schedule(any(Runnable.class), anyLong(), any()))
+        Mockito.when(eventLoop.schedule(any(Runnable.class), anyLong(), any()))
                .thenAnswer(i -> scheduledFuture);
     }
 

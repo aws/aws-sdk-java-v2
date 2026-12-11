@@ -16,8 +16,10 @@
 package software.amazon.awssdk.http.nio.netty.internal;
 
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.KEEP_ALIVE;
+import static software.amazon.awssdk.http.nio.netty.internal.utils.NettyUtils.doInEventLoop;
 
 import io.netty.channel.Channel;
+import io.netty.channel.EventLoop;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.pool.ChannelPool;
 import io.netty.util.concurrent.Future;
@@ -44,13 +46,20 @@ import software.amazon.awssdk.metrics.MetricCollector;
 @SdkInternalApi
 public class HealthCheckedChannelPool implements SdkChannelPool {
     private final EventLoopGroup eventLoopGroup;
+    private final EventLoop acquireEventLoop;
     private final int acquireTimeoutMillis;
     private final SdkChannelPool delegate;
 
+    /**
+     * Creates a pool that sets up each acquire on {@code acquireEventLoop}, which must be the event loop the delegate
+     * acquires on.
+     */
     public HealthCheckedChannelPool(EventLoopGroup eventLoopGroup,
+                                    EventLoop acquireEventLoop,
                                     NettyConfiguration configuration,
                                     SdkChannelPool delegate) {
         this.eventLoopGroup = eventLoopGroup;
+        this.acquireEventLoop = acquireEventLoop;
         this.acquireTimeoutMillis = configuration.connectionAcquireTimeoutMillis();
         this.delegate = delegate;
     }
@@ -62,12 +71,29 @@ public class HealthCheckedChannelPool implements SdkChannelPool {
 
     @Override
     public Future<Channel> acquire(Promise<Channel> resultFuture) {
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(acquireTimeoutMillis);
+        // Netty 4.2 enters the selector-wakeup path for tasks scheduled outside the event loop, so the timeout is scheduled
+        // from inside it.
+        doInEventLoop(acquireEventLoop, () -> acquireInEventLoop(resultFuture, deadlineNanos), resultFuture);
+        return resultFuture;
+    }
+
+    private void acquireInEventLoop(Promise<Channel> resultFuture, long deadlineNanos) {
+        if (resultFuture.isDone()) {
+            return;
+        }
+
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0) {
+            timeoutAcquire(resultFuture);
+            return;
+        }
+
         // Schedule a task to time out this acquisition, in case we can't acquire a channel fast enough.
         ScheduledFuture<?> timeoutFuture =
-                eventLoopGroup.schedule(() -> timeoutAcquire(resultFuture), acquireTimeoutMillis, TimeUnit.MILLISECONDS);
+                acquireEventLoop.schedule(() -> timeoutAcquire(resultFuture), remainingNanos, TimeUnit.NANOSECONDS);
 
         tryAcquire(resultFuture, timeoutFuture);
-        return resultFuture;
     }
 
     /**
@@ -89,6 +115,7 @@ public class HealthCheckedChannelPool implements SdkChannelPool {
     private void tryAcquire(Promise<Channel> resultFuture, ScheduledFuture<?> timeoutFuture) {
         // Something else completed the future (probably a timeout). Stop trying to get a channel.
         if (resultFuture.isDone()) {
+            timeoutFuture.cancel(false);
             return;
         }
 
