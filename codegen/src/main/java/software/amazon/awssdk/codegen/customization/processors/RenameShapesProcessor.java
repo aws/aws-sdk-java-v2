@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.codegen.customization.processors;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
 import software.amazon.awssdk.codegen.customization.CodegenCustomizationProcessor;
@@ -46,6 +47,15 @@ public class RenameShapesProcessor implements CodegenCustomizationProcessor {
             return;
         }
         // sanity check
+        Map<String, String> originalNamesByNewName = new HashMap<>();
+        for (Entry<String, String> entry : renameShapes.entrySet()) {
+            String otherOriginalName = originalNamesByNewName.put(entry.getValue(), entry.getKey());
+            if (otherOriginalName != null) {
+                throw new IllegalStateException(
+                        String.format("Shapes [%s] and [%s] are both renamed to [%s] when processing customization config "
+                                      + "renameShapes", otherOriginalName, entry.getKey(), entry.getValue()));
+            }
+        }
         for (Entry<String, String> entry : renameShapes.entrySet()) {
 
             String originalName = entry.getKey();

@@ -19,7 +19,6 @@ import static software.amazon.awssdk.codegen.internal.Utils.isStructure;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import software.amazon.awssdk.codegen.model.intermediate.OperationModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
@@ -39,10 +38,10 @@ final class AddModelShapes extends AddShapes implements IntermediateModelShapePr
     public Map<String, ShapeModel> process(Map<String, OperationModel> currentOperations,
                                            Map<String, ShapeModel> currentShapes) {
         // Only need to construct model shapes for shapes that have not been previously processed
-        return constructModelShapes(currentShapes.keySet());
+        return constructModelShapes();
     }
 
-    private Map<String, ShapeModel> constructModelShapes(Set<String> shapesToSkip) {
+    private Map<String, ShapeModel> constructModelShapes() {
         // Java output shape models, to be constructed
         Map<String, ShapeModel> javaShapes = new HashMap<>();
 
@@ -54,7 +53,7 @@ final class AddModelShapes extends AddShapes implements IntermediateModelShapePr
 
             if (shapeType != null) {
                 String javaClassName = getNamingStrategy().getShapeClassName(shapeName);
-                if (shapesToSkip.contains(javaClassName)) {
+                if (!getShapeNameCollisionChecker().claim(javaClassName, ShapeNameCollisionChecker.Source.model(shapeName))) {
                     continue;
                 }
 
