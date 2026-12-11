@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS CRT HTTP Client",
+    "contributor": "",
+    "description": "Report a failure to open a socket for an HTTP/1.1 connection because the process has run out of file descriptors (`AWS_ERROR_MAX_FDS_EXCEEDED`) as an `IOException`, like other connection failures that happen before the request is sent. The message now suggests reusing SDK clients, closing response streams, lowering `maxConcurrency`, or raising the process file descriptor limit."
+}

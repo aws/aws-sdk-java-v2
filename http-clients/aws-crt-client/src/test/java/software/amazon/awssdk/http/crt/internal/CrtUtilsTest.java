@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
+import software.amazon.awssdk.crt.CRT;
 import software.amazon.awssdk.crt.CrtRuntimeException;
 import software.amazon.awssdk.crt.http.HttpException;
 import software.amazon.awssdk.crt.http.HttpStreamManager;
@@ -38,13 +39,14 @@ public class CrtUtilsTest {
     private static final String ACQUIRE_TIMEOUT_MESSAGE = "Acquire operation took longer than the configured maximum time.";
 
     /**
-     * Locks in retryability of HTTP error codes that are NOT classified as transient by the native
+     * Locks in retryability of CRT error codes that are NOT classified as transient by the native
      * {@code CRT.awsIsTransientError} but should be wrapped in {@link IOException} so the SDK retry
-     * layer treats them as recoverable. Codes correspond to entries in {@code enum aws_http_errors}
-     * in aws-c-http.
+     * layer treats them as recoverable. Codes correspond to entries in {@code enum aws_common_error}
+     * in aws-c-common and {@code enum aws_http_errors} in aws-c-http.
      */
     @ParameterizedTest
     @ValueSource(ints = {
+        45,   // AWS_ERROR_MAX_FDS_EXCEEDED
         2073, // AWS_ERROR_HTTP_CHANNEL_THROUGHPUT_FAILURE (health check failure)
         2076, // AWS_ERROR_HTTP_GOAWAY_RECEIVED
         2085, // AWS_ERROR_HTTP_MAX_CONCURRENT_STREAMS_EXCEEDED
@@ -82,6 +84,25 @@ public class CrtUtilsTest {
         Throwable result = CrtUtils.wrapWithIoExceptionIfRetryable(httpException);
 
         assertThat(result).isSameAs(httpException);
+    }
+
+    @Test
+    public void maxFdsExceededErrorCode_matchesCrtErrorName() {
+        assertThat(CRT.awsErrorName(CrtUtils.CRT_MAX_FDS_EXCEEDED)).isEqualTo("AWS_ERROR_MAX_FDS_EXCEEDED");
+    }
+
+    @Test
+    public void wrapCrtException_maxFdsExceeded_wrapsInIOExceptionWithFileDescriptorHint() {
+        HttpException httpException = new HttpException(CrtUtils.CRT_MAX_FDS_EXCEEDED);
+
+        Throwable result = CrtUtils.wrapCrtException(httpException);
+
+        assertThat(result).isExactlyInstanceOf(IOException.class)
+                          .hasMessageStartingWith("Failed to open a socket, so the request was not sent: "
+                                                  + httpException.getMessage())
+                          .hasMessageContaining("The process has reached its file descriptor limit. Reuse SDK clients "
+                                                + "instead of creating new ones")
+                          .hasCause(httpException);
     }
 
     /**

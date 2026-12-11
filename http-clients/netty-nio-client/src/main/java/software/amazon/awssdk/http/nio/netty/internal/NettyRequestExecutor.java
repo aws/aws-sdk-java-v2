@@ -188,7 +188,7 @@ public final class NettyRequestExecutor {
                 }
             });
         } else {
-            handleFailure(channel, () -> "Failed to create connection to " + endpoint(), channelFuture.cause());
+            handleAcquireFailure(channelFuture.cause());
         }
     }
 
@@ -324,9 +324,17 @@ public final class NettyRequestExecutor {
         return context.executeRequest().request().getUri();
     }
 
+    private void handleAcquireFailure(Throwable cause) {
+        log.debug(channel, () -> "Failed to create connection to " + endpoint(), cause);
+        reportFailure(NettyUtils.decorateAcquireFailure(cause));
+    }
+
     private void handleFailure(Channel channel, Supplier<String> msgSupplier, Throwable cause) {
         log.debug(channel, msgSupplier, cause);
-        cause = NettyUtils.decorateException(channel, cause);
+        reportFailure(NettyUtils.decorateException(channel, cause));
+    }
+
+    private void reportFailure(Throwable cause) {
         context.handler().onError(cause);
         executeFuture.completeExceptionally(cause);
     }
