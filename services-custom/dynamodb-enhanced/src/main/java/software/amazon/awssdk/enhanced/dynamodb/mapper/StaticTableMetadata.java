@@ -287,6 +287,28 @@ public final class StaticTableMetadata implements TableMetadata {
         }
 
         /**
+         * Returns a custom metadata object that has already been added to this builder, if present.
+         *
+         * @param key the custom metadata key
+         * @param objectClass the expected type of the metadata object
+         * @param <T> the metadata object type
+         * @return the metadata object, or empty if the key is not present
+         * @throws IllegalArgumentException if an object is present but is not assignable to {@code objectClass}
+         */
+        public <T> Optional<T> customMetadataObject(String key, Class<? extends T> objectClass) {
+            Object genericObject = customMetadata.get(key);
+            if (genericObject == null) {
+                return Optional.empty();
+            }
+            if (!objectClass.isAssignableFrom(genericObject.getClass())) {
+                throw new IllegalArgumentException(
+                    "Custom metadata object with key '" + key + "' is of type " + genericObject.getClass().getName()
+                    + " and cannot be cast to " + objectClass.getName() + ".");
+            }
+            return Optional.of(objectClass.cast(genericObject));
+        }
+
+        /**
          * Adds a single custom object to the metadata, keyed by a string. Attempting to add a metadata object with a
          * key that matches one that has already been added will cause an exception to be thrown.
          * @param key a string key that will be used to retrieve the custom metadata

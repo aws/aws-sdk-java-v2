@@ -59,7 +59,7 @@ public class RecordWithTtlIfNotExists {
     @DynamoDbTimeToLiveAttribute(baseField = "updatedDate",
                                  duration = 30,
                                  unit = ChronoUnit.DAYS,
-                                 writeMode = TtlWriteMode.IF_NOT_EXISTS)
+                                 writeMode = TtlWriteMode.UPDATE_IF_NOT_EXISTS)
     public Long getExpirationDate() {
         return expirationDate;
     }

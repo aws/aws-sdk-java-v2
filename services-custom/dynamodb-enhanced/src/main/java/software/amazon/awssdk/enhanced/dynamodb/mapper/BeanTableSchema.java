@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -55,6 +54,7 @@ import software.amazon.awssdk.enhanced.dynamodb.ExecutionContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbTimeToLiveAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.internal.AttributeConfiguration;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.BeanAttributeGetter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.BeanAttributeSetter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.MetaTableSchema;
@@ -252,7 +252,7 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
         builder.attributeConverterProviders(createConverterProvidersFromAnnotation(beanClass, lookup, dynamoDbBean));
 
         List<StaticAttribute<T, ?>> attributes = new ArrayList<>();
-        AtomicInteger ttlAttributesCount = new AtomicInteger();
+        List<String> ttlAttributeNames = new ArrayList<>();
 
         mappableProperties.forEach(propertyDescriptor -> {
             DynamoDbFlatten dynamoDbFlatten = getPropertyAnnotation(propertyDescriptor, DynamoDbFlatten.class);
@@ -263,7 +263,7 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
                 if (ttlAnnotation != null) {
                     throw new IllegalArgumentException(
                         "@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property. "
-                        + "Annotate a Long attribute on the flattened type or on the parent bean instead.");
+                        + "Annotate a Long or long attribute on the flattened type or on the parent bean instead.");
                 }
                 Type returnType = propertyDescriptor.getReadMethod().getGenericReturnType();
                 if (isValidFlattenMapType(returnType)) {
@@ -294,16 +294,17 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
                 attributes.add(attributeBuilder.build());
 
                 if (ttlAnnotation != null) {
-                    ttlAttributesCount.getAndIncrement();
+                    ttlAttributeNames.add(attributeNameForProperty(propertyDescriptor));
                 }
             }
         });
 
         builder.attributes(attributes);
 
-        if (ttlAttributesCount.intValue() > 1) {
+        if (ttlAttributeNames.size() > 1) {
             throw new IllegalArgumentException(
-                "A @DynamoDbBean class can have at most one @DynamoDbTimeToLiveAttribute.");
+                "A @DynamoDbBean class can have at most one @DynamoDbTimeToLiveAttribute. "
+                + TimeToLiveConfiguration.namedTtlAttributesClause(ttlAttributeNames));
         }
 
         return builder.build(context);

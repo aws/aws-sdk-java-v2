@@ -60,8 +60,11 @@ public final class ExtensionResolver {
      * otherwise it will combine them with the {@link software.amazon.awssdk.enhanced.dynamodb.internal.extensions.ChainExtension}
      * meta-extension using the order provided in the list.
      *
-     * <p>{@link TimeToLiveExtension} is kept at most once (first occurrence). Duplicate registration is unnecessary and
-     * would otherwise emit overlapping {@code if_not_exists} update actions for {@code TtlWriteMode.IF_NOT_EXISTS}.
+     * <p>{@link TimeToLiveExtension} is kept at most once among <em>top-level</em> list entries (first occurrence).
+     * Duplicate top-level registration is unnecessary and would otherwise emit overlapping {@code if_not_exists}
+     * update actions for {@code TtlWriteMode.UPDATE_IF_NOT_EXISTS}. Nested {@link ChainExtension} wrappers are not
+     * unwrapped here; more than one {@code TimeToLiveExtension} after flattening nested chains fails later when a
+     * mapped table is created or {@code updateTimeToLive} is called.
      *
      * @param extensions A list of extensions to be combined in strict order
      * @return A single extension that combines all the supplied extensions or null if no extensions were provided

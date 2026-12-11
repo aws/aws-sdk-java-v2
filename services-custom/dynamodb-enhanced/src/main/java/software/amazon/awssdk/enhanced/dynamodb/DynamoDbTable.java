@@ -970,14 +970,25 @@ public interface DynamoDbTable<T> extends MappedTableResource<T> {
      * This enables or disables <b>table-level</b> TTL for that attribute. It is separate from per-item TTL attribute
      * value maintenance performed by
      * {@link software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension}. Writing TTL attribute values on
-     * items does not enable table TTL; this method must be called explicitly. DynamoDB applies enablement asynchronously
-     * and rate-limits how often this setting can be changed.
+     * items does not enable table TTL; this method must be called explicitly. The schema must designate a TTL attribute
+     * ({@code @DynamoDbTimeToLiveAttribute} or {@code AttributeTags.timeToLiveAttribute(...)}), and
+     * {@code TimeToLiveExtension} must be registered on the enhanced client; otherwise this call fails with guidance
+     * for the missing configuration.
+     * <p>
+     * DynamoDB {@code UpdateTimeToLive} is <b>not idempotent</b>. If TTL is already in the requested state (for example
+     * calling {@code updateTimeToLive(true)} when TTL is already enabled), DynamoDB returns a
+     * {@code ValidationException}. The change can take up to about one hour to fully process; another
+     * {@code UpdateTimeToLive} call for the same table within that window also returns a {@code ValidationException}.
+     * Prefer {@link #describeTimeToLive()} first (for example at application start-up) and call this method only when
+     * the desired enabled state differs from the current status.
      * <p>
      * Example:
      * <pre>
      * {@code
-     *
-     * UpdateTimeToLiveEnhancedResponse response = mappedTable.updateTimeToLive(true);
+     * DescribeTimeToLiveEnhancedResponse status = mappedTable.describeTimeToLive();
+     * if (status.timeToLiveDescription().timeToLiveStatus() != TimeToLiveStatus.ENABLED) {
+     *     mappedTable.updateTimeToLive(true);
+     * }
      * }
      * </pre>
      *

@@ -22,6 +22,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClientExtension;
 import software.amazon.awssdk.enhanced.dynamodb.OperationContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.model.UpdateTimeToLiveEnhancedResponse;
 import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
@@ -52,6 +53,7 @@ public class UpdateTimeToLiveOperation<T> implements TableOperation<T, UpdateTim
     public UpdateTimeToLiveRequest generateRequest(TableSchema<T> tableSchema,
                                                    OperationContext operationContext,
                                                    DynamoDbEnhancedClientExtension extension) {
+        TimeToLiveConfiguration.validateForUpdateTimeToLive(tableSchema, extension);
         TimeToLiveAttributeMetadata ttlMetadata = TimeToLiveAttributeMetadata.require(tableSchema.tableMetadata());
 
         return UpdateTimeToLiveRequest.builder()

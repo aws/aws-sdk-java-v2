@@ -16,6 +16,7 @@
 package software.amazon.awssdk.enhanced.dynamodb.functionaltests;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension.AttributeTags.timeToLiveAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
@@ -124,7 +125,7 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
         assertThat(afterUpdate.getExpirationDate()).isEqualTo(
             afterUpdate.getUpdatedDate().plus(30, ChronoUnit.DAYS).getEpochSecond());
         assertThat(afterUpdate.getExpirationDate())
-            .withFailMessage("Expected TTL to refresh under ALWAYS when omitted from the update")
+            .withFailMessage("Expected TTL to refresh under RECOMPUTE_WHEN_UNSET when omitted from the update")
             .isNotEqualTo(oldExpiration);
     }
 
@@ -144,8 +145,8 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
     }
 
     @Test
-    public void always_update_defaultIgnoreNulls_withNullTtl_removesTtlInsteadOfRecomputing() {
-        RecordWithTTL record = newRecordWithTtl("always-null-ttl-remove");
+    public void always_update_defaultIgnoreNulls_withNullTtl_recomputesWhenBasePresent() {
+        RecordWithTTL record = newRecordWithTtl("always-null-ttl-recompute");
         alwaysTable.putItem(record);
 
         RecordWithTTL afterPut = alwaysTable.getItem(record);
@@ -153,10 +154,34 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
 
         afterPut.setExpirationDate(null);
         afterPut.setAttribute("changed");
-        alwaysTable.updateItem(afterPut); // default ignoreNulls=false → explicit NULL wins → REMOVE
+        alwaysTable.updateItem(afterPut); // default ignoreNulls=false -> NULL TTL + usable AutoTS base -> recompute
 
         RecordWithTTL afterUpdate = alwaysTable.getItem(record);
-        assertThat(afterUpdate.getExpirationDate()).isNull();
+        assertThat(afterUpdate.getAttribute()).isEqualTo("changed");
+        assertThat(afterUpdate.getExpirationDate()).isNotNull();
+        assertThat(afterUpdate.getExpirationDate()).isEqualTo(
+            afterUpdate.getUpdatedDate().plus(30, ChronoUnit.DAYS).getEpochSecond());
+    }
+
+    @Test
+    public void always_update_defaultIgnoreNulls_withNullTtlAndUnusableBase_preservesExistingTtl() {
+        String id = "always-null-ttl-preserve";
+        Instant oldBase = Instant.parse("2020-01-01T00:00:00Z");
+        long oldExpiration = oldBase.plus(30, ChronoUnit.DAYS).getEpochSecond();
+        seedItemWithTtl(getConcreteTableName("ttl-always-manual-base"), id, oldBase, oldExpiration);
+
+        ManualBaseRecord toUpdate = new ManualBaseRecord();
+        toUpdate.setId(id);
+        toUpdate.setAttribute("changed");
+        toUpdate.setExpirationDate(null);
+        toUpdate.setUpdatedDate(null);
+        alwaysManualBaseTable.updateItem(toUpdate); // default ignoreNulls=false -> strip NULL TTL, leave DDB value
+
+        ManualBaseRecord afterUpdate = alwaysManualBaseTable.getItem(toUpdate);
+        assertThat(afterUpdate.getExpirationDate()).isEqualTo(oldExpiration);
+        assertThat(afterUpdate.getAttribute()).isEqualTo("changed");
+        // updatedDate was null with ignoreNulls=false, so it is REMOVEd; only TTL NULL is stripped by the extension.
+        assertThat(afterUpdate.getUpdatedDate()).isNull();
     }
 
     @Test
@@ -235,6 +260,59 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
     }
 
     @Test
+    public void ifNotExists_update_defaultIgnoreNulls_withNullTtl_preservesExistingTtlInDb() {
+        RecordWithTtlIfNotExists record = newRecordWithIfNotExists("ifne-null-preserve");
+        ifNotExistsTable.putItem(record);
+
+        RecordWithTtlIfNotExists afterPut = ifNotExistsTable.getItem(record);
+        Long originalExpiration = afterPut.getExpirationDate();
+
+        afterPut.setExpirationDate(null);
+        afterPut.setAttribute("changed");
+        ifNotExistsTable.updateItem(afterPut); // default ignoreNulls=false -> if_not_exists keeps DB value
+
+        RecordWithTtlIfNotExists afterUpdate = ifNotExistsTable.getItem(record);
+        assertThat(afterUpdate.getExpirationDate()).isEqualTo(originalExpiration);
+    }
+
+    @Test
+    public void ifNotExists_update_defaultIgnoreNulls_withNullTtl_setsTtlWhenAbsentInDb() {
+        String id = "ifne-null-absent-db";
+        Instant base = Instant.parse("2024-06-01T00:00:00Z");
+        seedItemWithoutTtl(getConcreteTableName("ttl-if-not-exists"), id, base);
+
+        RecordWithTtlIfNotExists toUpdate = new RecordWithTtlIfNotExists();
+        toUpdate.setId(id);
+        toUpdate.setAttribute("seeded");
+        toUpdate.setUpdatedDate(base.plus(1, ChronoUnit.HOURS));
+        toUpdate.setExpirationDate(null);
+        ifNotExistsTable.updateItem(toUpdate); // default ignoreNulls=false -> if_not_exists sets when absent
+
+        RecordWithTtlIfNotExists afterUpdate = ifNotExistsTable.getItem(toUpdate);
+        assertThat(afterUpdate.getExpirationDate()).isEqualTo(
+            afterUpdate.getUpdatedDate().plus(30, ChronoUnit.DAYS).getEpochSecond());
+    }
+
+    @Test
+    public void always_transactUpdate_defaultIgnoreNulls_withNullTtl_recomputesWhenBasePresent() {
+        RecordWithTTL record = newRecordWithTtl("always-transact-null-ttl");
+        alwaysTable.putItem(record);
+
+        RecordWithTTL afterPut = alwaysTable.getItem(record);
+        assertThat(afterPut.getExpirationDate()).isNotNull();
+
+        afterPut.setExpirationDate(null);
+        afterPut.setAttribute("transact-changed");
+        enhancedClient.transactWriteItems(r -> r.addUpdateItem(alwaysTable, afterPut));
+
+        RecordWithTTL afterUpdate = alwaysTable.getItem(record);
+        assertThat(afterUpdate.getAttribute()).isEqualTo("transact-changed");
+        assertThat(afterUpdate.getExpirationDate()).isNotNull();
+        assertThat(afterUpdate.getExpirationDate()).isEqualTo(
+            afterUpdate.getUpdatedDate().plus(30, ChronoUnit.DAYS).getEpochSecond());
+    }
+
+    @Test
     public void ifNotExists_update_writesManualTtlOverExistingDbValue() {
         RecordWithTtlIfNotExists record = newRecordWithIfNotExists("ifne-manual");
         ifNotExistsTable.putItem(record);
@@ -250,7 +328,7 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
     }
 
     @Test
-    public void wrongExtensionOrder_ttlBeforeAutoTimestamp_leavesTtlUnsetOnPut() {
+    public void wrongExtensionOrder_ttlBeforeAutoTimestamp_failsWhenCreatingMappedTable() {
         DynamoDbEnhancedClient misorderedClient =
             DynamoDbEnhancedClient.builder()
                                   .dynamoDbClient(getDynamoDbClient())
@@ -261,22 +339,11 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
                                                 .collect(Collectors.toList()))
                                   .build();
 
-        DynamoDbTable<RecordWithTTL> table =
-            misorderedClient.table(getConcreteTableName("ttl-wrong-order"),
-                                   TableSchema.fromClass(RecordWithTTL.class));
-        table.createTable(r -> r.provisionedThroughput(getDefaultProvisionedThroughput()));
-        try {
-            RecordWithTTL record = newRecordWithTtl("wrong-order");
-            table.putItem(record);
-
-            RecordWithTTL persisted = table.getItem(record);
-            assertThat(persisted.getUpdatedDate()).isNotNull();
-            assertThat(persisted.getExpirationDate())
-                .withFailMessage("TTL before AutoTS leaves base unset during TTL beforeWrite")
-                .isNull();
-        } finally {
-            getDynamoDbClient().deleteTable(r -> r.tableName(getConcreteTableName("ttl-wrong-order")));
-        }
+        assertThatThrownBy(() -> misorderedClient.table(getConcreteTableName("ttl-wrong-order"),
+                                                        TableSchema.fromClass(RecordWithTTL.class)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("AutoGeneratedTimestampRecordExtension")
+            .hasMessageContaining("before");
     }
 
     @Test
@@ -294,7 +361,7 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
         assertThat(afterPut.getExpirationDate()).isEqualTo(
             afterPut.getUpdatedDate().plus(30, ChronoUnit.DAYS).getEpochSecond());
         assertThat(afterPut.getExpirationDate())
-            .withFailMessage("Put replaces the item, so IF_NOT_EXISTS still writes a computed TTL")
+            .withFailMessage("Put replaces the item, so UPDATE_IF_NOT_EXISTS still writes a computed TTL")
             .isNotEqualTo(oldExpiration);
     }
 
@@ -330,7 +397,7 @@ public class TimeToLiveWriteModeFunctionalTest extends LocalDynamoDbSyncTestBase
     }
 
     /**
-     * ALWAYS-mode model without auto-generated timestamps so updates can omit the base field.
+     * RECOMPUTE_WHEN_UNSET model without auto-generated timestamps so updates can omit the base field.
      */
     public static final class ManualBaseRecord {
         private String id;

@@ -39,7 +39,8 @@ import software.amazon.awssdk.services.dynamodb.model.DeleteTableRequest;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 
 /**
- * Async smoke coverage for the write-mode matrix must-haves (ALWAYS refresh vs IF_NOT_EXISTS preserve).
+ * Async smoke coverage for the write-mode matrix must-haves
+ * (RECOMPUTE_WHEN_UNSET refresh vs UPDATE_IF_NOT_EXISTS preserve).
  */
 public class TimeToLiveWriteModeAsyncFunctionalTest extends LocalDynamoDbAsyncTestBase {
 

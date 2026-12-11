@@ -2,5 +2,5 @@
     "type": "feature",
     "category": "Amazon DynamoDB Enhanced Client",
     "contributor": "",
-    "description": "Added opt-in TimeToLiveExtension with @DynamoDbTimeToLiveAttribute (including TtlWriteMode), plus describeTimeToLive and updateTimeToLive table APIs."
+    "description": "Added opt-in TimeToLiveExtension with @DynamoDbTimeToLiveAttribute and TtlWriteMode (RECOMPUTE_WHEN_UNSET, UPDATE_IF_NOT_EXISTS), plus describeTimeToLive and updateTimeToLive table APIs. Supported base field types are Instant, OffsetDateTime, ZonedDateTime, LocalDateTime, LocalDate, and Long (epoch seconds). With the extension, a null TTL on default updateItem is recomputed when the base is usable or left unchanged otherwise; writers without the extension can leave a stale TTL on ignoreNulls updates and drop TTL on putItem."
 }

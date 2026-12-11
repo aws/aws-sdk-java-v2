@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension.AttributeTags.timeToLiveAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
+import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.updateBehavior;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -29,10 +30,12 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWit
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithSimpleTTL;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.UpdateBehavior;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbFlatten;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbImmutable;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbUpdateBehavior;
 
 public class TimeToLiveSchemaValidationTest {
 
@@ -40,14 +43,27 @@ public class TimeToLiveSchemaValidationTest {
     public void beanTableSchema_rejectsMultipleTtlAnnotations() {
         assertThatThrownBy(() -> TableSchema.fromBean(BeanWithTwoTtlAttributes.class))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("at most one @DynamoDbTimeToLiveAttribute");
+            .hasMessageContaining("at most one @DynamoDbTimeToLiveAttribute")
+            .hasMessageContaining("ttl1")
+            .hasMessageContaining("ttl2");
     }
 
     @Test
     public void immutableTableSchema_rejectsMultipleTtlAnnotations() {
         assertThatThrownBy(() -> TableSchema.fromImmutableClass(ImmutableWithTwoTtlAttributes.class))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("at most one @DynamoDbTimeToLiveAttribute");
+            .hasMessageContaining("at most one @DynamoDbTimeToLiveAttribute")
+            .hasMessageContaining("ttl1")
+            .hasMessageContaining("ttl2");
+    }
+
+    @Test
+    public void beanTableSchema_rejectsTtlOnParentAndFlattenedNestedType() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithParentAndFlattenedTtl.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("at most one Time-To-Live attribute")
+            .hasMessageContaining("expirationDate")
+            .hasMessageContaining("nestedExpiration");
     }
 
     @Test
@@ -61,7 +77,7 @@ public class TimeToLiveSchemaValidationTest {
         assertThat(metadata.baseField()).isEqualTo("updatedDate");
         assertThat(metadata.duration()).isZero();
         assertThat(metadata.unit()).isEqualTo(ChronoUnit.SECONDS);
-        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.ALWAYS);
+        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.RECOMPUTE_WHEN_UNSET);
     }
 
     @Test
@@ -71,7 +87,7 @@ public class TimeToLiveSchemaValidationTest {
         TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(schema.tableMetadata())
                                                                           .orElseThrow(IllegalStateException::new);
 
-        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.IF_NOT_EXISTS);
+        assertThat(metadata.writeMode()).isEqualTo(TtlWriteMode.UPDATE_IF_NOT_EXISTS);
         assertThat(metadata.attributeName()).isEqualTo("expirationDate");
     }
 
@@ -133,6 +149,185 @@ public class TimeToLiveSchemaValidationTest {
                                                   .build())
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("baseField must be set when duration is greater than 0");
+    }
+
+    @Test
+    public void beanTableSchema_rejectsIntegerBaseFieldType() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithIntegerBaseField.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField 'updatedDate'")
+            .hasMessageContaining(Integer.class.getName())
+            .hasMessageContaining("Supported base field types");
+    }
+
+    @Test
+    public void staticTableSchema_rejectsIntegerBaseFieldType() {
+        assertThatThrownBy(() -> StaticTableSchema.builder(RecordWithIntegerBase.class)
+                                                  .newItemSupplier(RecordWithIntegerBase::new)
+                                                  .addAttribute(String.class, a -> a.name("id")
+                                                                                    .getter(RecordWithIntegerBase::getId)
+                                                                                    .setter(RecordWithIntegerBase::setId)
+                                                                                    .tags(primaryPartitionKey()))
+                                                  .addAttribute(Integer.class, a -> a.name("updatedDate")
+                                                                                     .getter(RecordWithIntegerBase::getUpdatedDate)
+                                                                                     .setter(RecordWithIntegerBase::setUpdatedDate))
+                                                  .addAttribute(Long.class, a -> a.name("expirationDate")
+                                                                                  .getter(RecordWithIntegerBase::getExpirationDate)
+                                                                                  .setter(RecordWithIntegerBase::setExpirationDate)
+                                                                                  .tags(timeToLiveAttribute("updatedDate",
+                                                                                                            1,
+                                                                                                            ChronoUnit.DAYS)))
+                                                  .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField 'updatedDate'")
+            .hasMessageContaining(Integer.class.getName())
+            .hasMessageContaining("Supported base field types");
+    }
+
+    @Test
+    public void beanTableSchema_rejectsWriteIfNotExistsOnTtlAttribute() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithTtlAndWriteIfNotExists.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("WRITE_IF_NOT_EXISTS")
+            .hasMessageContaining("TtlWriteMode.UPDATE_IF_NOT_EXISTS");
+    }
+
+    @Test
+    public void staticTableSchema_rejectsWriteIfNotExistsOnTtlAttribute() {
+        assertThatThrownBy(() -> StaticTableSchema.builder(RecordWithSimpleTTL.class)
+                                                  .newItemSupplier(RecordWithSimpleTTL::new)
+                                                  .addAttribute(String.class, a -> a.name("id")
+                                                                                    .getter(RecordWithSimpleTTL::getId)
+                                                                                    .setter(RecordWithSimpleTTL::setId)
+                                                                                    .tags(primaryPartitionKey()))
+                                                  .addAttribute(Long.class, a -> a.name("expirationDate")
+                                                                                  .getter(RecordWithSimpleTTL::getExpirationDate)
+                                                                                  .setter(RecordWithSimpleTTL::setExpirationDate)
+                                                                                  .tags(timeToLiveAttribute("", 0, ChronoUnit.SECONDS),
+                                                                                        updateBehavior(UpdateBehavior.WRITE_IF_NOT_EXISTS)))
+                                                  .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("expirationDate")
+            .hasMessageContaining("WRITE_IF_NOT_EXISTS")
+            .hasMessageContaining("TtlWriteMode.UPDATE_IF_NOT_EXISTS");
+    }
+
+    @Test
+    public void beanTableSchema_allowsWriteAlwaysOnTtlAttribute() {
+        assertThat(TableSchema.fromBean(BeanWithTtlAndWriteAlways.class)).isNotNull();
+    }
+
+    @DynamoDbBean
+    public static class BeanWithIntegerBaseField {
+        private String id;
+        private Integer updatedDate;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public Integer getUpdatedDate() {
+            return updatedDate;
+        }
+
+        public void setUpdatedDate(Integer updatedDate) {
+            this.updatedDate = updatedDate;
+        }
+
+        @DynamoDbTimeToLiveAttribute(baseField = "updatedDate", duration = 1, unit = ChronoUnit.DAYS)
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
+        }
+    }
+
+    public static final class RecordWithIntegerBase {
+        private String id;
+        private Integer updatedDate;
+        private Long expirationDate;
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public Integer getUpdatedDate() {
+            return updatedDate;
+        }
+
+        public void setUpdatedDate(Integer updatedDate) {
+            this.updatedDate = updatedDate;
+        }
+
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithTtlAndWriteIfNotExists {
+        private String id;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        @DynamoDbUpdateBehavior(UpdateBehavior.WRITE_IF_NOT_EXISTS)
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithTtlAndWriteAlways {
+        private String id;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        @DynamoDbUpdateBehavior(UpdateBehavior.WRITE_ALWAYS)
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
+        }
     }
 
     @DynamoDbBean
@@ -252,7 +447,7 @@ public class TimeToLiveSchemaValidationTest {
         @DynamoDbTimeToLiveAttribute(baseField = "updatedDate",
                                      duration = 1,
                                      unit = ChronoUnit.DAYS,
-                                     writeMode = TtlWriteMode.IF_NOT_EXISTS)
+                                     writeMode = TtlWriteMode.UPDATE_IF_NOT_EXISTS)
         public Long getExpirationDate() {
             return expirationDate;
         }
@@ -296,6 +491,63 @@ public class TimeToLiveSchemaValidationTest {
 
         public void setNestedAttribute(String nestedAttribute) {
             this.nestedAttribute = nestedAttribute;
+        }
+    }
+
+    @DynamoDbBean
+    public static class FlattenedNestedBeanWithTtl {
+        private String nestedAttribute;
+        private Long nestedExpiration;
+
+        public String getNestedAttribute() {
+            return nestedAttribute;
+        }
+
+        public void setNestedAttribute(String nestedAttribute) {
+            this.nestedAttribute = nestedAttribute;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long getNestedExpiration() {
+            return nestedExpiration;
+        }
+
+        public void setNestedExpiration(Long nestedExpiration) {
+            this.nestedExpiration = nestedExpiration;
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithParentAndFlattenedTtl {
+        private String id;
+        private FlattenedNestedBeanWithTtl nested;
+        private Long expirationDate;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbFlatten
+        public FlattenedNestedBeanWithTtl getNested() {
+            return nested;
+        }
+
+        public void setNested(FlattenedNestedBeanWithTtl nested) {
+            this.nested = nested;
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long getExpirationDate() {
+            return expirationDate;
+        }
+
+        public void setExpirationDate(Long expirationDate) {
+            this.expirationDate = expirationDate;
         }
     }
 

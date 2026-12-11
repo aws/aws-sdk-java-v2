@@ -25,9 +25,12 @@ import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbT
  * These modes only affect <b>per-item TTL attribute maintenance</b>. They do not enable or disable table-level TTL;
  * callers must invoke {@code updateTimeToLive(boolean)} on the mapped table explicitly.
  * <p>
- * A TTL attribute present in the write map takes precedence over auto-computation. On put, Java {@code null} TTL is
- * omitted ({@code ignoreNulls=true}), so auto-computation still runs. On update, omit the attribute (for example with
- * {@code ignoreNulls(true)}) to allow auto-computation; an explicit null typically removes the stored TTL.
+ * A <b>non-null</b> TTL value in the write map takes precedence over auto-computation (manual override), including a
+ * loaded TTL kept on a {@code getItem} -> {@code updateItem} flow. On put, Java {@code null} TTL is omitted
+ * ({@code ignoreNulls=true}), so auto-computation still runs when a usable base field is present. On update, a Java
+ * {@code null} TTL becomes DynamoDB NULL under the default {@code ignoreNulls=false}: that NULL is not manual, so TTL
+ * is recomputed when a usable base field is present, otherwise the NULL is stripped and the stored TTL is left
+ * unchanged. Omitting TTL with {@code ignoreNulls(true)} also allows auto-computation when a usable base is present.
  *
  * @see DynamoDbTimeToLiveAttribute#writeMode()
  * @see TimeToLiveExtension
@@ -36,22 +39,24 @@ import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbT
 @ThreadSafe
 public enum TtlWriteMode {
     /**
-     * When no manual TTL value is present in the write and a usable base field is available, always compute and write
-     * the TTL attribute (overwrite on put and update).
+     * When TTL is unset in the write (absent or DynamoDB NULL) and a usable base field is available, compute and write
+     * the TTL attribute on put and update (overwrite).
      * <p>
-     * This is the default mode.
+     * This is the default mode. A non-null TTL already present in the write map is treated as manual and is not
+     * refreshed.
      */
-    ALWAYS,
+    RECOMPUTE_WHEN_UNSET,
 
     /**
-     * When no manual TTL value is present in the write and a usable base field is available, compute a candidate TTL
-     * value and:
+     * When TTL is unset in the write (absent or DynamoDB NULL) and a usable base field is available, compute a
+     * candidate TTL value and:
      * <ul>
-     *   <li>on put-style writes, store it on the item;</li>
+     *   <li>on put-style writes, store it on the item (put replaces the whole item, so an existing stored TTL is
+     *   overwritten);</li>
      *   <li>on update-style writes, set it only if the TTL attribute is absent in DynamoDB
      *   ({@code if_not_exists}).</li>
      * </ul>
-     * Put replaces the item, so soft "set once" semantics apply to updates, not to full item replacement.
+     * Soft "set once" semantics therefore apply to updates, not to full item replacement via put.
      */
-    IF_NOT_EXISTS
+    UPDATE_IF_NOT_EXISTS
 }

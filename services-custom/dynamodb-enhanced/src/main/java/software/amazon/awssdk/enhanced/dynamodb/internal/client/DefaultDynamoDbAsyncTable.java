@@ -28,6 +28,7 @@ import software.amazon.awssdk.enhanced.dynamodb.TableMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.internal.TableIndices;
 import software.amazon.awssdk.enhanced.dynamodb.internal.TableVectorIndices;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.operations.CreateTableOperation;
 import software.amazon.awssdk.enhanced.dynamodb.internal.operations.DeleteItemOperation;
 import software.amazon.awssdk.enhanced.dynamodb.internal.operations.DeleteTableOperation;
@@ -76,6 +77,7 @@ public final class DefaultDynamoDbAsyncTable<T> implements DynamoDbAsyncTable<T>
                               DynamoDbEnhancedClientExtension extension,
                               TableSchema<T> tableSchema,
                               String tableName) {
+        TimeToLiveConfiguration.validateForMappedTable(tableSchema, extension);
         this.dynamoDbClient = dynamoDbClient;
         this.extension = extension;
         this.tableSchema = tableSchema;

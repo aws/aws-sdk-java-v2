@@ -54,7 +54,7 @@ public final class TimeToLiveAttributeMetadata {
                                                      String baseField,
                                                      long duration,
                                                      ChronoUnit unit) {
-        return create(attributeName, baseField, duration, unit, TtlWriteMode.ALWAYS);
+        return create(attributeName, baseField, duration, unit, TtlWriteMode.RECOMPUTE_WHEN_UNSET);
     }
 
     public static TimeToLiveAttributeMetadata create(String attributeName,
@@ -74,13 +74,16 @@ public final class TimeToLiveAttributeMetadata {
     }
 
     public static Optional<TimeToLiveAttributeMetadata> find(TableMetadata tableMetadata) {
+        if (tableMetadata == null) {
+            return Optional.empty();
+        }
         return tableMetadata.customMetadataObject(CUSTOM_METADATA_KEY, TimeToLiveAttributeMetadata.class);
     }
 
     public static TimeToLiveAttributeMetadata require(TableMetadata tableMetadata) {
         return find(tableMetadata).orElseThrow(() -> new IllegalArgumentException(
             "No TTL attribute is configured in the table schema. "
-            + "Use @DynamoDbTimeToLiveAttribute on a Long attribute (or AttributeTags.timeToLiveAttribute(...)) "
+            + "Use @DynamoDbTimeToLiveAttribute on a Long or long attribute (or AttributeTags.timeToLiveAttribute(...)) "
             + "to designate the TTL attribute."));
     }
 
