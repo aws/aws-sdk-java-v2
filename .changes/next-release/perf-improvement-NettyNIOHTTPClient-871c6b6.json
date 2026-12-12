@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "Improved request throughput of `NettyNioAsyncHttpClient` when used with Netty 4.2."
+}
