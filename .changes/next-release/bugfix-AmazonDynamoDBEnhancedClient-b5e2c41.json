@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon DynamoDB Enhanced Client",
+    "contributor": "tejasmehra",
+    "description": "Fixed `BeanTableSchema` ignoring a bean property whose getter is named `isXxx` and returns `Boolean`, such as the one Kotlin generates for a nullable `isXxx` property."
+}
