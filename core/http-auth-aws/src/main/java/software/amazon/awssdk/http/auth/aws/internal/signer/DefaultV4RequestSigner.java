@@ -16,14 +16,12 @@
 package software.amazon.awssdk.http.auth.aws.internal.signer;
 
 import static software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils.deriveSigningKey;
-import static software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils.hashCanonicalRequest;
 import static software.amazon.awssdk.http.auth.aws.signer.SignerConstant.AWS4_SIGNING_ALGORITHM;
 
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.http.SdkHttpRequest;
-import software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils;
+import software.amazon.awssdk.http.auth.aws.internal.signer.util.SigningScratch;
 import software.amazon.awssdk.http.auth.aws.signer.SignerConstant;
-import software.amazon.awssdk.utils.BinaryUtils;
 import software.amazon.awssdk.utils.Logger;
 
 /**
@@ -49,54 +47,65 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
 
     @Override
     public V4RequestSigningResult sign(SdkHttpRequest.Builder requestBuilder) {
-        // Step 1: Create a canonical request
-        V4CanonicalRequest canonicalRequest = createCanonicalRequest(requestBuilder.build(), contentHash);
-
-        String canonicalRequestString = canonicalRequest.getCanonicalRequestString();
-        LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequestString);
-
-        // Step 2: Create a hash of the canonical request
-        String canonicalRequestHash = hashCanonicalRequest(canonicalRequestString);
-
-        // Step 2: Create a hash of the canonical request
-        String stringToSign = createSignString(canonicalRequestHash);
-
-        // Step 4: Calculate the signature
+        V4CanonicalRequest canonicalRequest = createCanonicalRequest(requestBuilder, contentHash);
         byte[] signingKey = createSigningKey();
-
-        String signature = createSignature(stringToSign, signingKey);
-
+        String signature;
+        SigningScratch scratch = SigningScratch.acquire();
+        try {
+            // The result exposes the canonical request, so keep it as signed: the caller may add headers to the builder.
+            signature = computeSignature(scratch, canonicalRequest, true, properties.getCredentialScope(), signingKey);
+        } finally {
+            scratch.release();
+        }
         // Step 5: Return the results (including signature) of request signing
         return new V4RequestSigningResult(contentHash, signingKey, signature, canonicalRequest, requestBuilder);
     }
 
-    private V4CanonicalRequest createCanonicalRequest(SdkHttpRequest request, String contentHash) {
-        return new V4CanonicalRequest(request, contentHash, new V4CanonicalRequest.Options(
+    private V4CanonicalRequest createCanonicalRequest(SdkHttpRequest.Builder requestBuilder, String contentHash) {
+        return new V4CanonicalRequest(requestBuilder, contentHash, new V4CanonicalRequest.Options(
             properties.shouldDoubleUrlEncode(),
             properties.shouldNormalizePath()
         ));
     }
 
-    private String createSignString(String canonicalRequestHash) {
-        LOG.debug(() -> "AWS4 Canonical Request Hash: " + canonicalRequestHash);
+    /**
+     * Returns the signature for a canonical request: steps 1 to 4 of SigV4 signing. Uses the scratch for every
+     * intermediate value. With {@code retainCanonicalRequest}, the canonical request also keeps its string, for callers
+     * that hand the canonical request out after signing.
+     */
+    static String computeSignature(SigningScratch scratch, V4CanonicalRequest canonicalRequest,
+                                   boolean retainCanonicalRequest, CredentialScope credentialScope, byte[] signingKey) {
+        // Step 1: Create a canonical request
+        StringBuilder canonicalRequestString = retainCanonicalRequest
+                                               ? canonicalRequest.writeAndRetainCanonicalRequest(scratch)
+                                               : canonicalRequest.writeCanonicalRequest(scratch);
+        if (LOG.isLoggingLevelEnabled("debug")) {
+            LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequestString);
+        }
+        // Step 2: Create a hash of the canonical request
+        byte[] canonicalRequestHash = scratch.sha256(canonicalRequestString);
+        // Step 3: Create a string to sign
+        StringBuilder stringToSign = createSignString(scratch, credentialScope, canonicalRequestHash);
+        // Step 4: Calculate the signature
+        return scratch.hex(scratch.hmacSha256(stringToSign, signingKey));
+    }
 
-        String stringToSign = AWS4_SIGNING_ALGORITHM +
-                              SignerConstant.LINE_SEPARATOR +
-                              properties.getCredentialScope().getDatetime() +
-                              SignerConstant.LINE_SEPARATOR +
-                              properties.getCredentialScope().scope() +
-                              SignerConstant.LINE_SEPARATOR +
-                              canonicalRequestHash;
-
-        LOG.debug(() -> "AWS4 String to sign: " + stringToSign);
+    private static StringBuilder createSignString(SigningScratch scratch, CredentialScope credentialScope,
+                                                  byte[] canonicalRequestHash) {
+        StringBuilder stringToSign = scratch.text();
+        stringToSign.append(AWS4_SIGNING_ALGORITHM).append(SignerConstant.LINE_SEPARATOR)
+                    .append(credentialScope.getDatetime()).append(SignerConstant.LINE_SEPARATOR)
+                    .append(credentialScope.scope()).append(SignerConstant.LINE_SEPARATOR);
+        int hashStart = stringToSign.length();
+        scratch.appendHex(canonicalRequestHash, stringToSign);
+        if (LOG.isLoggingLevelEnabled("debug")) {
+            LOG.debug(() -> "AWS4 Canonical Request Hash: " + stringToSign.substring(hashStart));
+            LOG.debug(() -> "AWS4 String to sign: " + stringToSign);
+        }
         return stringToSign;
     }
 
     private byte[] createSigningKey() {
         return deriveSigningKey(properties.getCredentials(), properties.getCredentialScope());
-    }
-
-    private String createSignature(String stringToSign, byte[] signingKey) {
-        return BinaryUtils.toHex(SignerUtils.computeSignature(stringToSign, signingKey));
     }
 }
