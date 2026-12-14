@@ -32,6 +32,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,10 +43,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileProviderCredentialsContext;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
+import software.amazon.awssdk.auth.token.credentials.SdkTokenExpiredException;
 import software.amazon.awssdk.auth.token.credentials.SdkTokenProvider;
+import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.services.sso.SsoClient;
 import software.amazon.awssdk.services.sso.auth.ExpiredTokenException;
@@ -65,6 +69,8 @@ import software.amazon.awssdk.utils.StringInputStream;
 public class SsoProfileCredentialsProviderFactoryTest {
 
     @Mock SdkTokenProvider sdkTokenProvider;
+
+    private final AtomicInteger roleCredentialsVended = new AtomicInteger();
 
     @Test
     public void createSsoCredentialsProviderWithFactorySucceed() throws IOException {
@@ -332,14 +338,8 @@ public class SsoProfileCredentialsProviderFactoryTest {
             SsoAccessToken.builder().accessToken("token-4").expiresAt(Instant.now().plusSeconds(3600)).build()
         );
 
-        RoleCredentials roleCredentials = RoleCredentials.builder()
-                                                         .accessKeyId("AKID")
-                                                         .secretAccessKey("secret")
-                                                         .sessionToken("session")
-                                                         .expiration(Instant.now().minusSeconds(1).toEpochMilli())
-                                                         .build();
         when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
-            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+            .thenAnswer(invocation -> GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials()).build());
 
         SsoProfileCredentialsProviderFactory factory = new SsoProfileCredentialsProviderFactory();
         AwsCredentialsProvider credentialsProvider = factory.create(
@@ -352,9 +352,77 @@ public class SsoProfileCredentialsProviderFactoryTest {
 
         for (int i = 0; i < numberOfRefreshCalls; i++) {
             credentialsProvider.resolveCredentials();
+            forceRefreshOnNextResolve(credentialsProvider);
         }
 
         Mockito.verify(sdkTokenProvider, Mockito.atLeast(numberOfRefreshCalls)).resolveToken();
+    }
+
+    /**
+     * On the sso-session path, when the token provider reports that the SSO token expired and could not be refreshed, the
+     * cached role credentials are still valid, so they are returned instead of an error.
+     */
+    @Test
+    public void ssoSessionPath_tokenExpiredWhileRoleCredentialsValid_returnsCachedCredentials() {
+        SsoClient mockSsoClient = mock(SsoClient.class);
+        ProfileFile profileFile = configFile("[profile test]\n" +
+                                             "sso_account_id=accountId\n" +
+                                             "sso_role_name=roleName\n" +
+                                             "sso_region=region\n" +
+                                             "sso_session=foo\n" +
+                                             "[sso-session foo]\n" +
+                                             "sso_region=region\n" +
+                                             "sso_start_url=https//d-abc123.awsapps.com/start");
+        when(sdkTokenProvider.resolveToken())
+            .thenReturn(SsoAccessToken.builder().accessToken("token-1").expiresAt(Instant.now().plusSeconds(3600)).build())
+            .thenThrow(SdkTokenExpiredException.create("Token is expired"));
+        // The role credentials expire in 30 seconds, inside the mandatory refresh window, so each call refreshes them.
+        RoleCredentials roleCredentials = RoleCredentials.builder()
+                                                         .accessKeyId("AKID")
+                                                         .secretAccessKey("secret")
+                                                         .sessionToken("session")
+                                                         .expiration(Instant.now().plusSeconds(30).toEpochMilli())
+                                                         .build();
+        when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
+            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+
+        AwsCredentialsProvider credentialsProvider = new SsoProfileCredentialsProviderFactory().create(
+            ProfileProviderCredentialsContext.builder()
+                                            .profile(profileFile.profile("test").get())
+                                            .profileFile(profileFile)
+                                            .build(),
+            sdkTokenProvider,
+            mockSsoClient);
+
+        assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("AKID");
+        assertThat(credentialsProvider.resolveCredentials().accessKeyId()).isEqualTo("AKID");
+        Mockito.verify(sdkTokenProvider, times(2)).resolveToken();
+    }
+
+    /**
+     * Credentials vended by the mock SSO client, with a new access key ID on each call, as SSO vends. A refresh after an
+     * invalidation that returned the rejected access key ID would be a failed refresh. The lifetime is long enough that the
+     * advisory refresh window never opens during a test, so refreshes only happen when a test asks for one through {@link
+     * #forceRefreshOnNextResolve(AwsCredentialsProvider)}.
+     */
+    private RoleCredentials roleCredentials() {
+        return RoleCredentials.builder()
+                              .accessKeyId("AKID-" + roleCredentialsVended.incrementAndGet())
+                              .secretAccessKey("secret")
+                              .sessionToken("session")
+                              .expiration(Instant.now().plusSeconds(3600).toEpochMilli())
+                              .build();
+    }
+
+    /**
+     * Marks the cached credentials for a mandatory refresh, so that the next {@code resolveCredentials()} call goes back to
+     * the SSO client. The tests below are about which token each refresh uses, not about what triggers the refresh, and
+     * invalidation is the only trigger available without advancing a clock: the advisory refresh window of a healthy
+     * credential is always in the future.
+     */
+    private void forceRefreshOnNextResolve(AwsCredentialsProvider credentialsProvider) {
+        String cachedAccessKeyId = credentialsProvider.resolveCredentials().accessKeyId();
+        credentialsProvider.invalidate(AwsBasicCredentials.create(cachedAccessKeyId, "secret")).join();
     }
 
     @Test
@@ -377,14 +445,8 @@ public class SsoProfileCredentialsProviderFactoryTest {
             SsoAccessToken.builder().accessToken("token-C").expiresAt(Instant.now().plusSeconds(3600)).build()
         );
 
-        RoleCredentials roleCredentials = RoleCredentials.builder()
-                                                         .accessKeyId("AKID")
-                                                         .secretAccessKey("secret")
-                                                         .sessionToken("session")
-                                                         .expiration(Instant.now().minusSeconds(1).toEpochMilli())
-                                                         .build();
         when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
-            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+            .thenAnswer(invocation -> GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials()).build());
 
         SsoProfileCredentialsProviderFactory factory = new SsoProfileCredentialsProviderFactory();
         AwsCredentialsProvider credentialsProvider = factory.create(
@@ -396,7 +458,9 @@ public class SsoProfileCredentialsProviderFactoryTest {
             mockSsoClient);
 
         credentialsProvider.resolveCredentials();
+        forceRefreshOnNextResolve(credentialsProvider);
         credentialsProvider.resolveCredentials();
+        forceRefreshOnNextResolve(credentialsProvider);
         credentialsProvider.resolveCredentials();
 
         ArgumentCaptor<GetRoleCredentialsRequest> requestCaptor =
@@ -561,7 +625,10 @@ public class SsoProfileCredentialsProviderFactoryTest {
         when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
             .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
 
-        RuntimeException secondCallError = new RuntimeException("Token refresh failed on second attempt");
+        RuntimeException secondCallError = SdkServiceException.builder()
+            .message("SSO service unavailable")
+            .statusCode(500)
+            .build();
         when(sdkTokenProvider.resolveToken())
             .thenReturn(SsoAccessToken.builder().accessToken("valid-token").expiresAt(Instant.now().plusSeconds(3600)).build())
             .thenThrow(secondCallError);
@@ -605,14 +672,8 @@ public class SsoProfileCredentialsProviderFactoryTest {
             SsoAccessToken.builder().accessToken("token-5").expiresAt(Instant.now().plusSeconds(3600)).build()
         );
 
-        RoleCredentials roleCredentials = RoleCredentials.builder()
-                                                         .accessKeyId("AKID")
-                                                         .secretAccessKey("secret")
-                                                         .sessionToken("session")
-                                                         .expiration(Instant.now().minusSeconds(1).toEpochMilli())
-                                                         .build();
         when(mockSsoClient.getRoleCredentials(Mockito.any(GetRoleCredentialsRequest.class)))
-            .thenReturn(GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials).build());
+            .thenAnswer(invocation -> GetRoleCredentialsResponse.builder().roleCredentials(roleCredentials()).build());
 
         SsoProfileCredentialsProviderFactory factory = new SsoProfileCredentialsProviderFactory();
         AwsCredentialsProvider credentialsProvider = factory.create(
@@ -625,6 +686,7 @@ public class SsoProfileCredentialsProviderFactoryTest {
 
         for (int i = 0; i < 5; i++) {
             credentialsProvider.resolveCredentials();
+            forceRefreshOnNextResolve(credentialsProvider);
         }
 
         ArgumentCaptor<GetRoleCredentialsRequest> requestCaptor =
