@@ -189,6 +189,9 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
 
         if (context == ExecutionContext.ROOT) {
             IndexValidator.validateAllIndices(newTableSchema.delegateTableSchema().tableMetadata().indices());
+            TimeToLiveConfiguration.validateBaseFieldAgainstAttributeNames(
+                newTableSchema.tableMetadata(), newTableSchema.attributeNames());
+            TimeToLiveConfiguration.validateBaseFieldType(newTableSchema);
         }
 
         metaTableSchema.initialize(newTableSchema);
@@ -257,7 +260,7 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
                       if (ttlAnnotation != null) {
                           throw new IllegalArgumentException(
                               "@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property. "
-                              + "Annotate a Long or long attribute on the flattened type or on the parent immutable "
+                              + "Annotate a boxed Long attribute on the flattened type or on the parent immutable "
                               + "instead.");
                       }
                       builder.flatten(TableSchemaFactory.fromClass(propertyDescriptor.getter().getReturnType(),

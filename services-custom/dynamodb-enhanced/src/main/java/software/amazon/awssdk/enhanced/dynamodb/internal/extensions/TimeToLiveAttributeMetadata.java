@@ -83,7 +83,7 @@ public final class TimeToLiveAttributeMetadata {
     public static TimeToLiveAttributeMetadata require(TableMetadata tableMetadata) {
         return find(tableMetadata).orElseThrow(() -> new IllegalArgumentException(
             "No TTL attribute is configured in the table schema. "
-            + "Use @DynamoDbTimeToLiveAttribute on a Long or long attribute (or AttributeTags.timeToLiveAttribute(...)) "
+            + "Use @DynamoDbTimeToLiveAttribute on a boxed Long attribute (or AttributeTags.timeToLiveAttribute(...)) "
             + "to designate the TTL attribute."));
     }
 

@@ -225,9 +225,7 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
                 mutableAttributeMappers.add(resolvedAttribute);
                 mutableIndexedMappers.put(attributeName, resolvedAttribute);
 
-                // Merge in metadata associated with attribute
-                TimeToLiveConfiguration.rejectDuplicateTtlMetadata(tableMetadataBuilder,
-                                                                   resolvedAttribute.tableMetadata());
+                // Merge in metadata associated with attribute (duplicate TTL fails in addCustomMetadataObject)
                 tableMetadataBuilder.mergeWith(resolvedAttribute.tableMetadata());
             }
         );
@@ -248,8 +246,6 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
                     }
                 );
 
-                TimeToLiveConfiguration.rejectDuplicateTtlMetadata(
-                    tableMetadataBuilder, flattenedMapper.getOtherItemTableSchema().tableMetadata());
                 tableMetadataBuilder.mergeWith(flattenedMapper.getOtherItemTableSchema().tableMetadata());
             }
         );
@@ -273,8 +269,8 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
         this.buildItemFunction = builder.buildItemFunction;
         this.tableMetadata = tableMetadataBuilder.build();
         this.itemType = builder.itemType;
-        TimeToLiveConfiguration.validateBaseFieldAgainstAttributeNames(this.tableMetadata, this.attributeNames);
-        TimeToLiveConfiguration.validateBaseFieldType(this);
+        // baseField name/type checks run on the final root schema (see StaticTableSchema / ImmutableTableSchema
+        // and TimeToLiveConfiguration.validateForMappedTable) so a flattened TTL can reference a parent attribute.
         TimeToLiveConfiguration.validateNoWriteIfNotExistsOnTtlAttribute(this.tableMetadata);
     }
 

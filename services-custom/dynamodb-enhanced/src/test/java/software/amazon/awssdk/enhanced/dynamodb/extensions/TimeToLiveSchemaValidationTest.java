@@ -24,6 +24,7 @@ import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTag
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.junit.Test;
+import software.amazon.awssdk.enhanced.dynamodb.ExecutionContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbTimeToLiveAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithDefaultTTL;
@@ -125,6 +126,72 @@ public class TimeToLiveSchemaValidationTest {
                                                                           .orElseThrow(IllegalStateException::new);
 
         assertThat(metadata.attributeName()).isEqualTo("expirationDate");
+    }
+
+    @Test
+    public void beanTableSchema_flattenedTtlWithParentBaseField_buildsSuccessfully() {
+        TableSchema<BeanWithFlattenedTtlAndParentBase> schema =
+            TableSchema.fromBean(BeanWithFlattenedTtlAndParentBase.class);
+
+        TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(schema.tableMetadata())
+                                                                          .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.attributeName()).isEqualTo("nestedExpiration");
+        assertThat(metadata.baseField()).isEqualTo("updatedDate");
+        assertThat(schema.attributeNames()).contains("updatedDate", "nestedExpiration");
+    }
+
+    @Test
+    public void beanTableSchema_flattenedTtlReferencingMissingParentBase_rejectsWhenUsedAsRoot() {
+        assertThatThrownBy(() -> TableSchema.fromBean(FlattenedNestedBeanWithTtlReferencingParentBase.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField 'updatedDate'")
+            .hasMessageContaining("not an attribute");
+    }
+
+    @Test
+    public void immutableTableSchema_flattenedTtlWithParentBaseField_buildsSuccessfully() {
+        TableSchema<ImmutableWithFlattenedTtlAndParentBase> schema =
+            TableSchema.fromImmutableClass(ImmutableWithFlattenedTtlAndParentBase.class);
+
+        TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(schema.tableMetadata())
+                                                                          .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.attributeName()).isEqualTo("nestedExpiration");
+        assertThat(metadata.baseField()).isEqualTo("updatedDate");
+    }
+
+    @Test
+    public void staticTableSchema_flattenedTtlWithParentBaseField_buildsSuccessfully() {
+        TableSchema<FlattenedNestedBeanWithTtlReferencingParentBase> nested =
+            StaticTableSchema.builder(FlattenedNestedBeanWithTtlReferencingParentBase.class)
+                             .newItemSupplier(FlattenedNestedBeanWithTtlReferencingParentBase::new)
+                             .addAttribute(Long.class, a -> a.name("nestedExpiration")
+                                                             .getter(FlattenedNestedBeanWithTtlReferencingParentBase::getNestedExpiration)
+                                                             .setter(FlattenedNestedBeanWithTtlReferencingParentBase::setNestedExpiration)
+                                                             .tags(timeToLiveAttribute("updatedDate", 1, ChronoUnit.DAYS)))
+                             .build(ExecutionContext.FLATTENED);
+
+        TableSchema<StaticParentWithFlattenedTtl> parent =
+            StaticTableSchema.builder(StaticParentWithFlattenedTtl.class)
+                             .newItemSupplier(StaticParentWithFlattenedTtl::new)
+                             .addAttribute(String.class, a -> a.name("id")
+                                                               .getter(StaticParentWithFlattenedTtl::getId)
+                                                               .setter(StaticParentWithFlattenedTtl::setId)
+                                                               .tags(primaryPartitionKey()))
+                             .addAttribute(Instant.class, a -> a.name("updatedDate")
+                                                                .getter(StaticParentWithFlattenedTtl::getUpdatedDate)
+                                                                .setter(StaticParentWithFlattenedTtl::setUpdatedDate))
+                             .flatten(nested,
+                                      StaticParentWithFlattenedTtl::getNested,
+                                      StaticParentWithFlattenedTtl::setNested)
+                             .build();
+
+        TimeToLiveAttributeMetadata metadata = TimeToLiveAttributeMetadata.find(parent.tableMetadata())
+                                                                          .orElseThrow(IllegalStateException::new);
+
+        assertThat(metadata.attributeName()).isEqualTo("nestedExpiration");
+        assertThat(metadata.baseField()).isEqualTo("updatedDate");
     }
 
     @Test
@@ -514,6 +581,139 @@ public class TimeToLiveSchemaValidationTest {
 
         public void setNestedExpiration(Long nestedExpiration) {
             this.nestedExpiration = nestedExpiration;
+        }
+    }
+
+    @DynamoDbBean
+    public static class FlattenedNestedBeanWithTtlReferencingParentBase {
+        private Long nestedExpiration;
+
+        @DynamoDbTimeToLiveAttribute(baseField = "updatedDate", duration = 1, unit = ChronoUnit.DAYS)
+        public Long getNestedExpiration() {
+            return nestedExpiration;
+        }
+
+        public void setNestedExpiration(Long nestedExpiration) {
+            this.nestedExpiration = nestedExpiration;
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithFlattenedTtlAndParentBase {
+        private String id;
+        private Instant updatedDate;
+        private FlattenedNestedBeanWithTtlReferencingParentBase nested;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public Instant getUpdatedDate() {
+            return updatedDate;
+        }
+
+        public void setUpdatedDate(Instant updatedDate) {
+            this.updatedDate = updatedDate;
+        }
+
+        @DynamoDbFlatten
+        public FlattenedNestedBeanWithTtlReferencingParentBase getNested() {
+            return nested;
+        }
+
+        public void setNested(FlattenedNestedBeanWithTtlReferencingParentBase nested) {
+            this.nested = nested;
+        }
+    }
+
+    public static final class StaticParentWithFlattenedTtl {
+        private String id;
+        private Instant updatedDate;
+        private FlattenedNestedBeanWithTtlReferencingParentBase nested;
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public Instant getUpdatedDate() {
+            return updatedDate;
+        }
+
+        public void setUpdatedDate(Instant updatedDate) {
+            this.updatedDate = updatedDate;
+        }
+
+        public FlattenedNestedBeanWithTtlReferencingParentBase getNested() {
+            return nested;
+        }
+
+        public void setNested(FlattenedNestedBeanWithTtlReferencingParentBase nested) {
+            this.nested = nested;
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableWithFlattenedTtlAndParentBase.Builder.class)
+    public static class ImmutableWithFlattenedTtlAndParentBase {
+        private final String id;
+        private final Instant updatedDate;
+        private final FlattenedNestedBeanWithTtlReferencingParentBase nested;
+
+        private ImmutableWithFlattenedTtlAndParentBase(Builder builder) {
+            this.id = builder.id;
+            this.updatedDate = builder.updatedDate;
+            this.nested = builder.nested;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        public Instant updatedDate() {
+            return updatedDate;
+        }
+
+        @DynamoDbFlatten
+        public FlattenedNestedBeanWithTtlReferencingParentBase nested() {
+            return nested;
+        }
+
+        public static final class Builder {
+            private String id;
+            private Instant updatedDate;
+            private FlattenedNestedBeanWithTtlReferencingParentBase nested;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder updatedDate(Instant updatedDate) {
+                this.updatedDate = updatedDate;
+                return this;
+            }
+
+            public Builder nested(FlattenedNestedBeanWithTtlReferencingParentBase nested) {
+                this.nested = nested;
+                return this;
+            }
+
+            public ImmutableWithFlattenedTtlAndParentBase build() {
+                return new ImmutableWithFlattenedTtlAndParentBase(this);
+            }
         }
     }
 

@@ -341,10 +341,13 @@ public class TimeToLiveExtensionTest {
     }
 
     @Test
-    public void timeToLiveAttributeTag_validateType_acceptsPrimitiveLong() {
+    public void timeToLiveAttributeTag_validateType_rejectsPrimitiveLong() {
         StaticAttributeTag ttlTag = timeToLiveAttribute("baseTimestamp", 10, ChronoUnit.SECONDS);
 
-        ttlTag.validateType("expiresAt", EnhancedType.of(long.class), AttributeValueType.N);
+        assertThatThrownBy(() -> ttlTag.validateType("expiresAt", EnhancedType.of(long.class), AttributeValueType.N))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Attribute 'expiresAt'")
+            .hasMessageContaining("Only boxed Long is supported");
     }
 
     @Test
@@ -354,7 +357,7 @@ public class TimeToLiveExtensionTest {
         assertThatThrownBy(() -> ttlTag.validateType("expiresAt", EnhancedType.of(String.class), AttributeValueType.S))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Attribute 'expiresAt'")
-            .hasMessageContaining("Only Long and long are supported");
+            .hasMessageContaining("Only boxed Long is supported");
     }
 
     @Test
@@ -363,11 +366,11 @@ public class TimeToLiveExtensionTest {
 
         assertThatThrownBy(() -> ttlTag.validateType("expiresAt", EnhancedType.of(Integer.class), AttributeValueType.N))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Only Long and long are supported");
+            .hasMessageContaining("Only boxed Long is supported");
 
         assertThatThrownBy(() -> ttlTag.validateType("expiresAt", EnhancedType.of(int.class), AttributeValueType.N))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Only Long and long are supported");
+            .hasMessageContaining("Only boxed Long is supported");
     }
 
     @Test
@@ -381,26 +384,26 @@ public class TimeToLiveExtensionTest {
     }
 
     @Test
-    public void staticTableSchema_withPrimitiveLongTtlAttribute_buildsSuccessfully() {
-        TableSchema<PrimitiveLongTtlItem> schema =
-            StaticTableSchema.builder(PrimitiveLongTtlItem.class)
-                             .newItemSupplier(PrimitiveLongTtlItem::new)
-                             .addAttribute(String.class, a -> a.name("id")
-                                                               .getter(PrimitiveLongTtlItem::getId)
-                                                               .setter(PrimitiveLongTtlItem::setId)
-                                                               .tags(primaryPartitionKey()))
-                             .addAttribute(Instant.class, a -> a.name("baseTimestamp")
-                                                                .getter(PrimitiveLongTtlItem::getBaseTimestamp)
-                                                                .setter(PrimitiveLongTtlItem::setBaseTimestamp))
-                             .addAttribute(long.class, a -> a.name("expiresAt")
-                                                             .getter(PrimitiveLongTtlItem::getExpiresAt)
-                                                             .setter(PrimitiveLongTtlItem::setExpiresAt)
-                                                             .tags(timeToLiveAttribute("baseTimestamp",
-                                                                                       10,
-                                                                                       ChronoUnit.SECONDS)))
-                             .build();
-
-        assertThat(TimeToLiveAttributeMetadata.find(schema.tableMetadata())).isPresent();
+    public void staticTableSchema_withPrimitiveLongTtlAttribute_rejectsSchema() {
+        assertThatThrownBy(() -> StaticTableSchema.builder(PrimitiveLongTtlItem.class)
+                                                  .newItemSupplier(PrimitiveLongTtlItem::new)
+                                                  .addAttribute(String.class, a -> a.name("id")
+                                                                                    .getter(PrimitiveLongTtlItem::getId)
+                                                                                    .setter(PrimitiveLongTtlItem::setId)
+                                                                                    .tags(primaryPartitionKey()))
+                                                  .addAttribute(Instant.class, a -> a.name("baseTimestamp")
+                                                                                     .getter(PrimitiveLongTtlItem::getBaseTimestamp)
+                                                                                     .setter(PrimitiveLongTtlItem::setBaseTimestamp))
+                                                  .addAttribute(long.class, a -> a.name("expiresAt")
+                                                                                  .getter(PrimitiveLongTtlItem::getExpiresAt)
+                                                                                  .setter(PrimitiveLongTtlItem::setExpiresAt)
+                                                                                  .tags(timeToLiveAttribute("baseTimestamp",
+                                                                                                            10,
+                                                                                                            ChronoUnit.SECONDS)))
+                                                  .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Attribute 'expiresAt'")
+            .hasMessageContaining("Only boxed Long is supported");
     }
 
     @Test

@@ -1007,7 +1007,7 @@ public interface DynamoDbAsyncTable<T> extends MappedTableResource<T> {
      * <pre>
      * {@code
      * DescribeTimeToLiveEnhancedResponse status = mappedTable.describeTimeToLive().join();
-     * if (status.timeToLiveDescription().timeToLiveStatus() != TimeToLiveStatus.ENABLED) {
+     * if (status.timeToLiveDescription().timeToLiveStatus() == TimeToLiveStatus.DISABLED) {
      *     mappedTable.updateTimeToLive(true).join();
      * }
      * }

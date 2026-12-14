@@ -263,7 +263,7 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
                 if (ttlAnnotation != null) {
                     throw new IllegalArgumentException(
                         "@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property. "
-                        + "Annotate a Long or long attribute on the flattened type or on the parent bean instead.");
+                        + "Annotate a boxed Long attribute on the flattened type or on the parent bean instead.");
                 }
                 Type returnType = propertyDescriptor.getReadMethod().getGenericReturnType();
                 if (isValidFlattenMapType(returnType)) {
