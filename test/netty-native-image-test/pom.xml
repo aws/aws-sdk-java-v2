@@ -33,7 +33,7 @@
     </description>
 
     <properties>
-        <!-- The netty42 profile overrides this. It is imported in this pom so a profile property can change it. -->
+        <!-- The netty41 profile overrides this. It is imported in this pom so a profile property can change it. -->
         <fixture.netty.version>${netty.version}</fixture.netty.version>
         <exec-maven-plugin.version>1.6.0</exec-maven-plugin.version>
         <!-- Native Build Tools 1.x bundles a reachability metadata schema that GraalVM for JDK 21 (23.1) cannot read. -->
@@ -112,6 +112,7 @@
         <profile>
             <id>netty41</id>
             <properties>
+                <fixture.netty.version>${netty41.version}</fixture.netty.version>
                 <fixture.image.name>netty-native-image-test-netty41</fixture.image.name>
                 <fixture.main.class>software.amazon.awssdk.nettynativeimagetest.Netty41NativeImageMain</fixture.main.class>
                 <fixture.source.dir>src/netty41/java</fixture.source.dir>
@@ -177,7 +178,6 @@
         <profile>
             <id>netty42</id>
             <properties>
-                <fixture.netty.version>4.2.21.Final</fixture.netty.version>
                 <fixture.image.name>netty-native-image-test-netty42</fixture.image.name>
                 <fixture.main.class>software.amazon.awssdk.nettynativeimagetest.Netty42NativeImageMain</fixture.main.class>
                 <fixture.source.dir>src/netty42/java</fixture.source.dir>

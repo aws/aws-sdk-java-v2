@@ -30,7 +30,7 @@
     <description>Tests the Netty NIO HTTP client with Netty 4.2, including compatibility paths that use APIs absent from Netty 4.1.</description>
 
     <properties>
-        <netty42.version>4.2.21.Final</netty42.version>
+        <netty42.version>${netty.version}</netty42.version>
     </properties>
 
     <dependencyManagement>

@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "Updated the Netty dependency of `netty-nio-client` from 4.1 to Netty 4.2.22.Final with netty-tcnative 2.0.86.Final. Netty 4.2 uses its adaptive buffer allocator by default. To keep the pooled allocator, set the `io.netty.allocator.type` system property to `pooled`. Applications that need Netty 4.1 can stay on an earlier SDK minor version."
+}
