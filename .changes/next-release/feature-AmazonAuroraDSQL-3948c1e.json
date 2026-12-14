@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon Aurora DSQL",
+    "contributor": "",
+    "description": "Update the documentation of the point-in-time recover feature."
+}
