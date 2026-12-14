@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon DynamoDB Enhanced Client",
+    "description": "Fixed a StackOverflowError in TableSchema.fromBean() when mapping mutually recursive @DynamoDbBean classes that reference each other (but not themselves directly).",
+    "contributor": "vishalcool88"
+}
