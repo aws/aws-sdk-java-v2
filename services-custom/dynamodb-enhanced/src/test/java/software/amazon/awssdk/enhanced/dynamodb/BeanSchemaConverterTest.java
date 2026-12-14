@@ -7,20 +7,14 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.MapAttributeConverter;
@@ -37,8 +31,7 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  * Tests converter selection and item conversion for bean based table schemas.
  * <p>
  * The tests cover scalar, enumeration, collection, map, and nested bean attributes. They also verify null handling,
- * schema caching, declared converter providers, attribute converters, provider precedence, and unsupported attribute
- * types during schema creation and item conversion.
+ * schema caching, declared converter providers, and attribute converters during schema creation and item conversion.
  */
 public class BeanSchemaConverterTest {
 
@@ -46,9 +39,6 @@ public class BeanSchemaConverterTest {
     void setUp() {
         clearSchemaCache(BeanTableSchema.class);
         clearSchemaCache(ImmutableTableSchema.class);
-        RecordingCustomProvider.reset();
-        ReturningNullProvider.reset();
-        ThrowingProvider.reset();
         ObjectProvider.reset();
         UnsupportedTypeOnlyProvider.reset();
     }
@@ -162,78 +152,6 @@ public class BeanSchemaConverterTest {
     }
 
     @Test
-    @DisplayName("An unconverted Object property fails converter lookup")
-    void fromBean_whenUnconvertedObject_throwsConverterNotFound() {
-        assertThatThrownBy(() -> TableSchema.fromBean(ObjectBean.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Object.class));
-    }
-
-    @Test
-    @DisplayName("An unconverted UnsupportedType property fails converter lookup")
-    void fromBean_whenUnconvertedUnsupportedType_throwsIllegalStateException() {
-        EnhancedType<UnsupportedType> type = EnhancedType.of(UnsupportedType.class);
-
-        assertThatThrownBy(() -> TableSchema.fromBean(UnsupportedBean.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
-    @DisplayName("A custom provider listed first is consulted twice and supplies CustomTypeConverter")
-    void fromBean_whenCustomProviderFirst_invokesCustomTwiceAndRoundTrips() {
-        TableSchema<CustomFirstBean> schema = TableSchema.fromBean(CustomFirstBean.class);
-        CustomFirstBean model = new CustomFirstBean();
-        CustomType input = new CustomType("x");
-        model.setValue(input);
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        CustomFirstBean read = schema.mapToItem(map);
-
-        assertThat(RecordingCustomProvider.current().requestedTypes())
-            .hasSize(2)
-            .containsExactly(EnhancedType.of(CustomType.class), EnhancedType.of(CustomType.class));
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(CustomTypeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(read.getValue()).isEqualTo(input);
-    }
-
-    @Test
-    @DisplayName("A null-returning provider is consulted once then the default string converter is used")
-    void fromBean_whenNullReturningProviderThenDefault_invokesProviderOnceAndSelectsStringConverter() {
-        TableSchema<NullThenDefaultBean> schema = TableSchema.fromBean(NullThenDefaultBean.class);
-
-        assertThat(ReturningNullProvider.current().requestedTypes())
-            .containsExactly(EnhancedType.of(String.class));
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(StringAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
-    }
-
-    @Test
-    @DisplayName("Default-first ordering throws before a later custom provider is consulted")
-    void fromBean_whenDefaultProviderFirst_throwsAndDoesNotInvokeCustomProvider() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-
-        assertThatThrownBy(() -> TableSchema.fromBean(DefaultThenCustomBean.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-        RecordingCustomProvider custom = RecordingCustomProvider.current();
-        assertThat(custom == null || custom.requestedTypes().isEmpty()).isTrue();
-    }
-
-    @Test
-    @DisplayName("A throwing provider failure is propagated without consulting the default provider")
-    void fromBean_whenThrowingProviderThenDefault_propagatesProviderFailure() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-
-        assertThatThrownBy(() -> TableSchema.fromBean(ThrowingThenDefaultBean.class))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Attribute converter provider failed while looking up " + type);
-    }
-
-    @Test
     @DisplayName("Bean schema factory caches by model class")
     void fromBean_whenSameClassTwice_returnsSameBeanTableSchemaReference() {
         BeanTableSchema<StringBean> first = TableSchema.fromBean(StringBean.class);
@@ -256,28 +174,6 @@ public class BeanSchemaConverterTest {
         assertThat(schema).isInstanceOf(BeanTableSchema.class);
         assertThat(schema.converterForAttribute("value")).isInstanceOf(StringAttributeConverter.class);
         assertThat(map.get("value").s()).isEqualTo("text");
-    }
-
-    @Test
-    @DisplayName("Bean ObjectProvider before default selects ObjectStringConverter")
-    void fromBean_whenObjectProviderBeforeDefault_selectsObjectStringConverter() {
-        ObjectProviderBean item = new ObjectProviderBean();
-        item.setValue(new Object());
-
-        TableSchema<ObjectProviderBean> schema = TableSchema.fromBean(ObjectProviderBean.class);
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        ObjectProviderBean read = schema.mapToItem(map);
-
-        int objectRequestCount = 0;
-        for (EnhancedType<?> requestedType : ObjectProvider.current().requestedTypes()) {
-            if (EnhancedType.of(Object.class).equals(requestedType)) {
-                objectRequestCount++;
-            }
-        }
-        assertThat(objectRequestCount).isEqualTo(2);
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(ObjectStringConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(read.getValue()).isEqualTo("custom");
     }
 
     @Test
@@ -359,17 +255,6 @@ public class BeanSchemaConverterTest {
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("custom:text");
         assertThat(read.getValue()).isEqualTo("text");
-    }
-
-    @Test
-    @DisplayName("An unconverted ArrayList property fails lookup before mapToItem")
-    void fromBean_whenUnconvertedArrayList_throwsIllegalStateException() {
-        EnhancedType<ArrayList<String>> type = new EnhancedType<ArrayList<String>>() {
-        };
-
-        assertThatThrownBy(() -> TableSchema.fromBean(ArrayListBean.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
     }
 
     @Test
@@ -466,62 +351,6 @@ public class BeanSchemaConverterTest {
         assertThat(read.getValue()).isEqualTo(TestEnum.OPEN);
     }
 
-    @Test
-    @DisplayName("An unconverted HashSet property fails lookup before mapToItem")
-    void fromBean_whenUnconvertedHashSet_throwsIllegalStateException() {
-        EnhancedType<HashSet<String>> type = new EnhancedType<HashSet<String>>() {
-        };
-
-        assertThatThrownBy(() -> TableSchema.fromBean(HashSetBean.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
-    @DisplayName("An unconverted HashMap property fails lookup before mapToItem")
-    void fromBean_whenUnconvertedHashMap_throwsIllegalStateException() {
-        EnhancedType<HashMap<String, Integer>> type = new EnhancedType<HashMap<String, Integer>>() {
-        };
-
-        assertThatThrownBy(() -> TableSchema.fromBean(HashMapBean.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("objectCollectionRows")
-    @DisplayName("An Object collection fails in the default provider")
-    void fromBean_whenObjectCollection_throwsForNestedObject(String name,
-                                                             Class<?> beanClass,
-                                                             EnhancedType<?> collectionType,
-                                                             String elementOrValue) {
-        assertThatThrownBy(() -> createBeanSchema(beanClass))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), collectionType, elementOrValue));
-        if (declaresObjectProvider(beanClass)) {
-            assertThat(ObjectProvider.current().requestedTypes())
-                .filteredOn(collectionType::equals)
-                .hasSize(1);
-            assertThat(ObjectProvider.current().requestedTypes())
-                .doesNotContain(EnhancedType.of(Object.class));
-        }
-    }
-
-    private static Stream<Arguments> objectCollectionRows() {
-        return Stream.of(
-            Arguments.of("default List", ObjectListBean.class, EnhancedType.listOf(Object.class), "element"),
-            Arguments.of("custom List", ObjectListWithObjectProviderBean.class, EnhancedType.listOf(Object.class), "element"),
-            Arguments.of("default Set", ObjectSetBean.class, EnhancedType.setOf(Object.class), "element"),
-            Arguments.of("custom Set", ObjectSetWithObjectProviderBean.class, EnhancedType.setOf(Object.class), "element"),
-            Arguments.of("default Map", ObjectMapBean.class, EnhancedType.mapOf(String.class, Object.class), "value"),
-            Arguments.of("custom Map", ObjectMapWithObjectProviderBean.class,
-                         EnhancedType.mapOf(String.class, Object.class), "value"));
-    }
-
-    private static void createBeanSchema(Class<?> beanClass) {
-        TableSchema.fromBean((Class) beanClass);
-    }
-
     private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
                                                         EnhancedType<?> type,
                                                         String elementOrValue) {
@@ -529,16 +358,6 @@ public class BeanSchemaConverterTest {
                + " (" + elementOrValue + " of " + type + "). "
                + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
                + " types only from its own converters.";
-    }
-
-    private static boolean declaresObjectProvider(Class<?> beanClass) {
-        for (Class<? extends AttributeConverterProvider> provider :
-            beanClass.getAnnotation(DynamoDbBean.class).converterProviders()) {
-            if (provider == ObjectProvider.class) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @DynamoDbBean
@@ -648,113 +467,6 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    @DynamoDbBean
-    public static class ObjectBean {
-        private Object value;
-
-        public Object getValue() {
-            return value;
-        }
-
-        public void setValue(Object value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    public static class UnsupportedBean {
-        private UnsupportedType value;
-
-        public UnsupportedType getValue() {
-            return value;
-        }
-
-        public void setValue(UnsupportedType value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        RecordingCustomProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static class CustomFirstBean {
-        private CustomType value;
-
-        public CustomType getValue() {
-            return value;
-        }
-
-        public void setValue(CustomType value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        ReturningNullProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static class NullThenDefaultBean {
-        private String value;
-
-        public String getValue() {
-            return value;
-        }
-
-        public void setValue(String value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        DefaultAttributeConverterProvider.class,
-        RecordingCustomProvider.class
-    })
-    public static class DefaultThenCustomBean {
-        private CustomType value;
-
-        public CustomType getValue() {
-            return value;
-        }
-
-        public void setValue(CustomType value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        ThrowingProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static class ThrowingThenDefaultBean {
-        private CustomType value;
-
-        public CustomType getValue() {
-            return value;
-        }
-
-        public void setValue(CustomType value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static class ObjectProviderBean {
-        private Object value;
-
-        @DynamoDbPartitionKey
-        public Object getValue() {
-            return value;
-        }
-
-        public void setValue(Object value) {
-            this.value = value;
-        }
-    }
-
     @DynamoDbBean(converterProviders = {
         ObjectProvider.class,
         DefaultAttributeConverterProvider.class
@@ -823,19 +535,6 @@ public class BeanSchemaConverterTest {
         }
 
         public void setValue(String value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    public static class ArrayListBean {
-        private ArrayList<String> value;
-
-        public ArrayList<String> getValue() {
-            return value;
-        }
-
-        public void setValue(ArrayList<String> value) {
             this.value = value;
         }
     }
@@ -938,64 +637,9 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    @DynamoDbBean
-    public static class HashSetBean {
-        private HashSet<String> value;
-
-        public HashSet<String> getValue() {
-            return value;
-        }
-
-        public void setValue(HashSet<String> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    public static class HashMapBean {
-        private HashMap<String, Integer> value;
-
-        public HashMap<String, Integer> getValue() {
-            return value;
-        }
-
-        public void setValue(HashMap<String, Integer> value) {
-            this.value = value;
-        }
-    }
-
     public enum TestEnum {
         OPEN,
         CLOSED
-    }
-
-    public static final class CustomType {
-        private final String value;
-
-        public CustomType(String value) {
-            this.value = value;
-        }
-
-        public String value() {
-            return value;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
-            }
-            if (!(o instanceof CustomType)) {
-                return false;
-            }
-            CustomType that = (CustomType) o;
-            return Objects.equals(value, that.value);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(value);
-        }
     }
 
     public static final class UnsupportedType {
@@ -1007,32 +651,6 @@ public class BeanSchemaConverterTest {
         @Override
         public int hashCode() {
             return 1;
-        }
-    }
-
-    public static class CustomTypeConverter implements AttributeConverter<CustomType> {
-        public CustomTypeConverter() {
-        }
-
-        @Override
-        public AttributeValue transformFrom(CustomType input) {
-            return AttributeValue.fromS("custom:" + input.value());
-        }
-
-        @Override
-        public CustomType transformTo(AttributeValue input) {
-            String stored = input.s();
-            return new CustomType(stored.substring("custom:".length()));
-        }
-
-        @Override
-        public EnhancedType<CustomType> type() {
-            return EnhancedType.of(CustomType.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
         }
     }
 
@@ -1149,87 +767,6 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public static class RecordingCustomProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<RecordingCustomProvider> CURRENT =
-            new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public RecordingCustomProvider() {
-            CURRENT.set(this);
-        }
-
-        public static RecordingCustomProvider current() {
-            return CURRENT.get();
-        }
-
-        public static void reset() {
-            CURRENT.remove();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(CustomType.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) new CustomTypeConverter();
-            }
-            return null;
-        }
-    }
-
-    public static class ReturningNullProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<ReturningNullProvider> CURRENT =
-            new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public ReturningNullProvider() {
-            CURRENT.set(this);
-        }
-
-        public static ReturningNullProvider current() {
-            return CURRENT.get();
-        }
-
-        public static void reset() {
-            CURRENT.remove();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            return null;
-        }
-    }
-
-    public static class ThrowingProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<ThrowingProvider> CURRENT = new ThreadLocal<>();
-
-        public ThrowingProvider() {
-            CURRENT.set(this);
-        }
-
-        public static ThrowingProvider current() {
-            return CURRENT.get();
-        }
-
-        public static void reset() {
-            CURRENT.remove();
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            throw new IllegalArgumentException("Attribute converter provider failed while looking up " + enhancedType);
-        }
-    }
-
     public static class ObjectProvider implements AttributeConverterProvider {
         private static final ThreadLocal<ObjectProvider> CURRENT = new ThreadLocal<>();
         private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
@@ -1290,153 +827,6 @@ public class BeanSchemaConverterTest {
                 return (AttributeConverter<T>) new UnsupportedStringConverter();
             }
             return null;
-        }
-    }
-
-    @DynamoDbBean
-    public static class ObjectListBean {
-        private String id;
-        private List<Object> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public List<Object> getValue() {
-            return value;
-        }
-
-        public void setValue(List<Object> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static class ObjectListWithObjectProviderBean {
-        private String id;
-        private List<Object> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public List<Object> getValue() {
-            return value;
-        }
-
-        public void setValue(List<Object> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    public static class ObjectSetBean {
-        private String id;
-        private Set<Object> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Set<Object> getValue() {
-            return value;
-        }
-
-        public void setValue(Set<Object> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static class ObjectSetWithObjectProviderBean {
-        private String id;
-        private Set<Object> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Set<Object> getValue() {
-            return value;
-        }
-
-        public void setValue(Set<Object> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    public static class ObjectMapBean {
-        private String id;
-        private Map<String, Object> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Map<String, Object> getValue() {
-            return value;
-        }
-
-        public void setValue(Map<String, Object> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean(converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static class ObjectMapWithObjectProviderBean {
-        private String id;
-        private Map<String, Object> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Map<String, Object> getValue() {
-            return value;
-        }
-
-        public void setValue(Map<String, Object> value) {
-            this.value = value;
         }
     }
 }

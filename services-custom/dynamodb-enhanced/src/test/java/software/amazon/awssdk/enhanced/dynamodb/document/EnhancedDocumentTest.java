@@ -834,13 +834,6 @@ class EnhancedDocumentTest {
                + " types only from its own converters.";
     }
 
-    private static EnhancedDocument documentWithRawCollection(String name, Object value, EnhancedType type) {
-        return EnhancedDocument.builder()
-                               .attributeConverterProviders(defaultProvider())
-                               .put(name, value, type)
-                               .build();
-    }
-
     private static final class UnsupportedType {
         private final String value;
 

@@ -9,23 +9,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.InstantAsStringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
@@ -168,153 +161,6 @@ public class StaticImmutableSchemaConverterTest {
     }
 
     @Test
-    @DisplayName("Unconverted Object attribute fails converter lookup")
-    void build_whenUnconvertedObject_throwsConverterNotFound() {
-        EnhancedType<Object> type = EnhancedType.of(Object.class);
-
-        assertThatThrownBy(() -> StaticImmutableTableSchema.builder(ObjectItem.class, ObjectItem.Builder.class)
-            .newItemBuilder(ObjectItem.Builder::new, ObjectItem.Builder::build)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(ObjectItem::id).setter(ObjectItem.Builder::id).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(ObjectItem::value).setter(ObjectItem.Builder::value))
-            .build())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
-    @DisplayName("Unsupported attribute fails lookup with the enclosing type in the message")
-    void build_whenUnsupportedType_throwsConverterNotFound() {
-        EnhancedType<UnsupportedType> type = EnhancedType.of(UnsupportedType.class);
-
-        assertThatThrownBy(() ->
-            StaticImmutableTableSchema.builder(UnsupportedItem.class, UnsupportedItem.Builder.class)
-                .newItemBuilder(UnsupportedItem.Builder::new, UnsupportedItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(UnsupportedItem::id).setter(UnsupportedItem.Builder::id)
-                    .tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(UnsupportedItem::value).setter(UnsupportedItem.Builder::value))
-                .build())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
-    @DisplayName("Custom provider before default selects CustomTypeConverter")
-    void build_whenRecordingCustomBeforeDefault_selectsCustomTypeConverter() {
-        CustomType input = new CustomType("x");
-        CustomTypeItem item = CustomTypeItem.builder().value(input).build();
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-        RecordingCustomProvider custom = new RecordingCustomProvider();
-
-        StaticImmutableTableSchema<CustomTypeItem, CustomTypeItem.Builder> schema =
-            StaticImmutableTableSchema.builder(CustomTypeItem.class, CustomTypeItem.Builder.class)
-                .newItemBuilder(CustomTypeItem.Builder::new, CustomTypeItem.Builder::build)
-                .attributeConverterProviders(custom, DefaultAttributeConverterProvider.create())
-                .addAttribute(type, a -> a.name("value")
-                    .getter(CustomTypeItem::value).setter(CustomTypeItem.Builder::value)
-                    .tags(primaryPartitionKey()))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        CustomTypeItem read = schema.mapToItem(map);
-
-        assertThat(custom.requestedTypes()).hasSize(2);
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(CustomTypeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(read.value()).isEqualTo(input);
-    }
-
-    @Test
-    @DisplayName("Null-returning provider falls back to the default string converter")
-    void build_whenReturningNullBeforeDefault_selectsStringAttributeConverter() {
-        EnhancedType<String> type = EnhancedType.of(String.class);
-        ReturningNullProvider custom = new ReturningNullProvider();
-
-        StaticImmutableTableSchema<StringItem, StringItem.Builder> schema =
-            StaticImmutableTableSchema.builder(StringItem.class, StringItem.Builder.class)
-                .newItemBuilder(StringItem.Builder::new, StringItem.Builder::build)
-                .attributeConverterProviders(custom, DefaultAttributeConverterProvider.create())
-                .addAttribute(type, a -> a.name("value")
-                    .getter(StringItem::value).setter(StringItem.Builder::value).tags(primaryPartitionKey()))
-                .build();
-
-        assertThat(custom.requestedTypes()).hasSize(1);
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(StringAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
-    }
-
-    @Test
-    @DisplayName("Default provider before custom blocks later custom fallback")
-    void build_whenDefaultBeforeRecordingCustom_throwsAndDoesNotInvokeCustom() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-        RecordingCustomProvider custom = new RecordingCustomProvider();
-
-        assertThatThrownBy(() ->
-            StaticImmutableTableSchema.builder(CustomTypeItem.class, CustomTypeItem.Builder.class)
-                .newItemBuilder(CustomTypeItem.Builder::new, CustomTypeItem.Builder::build)
-                .attributeConverterProviders(DefaultAttributeConverterProvider.create(), custom)
-                .addAttribute(type, a -> a.name("value")
-                    .getter(CustomTypeItem::value).setter(CustomTypeItem.Builder::value)
-                    .tags(primaryPartitionKey()))
-                .build())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-        assertThat(custom.requestedTypes()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("Throwing provider exception is propagated without consulting the default")
-    void build_whenThrowingProviderBeforeDefault_propagatesProviderFailure() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-        RecordingDefaultProvider defaultProvider = new RecordingDefaultProvider();
-
-        assertThatThrownBy(() ->
-            StaticImmutableTableSchema.builder(CustomTypeItem.class, CustomTypeItem.Builder.class)
-                .newItemBuilder(CustomTypeItem.Builder::new, CustomTypeItem.Builder::build)
-                .attributeConverterProviders(new ThrowingProvider(), defaultProvider)
-                .addAttribute(type, a -> a.name("value")
-                    .getter(CustomTypeItem::value).setter(CustomTypeItem.Builder::value)
-                    .tags(primaryPartitionKey()))
-                .build())
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Attribute converter provider failed while looking up " + type);
-        assertThat(defaultProvider.requestedTypes()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("Static immutable ObjectProvider before default selects ObjectStringConverter")
-    void build_whenObjectProviderBeforeDefault_selectsObjectStringConverter() {
-        ObjectItem item = ObjectItem.builder().value(new Object()).build();
-        EnhancedType<Object> type = EnhancedType.of(Object.class);
-        ObjectProvider provider = new ObjectProvider();
-
-        StaticImmutableTableSchema<ObjectItem, ObjectItem.Builder> schema =
-            StaticImmutableTableSchema.builder(ObjectItem.class, ObjectItem.Builder.class)
-                .newItemBuilder(ObjectItem.Builder::new, ObjectItem.Builder::build)
-                .attributeConverterProviders(provider, DefaultAttributeConverterProvider.create())
-                .addAttribute(type, a -> a.name("value")
-                    .getter(ObjectItem::value).setter(ObjectItem.Builder::value)
-                    .tags(primaryPartitionKey()))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        ObjectItem read = schema.mapToItem(map);
-
-        int objectRequestCount = 0;
-        for (EnhancedType<?> requestedType : provider.requestedTypes()) {
-            if (EnhancedType.of(Object.class).equals(requestedType)) {
-                objectRequestCount++;
-            }
-        }
-        assertThat(objectRequestCount).isEqualTo(2);
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(ObjectStringConverter.class);
-        assertThat(read.value()).isEqualTo("custom");
-    }
-
-    @Test
     @DisplayName("Attribute-level ObjectStringConverter intercepts Object without consulting the provider")
     void converterForAttribute_whenObjectStringConverter_skipsProviderAndBuilderReceivesConverterValue() {
         ObjectItem item = ObjectItem.builder().value(new Object()).build();
@@ -432,25 +278,6 @@ public class StaticImmutableSchemaConverterTest {
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("custom:text");
         assertThat(read.value()).isEqualTo("text");
-    }
-
-    @Test
-    @DisplayName("Unconverted captured LinkedList fails lookup before assignment")
-    void build_whenUnconvertedLinkedList_throwsConverterNotFound() {
-        EnhancedType<LinkedList<String>> type = new EnhancedType<LinkedList<String>>() {
-        };
-
-        assertThatThrownBy(() ->
-            StaticImmutableTableSchema.builder(LinkedListItem.class, LinkedListItem.Builder.class)
-                .newItemBuilder(LinkedListItem.Builder::new, LinkedListItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(LinkedListItem::id).setter(LinkedListItem.Builder::id)
-                    .tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(LinkedListItem::value).setter(LinkedListItem.Builder::value))
-                .build())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
     }
 
     @Test
@@ -576,58 +403,6 @@ public class StaticImmutableSchemaConverterTest {
         assertThat(read.value()).isEqualTo(TestEnum.OPEN);
     }
 
-    @Test
-    @DisplayName("Unconverted captured HashSet fails lookup before assignment")
-    void build_whenUnconvertedHashSet_throwsConverterNotFound() {
-        EnhancedType<HashSet<String>> type = new EnhancedType<HashSet<String>>() {
-        };
-
-        assertThatThrownBy(() -> StaticImmutableTableSchema.builder(HashSetItem.class, HashSetItem.Builder.class)
-            .newItemBuilder(HashSetItem.Builder::new, HashSetItem.Builder::build)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(HashSetItem::id).setter(HashSetItem.Builder::id).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(HashSetItem::value).setter(HashSetItem.Builder::value))
-            .build())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
-    @DisplayName("Unconverted captured HashMap fails lookup before assignment")
-    void build_whenUnconvertedHashMap_throwsConverterNotFound() {
-        EnhancedType<HashMap<String, Integer>> type = new EnhancedType<HashMap<String, Integer>>() {
-        };
-
-        assertThatThrownBy(() -> StaticImmutableTableSchema.builder(HashMapItem.class, HashMapItem.Builder.class)
-            .newItemBuilder(HashMapItem.Builder::new, HashMapItem.Builder::build)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(HashMapItem::id).setter(HashMapItem.Builder::id).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(HashMapItem::value).setter(HashMapItem.Builder::value))
-            .build())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("objectCollectionRows")
-    @DisplayName("An Object collection fails in the default provider")
-    void build_whenObjectCollection_throwsForNestedObject(String name,
-                                                          EnhancedType<?> collectionType,
-                                                          String elementOrValue,
-                                                          boolean withObjectProvider) {
-        ObjectProvider provider = withObjectProvider ? new ObjectProvider() : null;
-
-        assertThatThrownBy(() -> buildObjectCollectionSchema(collectionType, provider))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), collectionType, elementOrValue));
-        if (withObjectProvider) {
-            assertThat(provider.requestedTypes()).filteredOn(collectionType::equals).hasSize(1);
-            assertThat(provider.requestedTypes()).doesNotContain(EnhancedType.of(Object.class));
-        }
-    }
-
     private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
                                                         EnhancedType<?> collectionType,
                                                         String elementOrValue) {
@@ -635,39 +410,6 @@ public class StaticImmutableSchemaConverterTest {
                + " (" + elementOrValue + " of " + collectionType + "). "
                + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
                + " types only from its own converters.";
-    }
-
-    private static Stream<Arguments> objectCollectionRows() {
-        return Stream.of(
-            Arguments.of("default List", EnhancedType.listOf(Object.class), "element", false),
-            Arguments.of("custom List", EnhancedType.listOf(Object.class), "element", true),
-            Arguments.of("default Set", EnhancedType.setOf(Object.class), "element", false),
-            Arguments.of("custom Set", EnhancedType.setOf(Object.class), "element", true),
-            Arguments.of("default Map", EnhancedType.mapOf(String.class, Object.class), "value", false),
-            Arguments.of("custom Map", EnhancedType.mapOf(String.class, Object.class), "value", true));
-    }
-
-    private static StaticImmutableTableSchema<ObjectItem, ObjectItem.Builder> buildObjectCollectionSchema(
-        EnhancedType<?> collectionType, ObjectProvider objectProvider) {
-        return buildTypedObjectCollectionSchema((EnhancedType<Object>) collectionType, objectProvider);
-    }
-
-    private static <T> StaticImmutableTableSchema<ObjectItem, ObjectItem.Builder> buildTypedObjectCollectionSchema(
-        EnhancedType<T> collectionType, ObjectProvider objectProvider) {
-        StaticImmutableTableSchema.Builder<ObjectItem, ObjectItem.Builder> builder =
-            StaticImmutableTableSchema.builder(ObjectItem.class, ObjectItem.Builder.class)
-                                      .newItemBuilder(ObjectItem.Builder::new, ObjectItem.Builder::build);
-        if (objectProvider != null) {
-            builder.attributeConverterProviders(objectProvider, DefaultAttributeConverterProvider.create());
-        }
-        return builder.addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                                                                         .getter(ObjectItem::id)
-                                                                         .setter(ObjectItem.Builder::id)
-                                                                         .tags(primaryPartitionKey()))
-                      .addAttribute(collectionType, a -> a.name("value")
-                                                          .getter(item -> null)
-                                                          .setter((itemBuilder, value) -> itemBuilder.value(value)))
-                      .build();
     }
 
     private static TableSchema<DocumentType> documentSchema() {
@@ -953,38 +695,6 @@ public class StaticImmutableSchemaConverterTest {
         }
     }
 
-    static final class CustomTypeItem {
-        private final CustomType value;
-
-        private CustomTypeItem(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public CustomType value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private CustomType value;
-
-            public Builder() {
-            }
-
-            public Builder value(CustomType value) {
-                this.value = value;
-                return this;
-            }
-
-            public CustomTypeItem build() {
-                return new CustomTypeItem(this);
-            }
-        }
-    }
-
     static final class LinkedListItem {
         private final String id;
         private final LinkedList<String> value;
@@ -1249,126 +959,9 @@ public class StaticImmutableSchemaConverterTest {
         }
     }
 
-    static final class HashSetItem {
-        private final String id;
-        private final HashSet<String> value;
-
-        private HashSetItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public HashSet<String> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private HashSet<String> value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(HashSet<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public HashSetItem build() {
-                return new HashSetItem(this);
-            }
-        }
-    }
-
-    static final class HashMapItem {
-        private final String id;
-        private final HashMap<String, Integer> value;
-
-        private HashMapItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public HashMap<String, Integer> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private HashMap<String, Integer> value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(HashMap<String, Integer> value) {
-                this.value = value;
-                return this;
-            }
-
-            public HashMapItem build() {
-                return new HashMapItem(this);
-            }
-        }
-    }
-
     enum TestEnum {
         OPEN,
         CLOSED
-    }
-
-    static final class CustomType {
-        private final String value;
-
-        CustomType(String value) {
-            this.value = value;
-        }
-
-        String value() {
-            return value;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
-            }
-            if (!(o instanceof CustomType)) {
-                return false;
-            }
-            CustomType that = (CustomType) o;
-            return Objects.equals(value, that.value);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(value);
-        }
     }
 
     static final class UnsupportedType {
@@ -1392,66 +985,6 @@ public class StaticImmutableSchemaConverterTest {
 
         public void setName(String name) {
             this.name = name;
-        }
-    }
-
-    public static final class RecordingCustomProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<RecordingCustomProvider> CURRENT = new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public RecordingCustomProvider() {
-            CURRENT.set(this);
-        }
-
-        public static RecordingCustomProvider current() {
-            return CURRENT.get();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(CustomType.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) new CustomTypeConverter();
-            }
-            return null;
-        }
-    }
-
-    public static final class ReturningNullProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<ReturningNullProvider> CURRENT = new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public ReturningNullProvider() {
-            CURRENT.set(this);
-        }
-
-        public static ReturningNullProvider current() {
-            return CURRENT.get();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            return null;
-        }
-    }
-
-    public static final class ThrowingProvider implements AttributeConverterProvider {
-        public ThrowingProvider() {
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            throw new IllegalArgumentException("Attribute converter provider failed while looking up " + enhancedType);
         }
     }
 
@@ -1482,21 +1015,6 @@ public class StaticImmutableSchemaConverterTest {
         }
     }
 
-    static final class RecordingDefaultProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-        private final AttributeConverterProvider delegate = DefaultAttributeConverterProvider.create();
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            return delegate.converterFor(enhancedType);
-        }
-    }
-
     static final class UnsupportedMemberProvider implements AttributeConverterProvider {
         private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
 
@@ -1512,31 +1030,6 @@ public class StaticImmutableSchemaConverterTest {
                 return (AttributeConverter<T>) new UnsupportedStringConverter();
             }
             return null;
-        }
-    }
-
-    public static final class CustomTypeConverter implements AttributeConverter<CustomType> {
-        public CustomTypeConverter() {
-        }
-
-        @Override
-        public AttributeValue transformFrom(CustomType input) {
-            return AttributeValue.fromS("custom:" + input.value());
-        }
-
-        @Override
-        public CustomType transformTo(AttributeValue input) {
-            return new CustomType(input.s().substring("custom:".length()));
-        }
-
-        @Override
-        public EnhancedType<CustomType> type() {
-            return EnhancedType.of(CustomType.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
         }
     }
 

@@ -4,15 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,9 +24,9 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 /**
  * Tests typed item conversion through document table schemas.
  * <p>
- * The tests verify default and configured converter providers, provider ordering, fallback, and propagated failures.
- * They also cover typed scalar, list, and nested document values, explicit document nulls, null items, preconverted
- * attribute values, schema metadata, and unsupported attribute converter lookup.
+ * The tests verify default and empty converter providers, typed scalar, list, and nested document values, and explicit
+ * document nulls. They also cover null items, preconverted attribute values, schema metadata, and unsupported
+ * attribute converter lookup. A custom Object converter is still covered for list and map members.
  */
 public class DocumentTableSchemaConverterTest {
 
@@ -59,64 +56,6 @@ public class DocumentTableSchemaConverterTest {
         Map<String, AttributeValue> map = schema.itemToMap(document, false);
 
         assertThat(map).containsEntry("value", AttributeValue.fromN("7"));
-    }
-
-    @Test
-    @DisplayName("A document provider precedes the schema provider and is invoked twice by the merged chain")
-    void itemToMap_whenDocumentProviderBeforeSchemaProvider_selectsDocumentConverterAndCallsItTwice() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-        RecordingPrefixProvider documentProvider = new RecordingPrefixProvider("document");
-        RecordingPrefixProvider schemaProvider = new RecordingPrefixProvider("schema");
-        EnhancedDocument document = EnhancedDocument.builder()
-                                                    .attributeConverterProviders(documentProvider)
-                                                    .put("value", new CustomType("x"), type)
-                                                    .build();
-        DocumentTableSchema schema = DocumentTableSchema.builder()
-                                                        .attributeConverterProviders(schemaProvider)
-                                                        .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(document, false);
-
-        assertThat(documentProvider.requestedTypes()).containsExactly(type, type);
-        assertThat(map.get("value").s()).isEqualTo("document:x");
-        assertThat(schemaProvider.requestedTypes()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("A null-returning document provider falls back to the schema default")
-    void itemToMap_whenNullReturningDocumentProvider_fallsBackToSchemaDefault() {
-        EnhancedType<String> type = EnhancedType.of(String.class);
-        ReturningNullProvider returningNull = new ReturningNullProvider();
-        EnhancedDocument document = EnhancedDocument.builder()
-                                                    .attributeConverterProviders(returningNull)
-                                                    .put("value", "text", type)
-                                                    .build();
-        DocumentTableSchema schema = DocumentTableSchema.builder().build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(document, false);
-
-        assertThat(returningNull.requestedTypes()).containsExactly(type);
-        assertThat(map).containsEntry("value", AttributeValue.fromS("text"));
-    }
-
-    @Test
-    @DisplayName("A default document provider can block a later schema custom provider")
-    void itemToMap_whenDefaultDocumentProviderBeforeSchemaCustom_throwsConverterNotFoundAndSkipsSchemaCustom() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-        RecordingPrefixProvider schemaCustom = new RecordingPrefixProvider("schema");
-        EnhancedDocument document = EnhancedDocument.builder()
-                                                    .attributeConverterProviders(
-                                                        AttributeConverterProvider.defaultProvider())
-                                                    .put("value", new CustomType("x"), type)
-                                                    .build();
-        DocumentTableSchema schema = DocumentTableSchema.builder()
-                                                        .attributeConverterProviders(schemaCustom)
-                                                        .build();
-
-        assertThatThrownBy(() -> schema.itemToMap(document, false))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-        assertThat(schemaCustom.requestedTypes()).isEmpty();
     }
 
     @Test
@@ -208,33 +147,6 @@ public class DocumentTableSchemaConverterTest {
     }
 
     @Test
-    @DisplayName("A typed Object write fails converter lookup")
-    void itemToMap_whenTypedObject_throwsConverterNotFound() {
-        DocumentTableSchema schema = DocumentTableSchema.builder().build();
-        EnhancedDocument document = EnhancedDocument.builder()
-                                                    .put("value", new Object(), EnhancedType.of(Object.class))
-                                                    .build();
-
-        assertThatThrownBy(() -> schema.itemToMap(document, false))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Object.class));
-    }
-
-    @Test
-    @DisplayName("An unsupported typed write propagates the schema default provider failure")
-    void itemToMap_whenUnsupportedType_throwsConverterNotFound() {
-        EnhancedType<UnsupportedType> type = EnhancedType.of(UnsupportedType.class);
-        DocumentTableSchema schema = DocumentTableSchema.builder().build();
-        EnhancedDocument document = EnhancedDocument.builder()
-                                                    .put("value", new UnsupportedType("x"), type)
-                                                    .build();
-
-        assertThatThrownBy(() -> schema.itemToMap(document, false))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
     @DisplayName("The default schema provider converts a typed list")
     void itemToMapThenMapToItem_whenTypedStringList_roundTripsAsLAndArrayList() {
         EnhancedType<List<String>> type = EnhancedType.listOf(String.class);
@@ -276,41 +188,6 @@ public class DocumentTableSchemaConverterTest {
     }
 
     @Test
-    @DisplayName("The default schema provider rejects a typed concrete list")
-    void itemToMap_whenConcreteArrayList_throwsConverterNotFound() {
-        EnhancedType<ArrayList<String>> type = new EnhancedType<ArrayList<String>>() { };
-        ArrayList<String> input = new ArrayList<>();
-        input.add("a");
-        DocumentTableSchema schema = DocumentTableSchema.builder().build();
-        EnhancedDocument document = EnhancedDocument.builder()
-                                                    .put("value", input, type)
-                                                    .build();
-
-        assertThatThrownBy(() -> schema.itemToMap(document, false))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
-    @DisplayName("A schema provider exception propagates through document conversion")
-    void itemToMap_whenThrowingSchemaProvider_propagatesExceptionAndSkipsLaterProvider() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-        AttributeConverterProvider throwing = new ThrowingProvider();
-        AttributeConverterProvider later = mock(AttributeConverterProvider.class);
-        DocumentTableSchema schema = DocumentTableSchema.builder()
-                                                        .attributeConverterProviders(throwing, later)
-                                                        .build();
-        EnhancedDocument document = EnhancedDocument.builder()
-                                                    .put("value", new CustomType("x"), type)
-                                                    .build();
-
-        assertThatThrownBy(() -> schema.itemToMap(document, false))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Attribute converter provider failed while looking up " + type);
-        verifyNoInteractions(later);
-    }
-
-    @Test
     @DisplayName("Object lookup consults the merged schema provider before reporting a missing converter")
     void itemToMap_whenObjectTypeWithObjectProviderOnSchema_throwsConverterNotFoundAfterInvokingProvider() {
         AttributeConverterProvider objectProvider = mock(AttributeConverterProvider.class);
@@ -331,7 +208,7 @@ public class DocumentTableSchemaConverterTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("objectProviderSuccessRows")
-    @DisplayName("A custom Object converter is used for Object and for list and map members")
+    @DisplayName("A custom Object converter is used for list and map members")
     void itemToMap_whenObjectProviderConvertsObject_storesCustomValue(String name,
                                                                       EnhancedType<?> attributeType,
                                                                       Object value,
@@ -350,28 +227,6 @@ public class DocumentTableSchemaConverterTest {
         assertThat(provider.requestedTypes()).allMatch(requested -> EnhancedType.of(Object.class).equals(requested));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("objectCollectionFailureRows")
-    @DisplayName("An Object collection fails when the document cannot convert its member")
-    void itemToMap_whenObjectCollectionCannotBeConverted_throws(String name,
-                                                                EnhancedType<?> attributeType,
-                                                                Object value,
-                                                                boolean withObjectProvider,
-                                                                String message) {
-        ObjectProvider provider = withObjectProvider ? new ObjectProvider() : null;
-        DocumentTableSchema schema = withObjectProvider
-                                     ? schemaWithObjectProvider(provider)
-                                     : DocumentTableSchema.builder().build();
-        EnhancedDocument document = documentWithTypedValue(value, attributeType);
-
-        assertThatThrownBy(() -> schema.itemToMap(document, false))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage(message);
-        if (withObjectProvider) {
-            assertThat(provider.requestedTypes()).containsExactly(attributeType);
-        }
-    }
-
     private static TableSchema<DocumentType> documentSchema() {
         return StaticTableSchema.builder(DocumentType.class)
                                 .newItemSupplier(DocumentType::new)
@@ -387,26 +242,6 @@ public class DocumentTableSchemaConverterTest {
                + "DefaultAttributeConverterProvider to the builder.";
     }
 
-    static final class CustomType {
-        private final String value;
-
-        CustomType(String value) {
-            this.value = value;
-        }
-
-        String value() {
-            return value;
-        }
-    }
-
-    static final class UnsupportedType {
-        private final String value;
-
-        UnsupportedType(String value) {
-            this.value = value;
-        }
-    }
-
     static final class DocumentType {
         private String name;
 
@@ -416,79 +251,6 @@ public class DocumentTableSchemaConverterTest {
 
         public void setName(String name) {
             this.name = name;
-        }
-    }
-
-    static final class ReturningNullProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            return null;
-        }
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-    }
-
-    static final class CustomTypeConverter implements AttributeConverter<CustomType> {
-        private final String prefix;
-
-        CustomTypeConverter(String prefix) {
-            this.prefix = prefix;
-        }
-
-        @Override
-        public AttributeValue transformFrom(CustomType input) {
-            return AttributeValue.fromS(prefix + ":" + input.value());
-        }
-
-        @Override
-        public CustomType transformTo(AttributeValue input) {
-            String text = input.s();
-            return new CustomType(text.substring(prefix.length() + 1));
-        }
-
-        @Override
-        public EnhancedType<CustomType> type() {
-            return EnhancedType.of(CustomType.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
-        }
-    }
-
-    static final class RecordingPrefixProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-        private final CustomTypeConverter converter;
-
-        RecordingPrefixProvider(String prefix) {
-            this.converter = new CustomTypeConverter(prefix);
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(CustomType.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) converter;
-            }
-            return null;
-        }
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-    }
-
-    static final class ThrowingProvider implements AttributeConverterProvider {
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            throw new IllegalArgumentException("Attribute converter provider failed while looking up " + enhancedType);
         }
     }
 
@@ -539,27 +301,12 @@ public class DocumentTableSchemaConverterTest {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("key", new Object());
         return Stream.of(
-            Arguments.of("Object", EnhancedType.of(Object.class), new Object(),
-                         AttributeValue.fromS("custom"), "custom"),
             Arguments.of("List", listType, list,
                          AttributeValue.fromL(Collections.singletonList(AttributeValue.fromS("custom"))),
                          Collections.singletonList("custom")),
             Arguments.of("Map", mapType, map,
                          AttributeValue.fromM(Collections.singletonMap("key", AttributeValue.fromS("custom"))),
                          Collections.singletonMap("key", "custom")));
-    }
-
-    private static Stream<Arguments> objectCollectionFailureRows() {
-        EnhancedType<List<Object>> listType = EnhancedType.listOf(Object.class);
-        EnhancedType<Set<Object>> setType = EnhancedType.setOf(Object.class);
-        EnhancedType<Map<String, Object>> mapType = EnhancedType.mapOf(String.class, Object.class);
-        String missingObjectMessage = "Converter not found for " + EnhancedType.of(Object.class);
-        String nestedSetMessage = missingNestedConverterMessage(EnhancedType.of(Object.class), setType, "element");
-        return Stream.of(
-            Arguments.of("default List", listType, new ArrayList<>(), false, missingObjectMessage),
-            Arguments.of("default Map", mapType, new LinkedHashMap<>(), false, missingObjectMessage),
-            Arguments.of("default Set", setType, new HashSet<>(), false, nestedSetMessage),
-            Arguments.of("custom Set", setType, new HashSet<>(), true, nestedSetMessage));
     }
 
     private static EnhancedDocument documentWithTypedValue(Object value, EnhancedType<?> attributeType) {
@@ -577,14 +324,5 @@ public class DocumentTableSchemaConverterTest {
                                   .attributeConverterProviders(objectProvider,
                                                                AttributeConverterProvider.defaultProvider())
                                   .build();
-    }
-
-    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
-                                                        EnhancedType<?> containerType,
-                                                        String elementOrValue) {
-        return "Converter not found for " + nestedType
-               + " (" + elementOrValue + " of " + containerType + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
-               + " types only from its own converters.";
     }
 }

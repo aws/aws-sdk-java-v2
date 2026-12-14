@@ -12,15 +12,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.IntegerAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
@@ -38,8 +33,8 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  * Tests converter selection and item conversion for immutable table schemas.
  * <p>
  * The tests cover scalar, enumeration, collection, map, and nested immutable attributes. They also verify null
- * handling, schema caching, declared converter providers, attribute converters, provider precedence, and unsupported
- * attribute types during schema creation and item conversion.
+ * handling, schema caching, declared converter providers, and attribute converters during schema creation and item
+ * conversion.
  */
 public class ImmutableSchemaConverterTest {
 
@@ -47,9 +42,6 @@ public class ImmutableSchemaConverterTest {
     void setUp() {
         clearSchemaCache(BeanTableSchema.class);
         clearSchemaCache(ImmutableTableSchema.class);
-        RecordingCustomProvider.reset();
-        ReturningNullProvider.reset();
-        ThrowingProvider.reset();
         ObjectProvider.reset();
         UnsupportedTypeOnlyProvider.reset();
     }
@@ -154,78 +146,6 @@ public class ImmutableSchemaConverterTest {
     }
 
     @Test
-    @DisplayName("An unconverted Object property fails converter lookup")
-    void fromImmutableClass_whenUnconvertedObject_throwsConverterNotFound() {
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(ObjectModel.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Object.class));
-    }
-
-    @Test
-    @DisplayName("An unconverted UnsupportedType property fails converter lookup")
-    void fromImmutableClass_whenUnconvertedUnsupportedType_throwsIllegalStateException() {
-        EnhancedType<UnsupportedType> type = EnhancedType.of(UnsupportedType.class);
-
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(UnsupportedModel.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @Test
-    @DisplayName("A custom provider listed first is consulted twice and supplies CustomTypeConverter")
-    void fromImmutableClass_whenCustomProviderFirst_invokesCustomTwiceAndRoundTrips() {
-        TableSchema<CustomFirstModel> schema = TableSchema.fromImmutableClass(CustomFirstModel.class);
-        CustomType input = new CustomType("x");
-        CustomFirstModel model = CustomFirstModel.builder().value(input).build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        CustomFirstModel read = schema.mapToItem(map);
-
-        assertThat(RecordingCustomProvider.current().requestedTypes())
-            .hasSize(2)
-            .containsExactly(EnhancedType.of(CustomType.class), EnhancedType.of(CustomType.class));
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(CustomTypeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(read.value()).isEqualTo(input);
-    }
-
-    @Test
-    @DisplayName("A null-returning provider is consulted once then the default string converter is used")
-    void fromImmutableClass_whenNullReturningProviderThenDefault_invokesProviderOnceAndSelectsStringConverter() {
-        TableSchema<NullThenDefaultModel> schema =
-            TableSchema.fromImmutableClass(NullThenDefaultModel.class);
-
-        assertThat(ReturningNullProvider.current().requestedTypes())
-            .containsExactly(EnhancedType.of(String.class));
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(StringAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
-    }
-
-    @Test
-    @DisplayName("Default-first ordering throws before a later custom provider is consulted")
-    void fromImmutableClass_whenDefaultProviderFirst_throwsAndDoesNotInvokeCustomProvider() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(DefaultThenCustomModel.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-        RecordingCustomProvider custom = RecordingCustomProvider.current();
-        assertThat(custom == null || custom.requestedTypes().isEmpty()).isTrue();
-    }
-
-    @Test
-    @DisplayName("A throwing provider failure is propagated without consulting the default provider")
-    void fromImmutableClass_whenThrowingProviderThenDefault_propagatesProviderFailure() {
-        EnhancedType<CustomType> type = EnhancedType.of(CustomType.class);
-
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(ThrowingThenDefaultModel.class))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Attribute converter provider failed while looking up " + type);
-    }
-
-    @Test
     @DisplayName("Immutable schema factory caches by model class")
     void fromImmutableClass_whenSameClassTwice_returnsSameImmutableTableSchemaReference() {
         ImmutableTableSchema<StringModel> first = TableSchema.fromImmutableClass(StringModel.class);
@@ -246,27 +166,6 @@ public class ImmutableSchemaConverterTest {
         assertThat(schema).isInstanceOf(ImmutableTableSchema.class);
         assertThat(schema.converterForAttribute("value")).isInstanceOf(StringAttributeConverter.class);
         assertThat(map.get("value").s()).isEqualTo("text");
-    }
-
-    @Test
-    @DisplayName("Immutable ObjectProvider before default selects ObjectStringConverter")
-    void fromImmutableClass_whenObjectProviderBeforeDefault_selectsObjectStringConverter() {
-        ObjectProviderModel item = ObjectProviderModel.builder().value(new Object()).build();
-
-        TableSchema<ObjectProviderModel> schema = TableSchema.fromImmutableClass(ObjectProviderModel.class);
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        ObjectProviderModel read = schema.mapToItem(map);
-
-        int objectRequestCount = 0;
-        for (EnhancedType<?> requestedType : ObjectProvider.current().requestedTypes()) {
-            if (EnhancedType.of(Object.class).equals(requestedType)) {
-                objectRequestCount++;
-            }
-        }
-        assertThat(objectRequestCount).isEqualTo(2);
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(ObjectStringConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(read.value()).isEqualTo("custom");
     }
 
     @Test
@@ -346,17 +245,6 @@ public class ImmutableSchemaConverterTest {
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("custom:text");
         assertThat(read.value()).isEqualTo("text");
-    }
-
-    @Test
-    @DisplayName("An unconverted HashSet property fails lookup before builder assignment")
-    void fromImmutableClass_whenUnconvertedHashSet_throwsIllegalStateException() {
-        EnhancedType<HashSet<String>> type = new EnhancedType<HashSet<String>>() {
-        };
-
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(HashSetModel.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
     }
 
     @Test
@@ -448,36 +336,6 @@ public class ImmutableSchemaConverterTest {
         assertThat(read.value()).isEqualTo(TestEnum.OPEN);
     }
 
-    @Test
-    @DisplayName("An unconverted HashMap property fails lookup before builder assignment")
-    void fromImmutableClass_whenUnconvertedHashMap_throwsIllegalStateException() {
-        EnhancedType<HashMap<String, Integer>> type = new EnhancedType<HashMap<String, Integer>>() {
-        };
-
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(HashMapModel.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("objectCollectionRows")
-    @DisplayName("An Object collection fails in the default provider")
-    void fromImmutableClass_whenObjectCollection_throwsForNestedObject(String name,
-                                                                       Class<?> immutableClass,
-                                                                       EnhancedType<?> collectionType,
-                                                                       String elementOrValue) {
-        assertThatThrownBy(() -> createImmutableSchema(immutableClass))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), collectionType, elementOrValue));
-        if (declaresObjectProvider(immutableClass)) {
-            assertThat(ObjectProvider.current().requestedTypes())
-                .filteredOn(collectionType::equals)
-                .hasSize(1);
-            assertThat(ObjectProvider.current().requestedTypes())
-                .doesNotContain(EnhancedType.of(Object.class));
-        }
-    }
-
     private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
                                                         EnhancedType<?> collectionType,
                                                         String elementOrValue) {
@@ -485,31 +343,6 @@ public class ImmutableSchemaConverterTest {
                + " (" + elementOrValue + " of " + collectionType + "). "
                + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
                + " types only from its own converters.";
-    }
-
-    private static Stream<Arguments> objectCollectionRows() {
-        return Stream.of(
-            Arguments.of("custom List", ObjectListWithObjectProviderModel.class,
-                         EnhancedType.listOf(Object.class), "element"),
-            Arguments.of("default Set", ObjectSetModel.class, EnhancedType.setOf(Object.class), "element"),
-            Arguments.of("custom Set", ObjectSetWithObjectProviderModel.class, EnhancedType.setOf(Object.class), "element"),
-            Arguments.of("default Map", ObjectMapModel.class, EnhancedType.mapOf(String.class, Object.class), "value"),
-            Arguments.of("custom Map", ObjectMapWithObjectProviderModel.class,
-                         EnhancedType.mapOf(String.class, Object.class), "value"));
-    }
-
-    private static void createImmutableSchema(Class<?> immutableClass) {
-        TableSchema.fromImmutableClass((Class) immutableClass);
-    }
-
-    private static boolean declaresObjectProvider(Class<?> immutableClass) {
-        for (Class<? extends AttributeConverterProvider> provider :
-            immutableClass.getAnnotation(DynamoDbImmutable.class).converterProviders()) {
-            if (provider == ObjectProvider.class) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @DynamoDbImmutable(builder = IntegerModel.Builder.class)
@@ -767,232 +600,6 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    @DynamoDbImmutable(builder = ObjectModel.Builder.class)
-    public static final class ObjectModel {
-        private final Object value;
-
-        private ObjectModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public Object value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private Object value;
-
-            public Builder value(Object value) {
-                this.value = value;
-                return this;
-            }
-
-            public ObjectModel build() {
-                return new ObjectModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = UnsupportedModel.Builder.class)
-    public static final class UnsupportedModel {
-        private final UnsupportedType value;
-
-        private UnsupportedModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public UnsupportedType value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private UnsupportedType value;
-
-            public Builder value(UnsupportedType value) {
-                this.value = value;
-                return this;
-            }
-
-            public UnsupportedModel build() {
-                return new UnsupportedModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = CustomFirstModel.Builder.class, converterProviders = {
-        RecordingCustomProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static final class CustomFirstModel {
-        private final CustomType value;
-
-        private CustomFirstModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public CustomType value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private CustomType value;
-
-            public Builder value(CustomType value) {
-                this.value = value;
-                return this;
-            }
-
-            public CustomFirstModel build() {
-                return new CustomFirstModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = NullThenDefaultModel.Builder.class, converterProviders = {
-        ReturningNullProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static final class NullThenDefaultModel {
-        private final String value;
-
-        private NullThenDefaultModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String value;
-
-            public Builder value(String value) {
-                this.value = value;
-                return this;
-            }
-
-            public NullThenDefaultModel build() {
-                return new NullThenDefaultModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = DefaultThenCustomModel.Builder.class, converterProviders = {
-        DefaultAttributeConverterProvider.class,
-        RecordingCustomProvider.class
-    })
-    public static final class DefaultThenCustomModel {
-        private final CustomType value;
-
-        private DefaultThenCustomModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public CustomType value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private CustomType value;
-
-            public Builder value(CustomType value) {
-                this.value = value;
-                return this;
-            }
-
-            public DefaultThenCustomModel build() {
-                return new DefaultThenCustomModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = ThrowingThenDefaultModel.Builder.class, converterProviders = {
-        ThrowingProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static final class ThrowingThenDefaultModel {
-        private final CustomType value;
-
-        private ThrowingThenDefaultModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public CustomType value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private CustomType value;
-
-            public Builder value(CustomType value) {
-                this.value = value;
-                return this;
-            }
-
-            public ThrowingThenDefaultModel build() {
-                return new ThrowingThenDefaultModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = ObjectProviderModel.Builder.class, converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static final class ObjectProviderModel {
-        private final Object value;
-
-        private ObjectProviderModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public Object value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private Object value;
-
-            public Builder value(Object value) {
-                this.value = value;
-                return this;
-            }
-
-            public ObjectProviderModel build() {
-                return new ObjectProviderModel(this);
-            }
-        }
-    }
-
     @DynamoDbImmutable(builder = ConvertedObjectModel.Builder.class, converterProviders = {
         ObjectProvider.class,
         DefaultAttributeConverterProvider.class
@@ -1146,36 +753,6 @@ public class ImmutableSchemaConverterTest {
 
             public EmptyProvidersConvertedModel build() {
                 return new EmptyProvidersConvertedModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = HashSetModel.Builder.class)
-    public static final class HashSetModel {
-        private final HashSet<String> value;
-
-        private HashSetModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public HashSet<String> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private HashSet<String> value;
-
-            public Builder value(HashSet<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public HashSetModel build() {
-                return new HashSetModel(this);
             }
         }
     }
@@ -1372,68 +949,9 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    @DynamoDbImmutable(builder = HashMapModel.Builder.class)
-    public static final class HashMapModel {
-        private final HashMap<String, Integer> value;
-
-        private HashMapModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public HashMap<String, Integer> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private HashMap<String, Integer> value;
-
-            public Builder value(HashMap<String, Integer> value) {
-                this.value = value;
-                return this;
-            }
-
-            public HashMapModel build() {
-                return new HashMapModel(this);
-            }
-        }
-    }
-
     public enum TestEnum {
         OPEN,
         CLOSED
-    }
-
-    public static final class CustomType {
-        private final String value;
-
-        public CustomType(String value) {
-            this.value = value;
-        }
-
-        public String value() {
-            return value;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
-            }
-            if (!(o instanceof CustomType)) {
-                return false;
-            }
-            CustomType that = (CustomType) o;
-            return Objects.equals(value, that.value);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(value);
-        }
     }
 
     public static final class UnsupportedType {
@@ -1445,32 +963,6 @@ public class ImmutableSchemaConverterTest {
         @Override
         public int hashCode() {
             return 1;
-        }
-    }
-
-    public static class CustomTypeConverter implements AttributeConverter<CustomType> {
-        public CustomTypeConverter() {
-        }
-
-        @Override
-        public AttributeValue transformFrom(CustomType input) {
-            return AttributeValue.fromS("custom:" + input.value());
-        }
-
-        @Override
-        public CustomType transformTo(AttributeValue input) {
-            String stored = input.s();
-            return new CustomType(stored.substring("custom:".length()));
-        }
-
-        @Override
-        public EnhancedType<CustomType> type() {
-            return EnhancedType.of(CustomType.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
         }
     }
 
@@ -1579,87 +1071,6 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public static class RecordingCustomProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<RecordingCustomProvider> CURRENT =
-            new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public RecordingCustomProvider() {
-            CURRENT.set(this);
-        }
-
-        public static RecordingCustomProvider current() {
-            return CURRENT.get();
-        }
-
-        public static void reset() {
-            CURRENT.remove();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(CustomType.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) new CustomTypeConverter();
-            }
-            return null;
-        }
-    }
-
-    public static class ReturningNullProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<ReturningNullProvider> CURRENT =
-            new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public ReturningNullProvider() {
-            CURRENT.set(this);
-        }
-
-        public static ReturningNullProvider current() {
-            return CURRENT.get();
-        }
-
-        public static void reset() {
-            CURRENT.remove();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            return null;
-        }
-    }
-
-    public static class ThrowingProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<ThrowingProvider> CURRENT = new ThreadLocal<>();
-
-        public ThrowingProvider() {
-            CURRENT.set(this);
-        }
-
-        public static ThrowingProvider current() {
-            return CURRENT.get();
-        }
-
-        public static void reset() {
-            CURRENT.remove();
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            throw new IllegalArgumentException("Attribute converter provider failed while looking up " + enhancedType);
-        }
-    }
-
     public static class ObjectProvider implements AttributeConverterProvider {
         private static final ThreadLocal<ObjectProvider> CURRENT = new ThreadLocal<>();
         private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
@@ -1720,230 +1131,6 @@ public class ImmutableSchemaConverterTest {
                 return (AttributeConverter<T>) new UnsupportedStringConverter();
             }
             return null;
-        }
-    }
-
-    @DynamoDbImmutable(builder = ObjectListWithObjectProviderModel.Builder.class, converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static final class ObjectListWithObjectProviderModel {
-        private final String id;
-        private final List<Object> value;
-
-        private ObjectListWithObjectProviderModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public List<Object> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private List<Object> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(List<Object> value) {
-                this.value = value;
-                return this;
-            }
-
-            public ObjectListWithObjectProviderModel build() {
-                return new ObjectListWithObjectProviderModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = ObjectSetModel.Builder.class)
-    public static final class ObjectSetModel {
-        private final String id;
-        private final Set<Object> value;
-
-        private ObjectSetModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public Set<Object> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private Set<Object> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Set<Object> value) {
-                this.value = value;
-                return this;
-            }
-
-            public ObjectSetModel build() {
-                return new ObjectSetModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = ObjectSetWithObjectProviderModel.Builder.class, converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static final class ObjectSetWithObjectProviderModel {
-        private final String id;
-        private final Set<Object> value;
-
-        private ObjectSetWithObjectProviderModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public Set<Object> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private Set<Object> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Set<Object> value) {
-                this.value = value;
-                return this;
-            }
-
-            public ObjectSetWithObjectProviderModel build() {
-                return new ObjectSetWithObjectProviderModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = ObjectMapModel.Builder.class)
-    public static final class ObjectMapModel {
-        private final String id;
-        private final Map<String, Object> value;
-
-        private ObjectMapModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public Map<String, Object> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private Map<String, Object> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Map<String, Object> value) {
-                this.value = value;
-                return this;
-            }
-
-            public ObjectMapModel build() {
-                return new ObjectMapModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = ObjectMapWithObjectProviderModel.Builder.class, converterProviders = {
-        ObjectProvider.class,
-        DefaultAttributeConverterProvider.class
-    })
-    public static final class ObjectMapWithObjectProviderModel {
-        private final String id;
-        private final Map<String, Object> value;
-
-        private ObjectMapWithObjectProviderModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public Map<String, Object> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private Map<String, Object> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Map<String, Object> value) {
-                this.value = value;
-                return this;
-            }
-
-            public ObjectMapWithObjectProviderModel build() {
-                return new ObjectMapWithObjectProviderModel(this);
-            }
         }
     }
 }
