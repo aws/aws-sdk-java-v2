@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS Continuum",
+    "contributor": "",
+    "description": "Adds support for Continuum for penetration testing in the Continuum SDK"
+}
