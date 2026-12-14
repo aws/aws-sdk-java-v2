@@ -158,12 +158,20 @@ public final class AwsCredentialsProviderChain
         try {
             return invalidateProvider(provider, identity)
                 .exceptionally(e -> {
-                    log.debug(() -> "Failed to invalidate provider " + provider + ": " + e.getMessage(), e);
+                    logInvalidateFailure(provider, e);
                     return null;
                 });
         } catch (Exception e) {
-            log.debug(() -> "Failed to invalidate provider " + provider + ": " + e.getMessage(), e);
+            logInvalidateFailure(provider, e);
             return CompletableFuture.completedFuture(null);
+        }
+    }
+
+    private static void logInvalidateFailure(IdentityProvider<?> provider, Throwable e) {
+        if (log.logger().isDebugEnabled()) {
+            String message = provider + ": " + e.getMessage();
+            log.debug(() -> "Failed to invalidate provider " + LogSanitizer.escapeControlCharacters(message),
+                      LogSanitizer.sanitize(e));
         }
     }
 
