@@ -24,9 +24,12 @@ import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequest
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -34,6 +37,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import io.reactivex.Flowable;
@@ -518,6 +522,76 @@ class ResumableRequestConverterTest {
         future.get(5, TimeUnit.SECONDS);
 
         assertThat(file).hasBinaryContent(objectContent);
+    }
+
+    static Stream<Arguments> rangeResumeWriteCases() {
+        return Stream.of(
+            Arguments.of("no user range", null, 0, 2000),
+            Arguments.of("user range", "bytes=500-1499", 500, 1500)
+        );
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rangeResumeWriteCases")
+    void toDownloadFileAndTransformer_rangeResume_shouldWriteAtBytesTransferred(
+        String description, String range, int rangeStart, int rangeEndExclusive) throws Exception {
+        byte[] object = RandomStringUtils.randomAlphanumeric(2000).getBytes(StandardCharsets.UTF_8);
+        int resumeOffset = rangeStart + 400;
+        Files.write(file.toPath(), Arrays.copyOfRange(object, rangeStart, resumeOffset));
+        byte[] trailingBytes = Arrays.copyOfRange(object, resumeOffset, resumeOffset + 100);
+        AtomicBoolean appended = new AtomicBoolean();
+        Runnable appendTrailingBytes = () -> {
+            if (appended.compareAndSet(false, true)) {
+                append(trailingBytes);
+            }
+        };
+        Path destination = AttributeReadHookFileSystem.wrap(file.toPath(), appendTrailingBytes);
+        DownloadFileRequest downloadFileRequest =
+            DownloadFileRequest.builder()
+                               .getObjectRequest(getObjectRequest().toBuilder().range(range).build())
+                               .destination(destination)
+                               .build();
+        ResumableFileDownload resumableFileDownload = resumableFileDownload(downloadFileRequest, S3_LAST_MODIFIED, ETAG_BAR);
+
+        AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> transformer =
+            toDownloadFileRequestAndTransformer(resumableFileDownload, headObjectResponse(S3_LAST_MODIFIED),
+                                                downloadFileRequest)
+                .right();
+        appendTrailingBytes.run();
+        stream(transformer, Arrays.copyOfRange(object, resumeOffset, rangeEndExclusive));
+
+        assertThat(file).hasBinaryContent(Arrays.copyOfRange(object, rangeStart, rangeEndExclusive));
+    }
+
+    @Test
+    void toDownloadFileAndTransformer_rangeResumeWithNothingTransferred_shouldCreateFile() throws Exception {
+        byte[] object = RandomStringUtils.randomAlphanumeric(2000).getBytes(StandardCharsets.UTF_8);
+        Files.delete(file.toPath());
+        DownloadFileRequest downloadFileRequest = downloadFileRequest(getObjectRequest());
+
+        Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>> actual =
+            toDownloadFileRequestAndTransformer(resumableFileDownload(downloadFileRequest, S3_LAST_MODIFIED, ETAG_BAR),
+                                                headObjectResponse(S3_LAST_MODIFIED), downloadFileRequest);
+        stream(actual.right(), object);
+
+        assertThat(actual.left().getObjectRequest().range()).isEqualTo("bytes=0-2000");
+        assertThat(file).hasBinaryContent(object);
+    }
+
+    private void append(byte[] bytes) {
+        try {
+            Files.write(file.toPath(), bytes, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void stream(AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> transformer, byte[] body)
+        throws Exception {
+        CompletableFuture<GetObjectResponse> future = transformer.prepare();
+        transformer.onResponse(GetObjectResponse.builder().build());
+        transformer.onStream(SdkPublisher.adapt(Flowable.just(ByteBuffer.wrap(body))));
+        future.get(5, TimeUnit.SECONDS);
     }
 
     static Stream<Arguments> crtCases() {
