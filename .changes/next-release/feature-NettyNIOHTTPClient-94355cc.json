@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Netty NIO HTTP Client",
+    "contributor": "",
+    "description": "`NettyNioAsyncHttpClient` now logs a warning when the classpath mixes Netty 4.1 and Netty 4.2 modules, which can cause requests to fail. Importing `io.netty:netty-bom` at the SDK's Netty version keeps the modules on one version."
+}
