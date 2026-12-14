@@ -69,9 +69,17 @@ public class DefaultRequestSignerTest {
             assertThat(requestSigningResult.getSignedRequest().build()).usingRecursiveComparison().isEqualTo(request.build());
             List<LogEvent> logEvents = logCaptor.loggedEvents();
             assertThat(logEvents).hasSize(3);
-            assertThat(logEvents.get(0).getMessage().getFormattedMessage()).contains("AWS4 Canonical Request");
-            assertThat(logEvents.get(1).getMessage().getFormattedMessage()).contains("AWS4 Canonical Request Hash");
-            assertThat(logEvents.get(2).getMessage().getFormattedMessage()).contains("AWS4 String to sign");
+            assertThat(logEvents.get(0).getMessage().getFormattedMessage())
+                .isEqualTo("AWS4 Canonical Request: " + expectedCanonicalRequestString);
+            assertThat(logEvents.get(1).getMessage().getFormattedMessage())
+                .isEqualTo("AWS4 Canonical Request Hash: " + toHex(sha256(expectedCanonicalRequestString)));
+            assertThat(logEvents.get(2).getMessage().getFormattedMessage())
+                .isEqualTo("AWS4 String to sign: AWS4-HMAC-SHA256\n19700101T000000Z\n19700101/baz/qux/aws4_request\n"
+                           + toHex(sha256(expectedCanonicalRequestString)));
         }
+    }
+
+    private static byte[] sha256(String value) {
+        return software.amazon.awssdk.http.auth.aws.internal.signer.util.SignerUtils.hash(value);
     }
 }
