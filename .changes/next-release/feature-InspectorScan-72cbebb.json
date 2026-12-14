@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Inspector Scan",
+    "contributor": "",
+    "description": "Adds optional scanDuplicates, truncated, and useVendorAdvisories parameters to the ScanSbom request."
+}
