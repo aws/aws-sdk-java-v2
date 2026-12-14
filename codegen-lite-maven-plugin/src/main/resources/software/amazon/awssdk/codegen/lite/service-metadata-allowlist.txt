@@ -171,6 +171,7 @@ license-manager-linux-subscriptions
 license-manager-user-subscriptions
 lightsail
 logs
+lookoutequipment
 m2
 machinelearning
 macie2
@@ -221,6 +222,7 @@ pipes
 polly
 portal.sso
 profile
+proton
 qbusiness
 query.timestream
 quicksight
