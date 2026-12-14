@@ -368,6 +368,8 @@
                                     <maxJdkVersion>${jre.version}</maxJdkVersion>
                                     <excludes>
                                         <exclude>software.amazon.awssdk:aws-sdk-java</exclude>
+                                        <!-- Netty supports Java 8 but packages optional Java 11 VarHandle implementations. -->
+                                        <exclude>io.netty:netty-common</exclude>
                                     </excludes>
                                 </enforceBytecodeVersion>
                             </rules>
