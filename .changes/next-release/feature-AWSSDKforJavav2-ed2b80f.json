@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Added `IdentityProvider.invalidate(identity)`, a default no-op that the SDK calls when a service rejects the identity with an authentication error; the SDK's caching credential providers mark matching credentials for refresh, and wrapper providers should delegate it. `SelectedAuthScheme` now carries the resolving `IdentityProvider` and has a builder; its three-argument constructor is deprecated."
+}

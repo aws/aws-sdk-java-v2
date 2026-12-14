@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Credential provider refresh configuration: `prefetchTime()` on `StsCredentialsProvider`, `SsoCredentialsProvider` and `LoginCredentialsProvider` now returns `null` when not configured, because the advisory refresh window is computed from the credential lifetime. These providers, `InstanceProfileCredentialsProvider`, `ContainerCredentialsProvider` and `ProcessCredentialsProvider` now reject a `staleTime` greater than `prefetchTime` with `IllegalArgumentException`. Added `InstanceProfileCredentialsProvider.Builder.prefetchTime`, `ContainerCredentialsProvider.Builder.staleTime`/`prefetchTime` and `ProcessCredentialsProvider.Builder.staleTime`/`prefetchTime`; `ProcessCredentialsProvider.Builder.credentialRefreshThreshold` is deprecated in favor of `prefetchTime`."
+}

@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Because credentials are resolved again for each retry attempt, `CoreMetric.CREDENTIALS_FETCH_DURATION` and `TOKEN_FETCH_DURATION` are now reported once per attempt rather than once per API call, and async clients run retry attempts on the `FUTURE_COMPLETION_EXECUTOR` instead of the client's scheduled executor. Custom credential providers that do not cache are called once per attempt."
+}

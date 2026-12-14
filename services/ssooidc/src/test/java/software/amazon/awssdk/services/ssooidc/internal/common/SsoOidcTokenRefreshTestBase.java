@@ -52,6 +52,10 @@ import software.amazon.awssdk.services.ssooidc.model.InvalidRequestException;
 import software.amazon.awssdk.utils.StringInputStream;
 
 public abstract class SsoOidcTokenRefreshTestBase {
+    private static final String EXPIRED_TOKEN_MESSAGE =
+        "The SSO token has expired and could not be refreshed. To refresh the SSO session, run aws sso login with the "
+        + "corresponding profile.";
+
 
     protected static final String REGION = "us-east-1";
     protected boolean shouldMockServiceClient;
@@ -208,7 +212,7 @@ public abstract class SsoOidcTokenRefreshTestBase {
         //Creating default token provider
         SdkTokenProvider awsTokenProvider = defaultTokenProvider();
         assertThatExceptionOfType(SdkClientException.class).isThrownBy(() -> awsTokenProvider.resolveToken()).withMessage(
-            "Token is expired");
+            EXPIRED_TOKEN_MESSAGE);
 
         // Cached token is same as before
         assertThat(onDiskTokenManager.loadToken().get()).isEqualTo(tokenFromJsonFile);
