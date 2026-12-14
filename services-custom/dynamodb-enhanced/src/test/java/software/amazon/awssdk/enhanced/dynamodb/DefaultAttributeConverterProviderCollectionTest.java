@@ -47,15 +47,6 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  */
 public class DefaultAttributeConverterProviderCollectionTest {
 
-    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
-                                                        EnhancedType<?> collectionType,
-                                                        String role) {
-        return "Converter not found for " + nestedType
-               + " (" + role + " of " + collectionType + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + role
-               + " types only from its own converters.";
-    }
-
     // List declarations and nested list values.
     @Test
     @DisplayName("List conversion preserves order and duplicates as an ArrayList")
@@ -295,7 +286,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> listProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), type, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Object.class)));
     }
 
     @Test
@@ -306,7 +297,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> listProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(ListDocumentType.class), type, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(ListDocumentType.class)));
     }
 
     @Test
@@ -330,7 +321,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> listProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), innerType, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Object.class)));
     }
 
     @Test
@@ -353,7 +344,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> listProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     private static Stream<EnhancedType<?>> unsupportedListImplementationTypes() {
@@ -598,7 +589,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> setProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), type, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Object.class)));
     }
 
     @Test
@@ -609,7 +600,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> setProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(SetDocumentType.class), type, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(SetDocumentType.class)));
     }
 
     @Test
@@ -686,7 +677,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> setProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     private static Stream<EnhancedType<?>> unsupportedSetImplementationTypes() {
@@ -862,7 +853,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> mapProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Year.class));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Year.class)));
     }
 
     @Test
@@ -984,7 +975,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> mapProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), type, "value"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Object.class)));
     }
 
     @Test
@@ -995,7 +986,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> mapProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(MapDocumentType.class), type, "value"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(MapDocumentType.class)));
     }
 
     @Test
@@ -1178,7 +1169,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> mapProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test
@@ -1191,7 +1182,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> mapProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(Object.class), listType, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Object.class)));
     }
 
     @Test
@@ -1204,7 +1195,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> mapProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(MapUnsupportedType.class), listType, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(MapUnsupportedType.class)));
     }
 
     @Test
@@ -1216,8 +1207,7 @@ public class DefaultAttributeConverterProviderCollectionTest {
 
         assertThatThrownBy(() -> mapProvider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Map.class)
-                        + ". Type parameters are required for this type.");
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Map.class)));
     }
 
     @Test

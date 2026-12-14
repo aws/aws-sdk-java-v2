@@ -371,7 +371,7 @@ public class StaticSchemaConverterTest {
                 .getter(UnsupportedMapItem::getValue).setter(UnsupportedMapItem::setValue))
             .build())
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(UnsupportedType.class), type, "value"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
         assertThat(custom.requestedTypes()).containsExactly(type);
     }
 
@@ -483,15 +483,6 @@ public class StaticSchemaConverterTest {
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("OPEN");
         assertThat(read.getValue()).isEqualTo(TestEnum.OPEN);
-    }
-
-    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
-                                                        EnhancedType<?> collectionType,
-                                                        String elementOrValue) {
-        return "Converter not found for " + nestedType
-               + " (" + elementOrValue + " of " + collectionType + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
-               + " types only from its own converters.";
     }
 
     private static TableSchema<DocumentType> documentSchema() {

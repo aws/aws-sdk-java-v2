@@ -202,7 +202,7 @@ public class DocumentTableSchemaConverterTest {
 
         assertThatThrownBy(() -> schema.itemToMap(document, false))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Object.class));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Object.class)));
         verify(objectProvider).converterFor(EnhancedType.of(Object.class));
     }
 

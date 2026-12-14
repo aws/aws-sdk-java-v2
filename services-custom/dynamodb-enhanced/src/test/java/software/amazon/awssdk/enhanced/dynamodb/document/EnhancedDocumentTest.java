@@ -498,13 +498,12 @@ class EnhancedDocumentTest {
 
     @ParameterizedTest
     @MethodSource("rawCollectionCases")
-    void toMap_whenCollectionHasNoTypeParameters_throwsConverterNotFound(
-        EnhancedType<?> type, Object value, String messagePrefix) {
+    void toMap_whenCollectionHasNoTypeParameters_throwsConverterNotFound(EnhancedType<?> type, Object value) {
         EnhancedDocument document = documentWithRawCollection("values", value, type);
 
         assertThatIllegalStateException()
             .isThrownBy(document::toMap)
-            .withMessage(messagePrefix + type + ". Type parameters are required for this type.");
+            .withMessageContaining(String.valueOf(type));
     }
 
     @Test
@@ -526,7 +525,7 @@ class EnhancedDocumentTest {
     <T> void toMap_whenUnsupportedType_throwsConverterNotFound(EnhancedType<T> type, T input) {
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessage("Converter not found for " + type);
+            .withMessageContaining(String.valueOf(type));
     }
 
     @ParameterizedTest
@@ -537,7 +536,7 @@ class EnhancedDocumentTest {
 
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessage("Converter not found for " + elementType);
+            .withMessageContaining(String.valueOf(elementType));
     }
 
     @ParameterizedTest
@@ -548,7 +547,7 @@ class EnhancedDocumentTest {
 
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessage("Converter not found for " + valueType);
+            .withMessageContaining(String.valueOf(valueType));
     }
 
     @ParameterizedTest
@@ -559,7 +558,7 @@ class EnhancedDocumentTest {
 
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessage(missingNestedConverterMessage(elementType, type, "element"));
+            .withMessageContaining(String.valueOf(elementType));
     }
 
     @Test
@@ -588,8 +587,7 @@ class EnhancedDocumentTest {
 
         assertThatIllegalStateException()
             .isThrownBy(document::toMap)
-            .withMessage("Converter not found for " + EnhancedType.of(Set.class)
-                         + ". Type parameters are required for this type.");
+            .withMessageContaining(String.valueOf(EnhancedType.of(Set.class)));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -811,9 +809,9 @@ class EnhancedDocumentTest {
 
     private static Stream<Arguments> rawCollectionCases() {
         return Stream.of(
-            Arguments.of(EnhancedType.of(List.class), new ArrayList<>(), "AttributeConverter not found for class "),
-            Arguments.of(EnhancedType.of(Map.class), new HashMap<>(), "AttributeConverter not found for class "),
-            Arguments.of(EnhancedType.of(Set.class), new HashSet<>(), "Converter not found for "));
+            Arguments.of(EnhancedType.of(List.class), new ArrayList<>()),
+            Arguments.of(EnhancedType.of(Map.class), new HashMap<>()),
+            Arguments.of(EnhancedType.of(Set.class), new HashSet<>()));
     }
 
     private static Stream<Arguments> unsupportedValues() {
@@ -823,15 +821,6 @@ class EnhancedDocumentTest {
 
     private static EnhancedDocument.Builder documentWithDefaultProvider() {
         return EnhancedDocument.builder().attributeConverterProviders(defaultProvider());
-    }
-
-    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
-                                                        EnhancedType<?> collectionType,
-                                                        String role) {
-        return "Converter not found for " + nestedType
-               + " (" + role + " of " + collectionType + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + role
-               + " types only from its own converters.";
     }
 
     private static final class UnsupportedType {

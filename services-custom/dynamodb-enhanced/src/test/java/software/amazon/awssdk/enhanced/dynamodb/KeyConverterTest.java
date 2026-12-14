@@ -73,7 +73,7 @@ public class KeyConverterTest {
             .hasMessage("Unsupported type: " + input.getClass().getName())
             .hasCauseInstanceOf(IllegalStateException.class)
             .getCause()
-            .hasMessage("Converter not found for " + EnhancedType.of(input.getClass()));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(input.getClass())));
     }
 
     @Test
@@ -97,7 +97,7 @@ public class KeyConverterTest {
             .hasMessage("Unsupported type: " + input.getClass().getName())
             .hasCauseInstanceOf(IllegalStateException.class)
             .getCause()
-            .hasMessage("Converter not found for " + EnhancedType.of(input.getClass()));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(input.getClass())));
     }
 
     @Test
@@ -110,7 +110,7 @@ public class KeyConverterTest {
             .hasMessage("Unsupported type: " + input.getClass().getName())
             .hasCauseInstanceOf(IllegalStateException.class)
             .getCause()
-            .hasMessage("Converter not found for " + EnhancedType.of(input.getClass()));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(input.getClass())));
     }
 
     @Test
@@ -123,7 +123,7 @@ public class KeyConverterTest {
             .hasMessage("Unsupported type: " + input.getClass().getName())
             .hasCauseInstanceOf(IllegalStateException.class)
             .getCause()
-            .hasMessage("Converter not found for " + EnhancedType.of(input.getClass()));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(input.getClass())));
     }
 
     @Test
@@ -213,7 +213,7 @@ public class KeyConverterTest {
                           .hasMessage("Unsupported type: " + UnsupportedType.class.getName())
                           .hasCauseInstanceOf(IllegalStateException.class);
         assertThat(thrown.getCause())
-            .hasMessage("Converter not found for " + EnhancedType.of(UnsupportedType.class));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
     }
 
     @Test

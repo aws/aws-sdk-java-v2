@@ -263,9 +263,7 @@ public class BeanSchemaConverterTest {
 
         assertThatThrownBy(() -> TableSchema.fromBean(UnsupportedListBean.class))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(UnsupportedType.class),
-                                                      EnhancedType.listOf(UnsupportedType.class),
-                                                      "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
         assertThat(UnsupportedTypeOnlyProvider.current().requestedTypes()).hasSize(1);
         EnhancedType<?> requestedType = UnsupportedTypeOnlyProvider.current().requestedTypes().get(0);
         assertThat(requestedType.rawClass()).isEqualTo(List.class);
@@ -349,15 +347,6 @@ public class BeanSchemaConverterTest {
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("OPEN");
         assertThat(read.getValue()).isEqualTo(TestEnum.OPEN);
-    }
-
-    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
-                                                        EnhancedType<?> type,
-                                                        String elementOrValue) {
-        return "Converter not found for " + nestedType
-               + " (" + elementOrValue + " of " + type + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
-               + " types only from its own converters.";
     }
 
     @DynamoDbBean

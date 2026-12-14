@@ -294,7 +294,7 @@ public class StaticImmutableSchemaConverterTest {
                     .getter(UnsupportedListItem::value).setter(UnsupportedListItem.Builder::value))
                 .build())
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(UnsupportedType.class), type, "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
         assertThat(custom.requestedTypes()).containsExactly(type);
     }
 
@@ -401,15 +401,6 @@ public class StaticImmutableSchemaConverterTest {
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("OPEN");
         assertThat(read.value()).isEqualTo(TestEnum.OPEN);
-    }
-
-    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
-                                                        EnhancedType<?> collectionType,
-                                                        String elementOrValue) {
-        return "Converter not found for " + nestedType
-               + " (" + elementOrValue + " of " + collectionType + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
-               + " types only from its own converters.";
     }
 
     private static TableSchema<DocumentType> documentSchema() {

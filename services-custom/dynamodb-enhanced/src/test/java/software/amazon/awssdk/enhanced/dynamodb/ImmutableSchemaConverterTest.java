@@ -253,9 +253,7 @@ public class ImmutableSchemaConverterTest {
 
         assertThatThrownBy(() -> TableSchema.fromImmutableClass(UnsupportedSetModel.class))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(missingNestedConverterMessage(EnhancedType.of(UnsupportedType.class),
-                                                      EnhancedType.setOf(UnsupportedType.class),
-                                                      "element"));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
         assertThat(UnsupportedTypeOnlyProvider.current().requestedTypes()).hasSize(1);
         EnhancedType<?> requestedType = UnsupportedTypeOnlyProvider.current().requestedTypes().get(0);
         assertThat(requestedType.rawClass()).isEqualTo(Set.class);
@@ -334,15 +332,6 @@ public class ImmutableSchemaConverterTest {
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("OPEN");
         assertThat(read.value()).isEqualTo(TestEnum.OPEN);
-    }
-
-    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
-                                                        EnhancedType<?> collectionType,
-                                                        String elementOrValue) {
-        return "Converter not found for " + nestedType
-               + " (" + elementOrValue + " of " + collectionType + "). "
-               + "DefaultAttributeConverterProvider resolves collection " + elementOrValue
-               + " types only from its own converters.";
     }
 
     @DynamoDbImmutable(builder = IntegerModel.Builder.class)

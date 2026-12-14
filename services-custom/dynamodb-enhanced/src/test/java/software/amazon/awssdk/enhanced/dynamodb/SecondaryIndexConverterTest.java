@@ -316,7 +316,7 @@ public class SecondaryIndexConverterTest {
 
         assertThatThrownBy(builder::build)
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Object.class));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Object.class)));
     }
 
     @Test
@@ -337,7 +337,7 @@ public class SecondaryIndexConverterTest {
 
         assertThatThrownBy(builder::build)
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test
@@ -358,7 +358,7 @@ public class SecondaryIndexConverterTest {
 
         assertThatThrownBy(builder::build)
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test

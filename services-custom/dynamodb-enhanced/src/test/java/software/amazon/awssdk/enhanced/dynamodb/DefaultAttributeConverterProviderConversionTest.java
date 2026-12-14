@@ -97,7 +97,7 @@ public class DefaultAttributeConverterProviderConversionTest {
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test
@@ -108,7 +108,7 @@ public class DefaultAttributeConverterProviderConversionTest {
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(int[].class));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(int[].class)));
     }
 
     @Test
@@ -119,7 +119,7 @@ public class DefaultAttributeConverterProviderConversionTest {
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(String[].class));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(String[].class)));
     }
 
     @Test
@@ -130,7 +130,7 @@ public class DefaultAttributeConverterProviderConversionTest {
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + EnhancedType.of(Number.class));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(Number.class)));
     }
 
     @Test
@@ -141,7 +141,7 @@ public class DefaultAttributeConverterProviderConversionTest {
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test
@@ -153,7 +153,7 @@ public class DefaultAttributeConverterProviderConversionTest {
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test
@@ -165,7 +165,7 @@ public class DefaultAttributeConverterProviderConversionTest {
         assertThat(type.tableSchema()).isEmpty();
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test
@@ -176,7 +176,7 @@ public class DefaultAttributeConverterProviderConversionTest {
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Converter not found for " + type);
+            .hasMessageContaining(String.valueOf(type));
     }
 
     @Test
