@@ -19,16 +19,20 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.core.internal.util.AsyncResponseHandlerTestUtils.noOpResponseHandler;
+import static software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClientTestUtils.createProvider;
+import static software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClientTestUtils.createRequest;
 import static utils.HttpTestUtils.executionContext;
 import static utils.HttpTestUtils.testAsyncClientBuilder;
 
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.URI;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,11 +40,12 @@ import software.amazon.awssdk.core.exception.ApiCallAttemptTimeoutException;
 import software.amazon.awssdk.core.http.NoopTestRequest;
 import software.amazon.awssdk.core.internal.http.AmazonAsyncHttpClient;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
+import software.amazon.awssdk.http.async.AsyncExecuteRequest;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import utils.ValidSdkObjects;
 
 /**
- * Tests that the API call attempt timeout fails a request while the client's only event loop is blocked.
+ * Tests how a request fails while the client's only event loop is blocked.
  */
 public class NettyNioAsyncHttpClientBlockedEventLoopTest {
 
@@ -54,37 +59,29 @@ public class NettyNioAsyncHttpClientBlockedEventLoopTest {
     public void setUp() throws Exception {
         server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         eventLoopGroup = SdkEventLoopGroup.builder().numberOfThreads(1).build();
-        nettyClient = NettyNioAsyncHttpClient.builder()
-                                             .eventLoopGroup(eventLoopGroup)
-                                             .connectionAcquisitionTimeout(Duration.ofSeconds(10))
-                                             .build();
-        httpClient = testAsyncClientBuilder().asyncHttpClient(nettyClient)
-                                             .apiCallAttemptTimeout(Duration.ofMillis(500))
-                                             .build();
         unblockEventLoop = new CountDownLatch(1);
     }
 
     @AfterEach
     public void tearDown() throws Exception {
         unblockEventLoop.countDown();
-        httpClient.close();
-        nettyClient.close();
+        if (httpClient != null) {
+            httpClient.close();
+        }
+        if (nettyClient != null) {
+            nettyClient.close();
+        }
         eventLoopGroup.eventLoopGroup().shutdownGracefully(0, 5, SECONDS).awaitUninterruptibly();
         server.close();
     }
 
     @Test
     public void execute_whenEventLoopBlocked_failsWithApiCallAttemptTimeoutBeforeAcquireTimeout() throws Exception {
-        CountDownLatch eventLoopBlocked = new CountDownLatch(1);
-        eventLoopGroup.eventLoopGroup().execute(() -> {
-            eventLoopBlocked.countDown();
-            try {
-                unblockEventLoop.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        });
-        assertThat(eventLoopBlocked.await(5, SECONDS)).isTrue();
+        nettyClient = nettyClient(Duration.ofSeconds(10));
+        httpClient = testAsyncClientBuilder().asyncHttpClient(nettyClient)
+                                             .apiCallAttemptTimeout(Duration.ofMillis(500))
+                                             .build();
+        blockEventLoop();
 
         CompletableFuture<?> response = httpClient.requestExecutionBuilder()
                                                   .request(request())
@@ -95,6 +92,51 @@ public class NettyNioAsyncHttpClientBlockedEventLoopTest {
         assertThatThrownBy(() -> response.get(5, SECONDS))
             .isInstanceOf(ExecutionException.class)
             .hasCauseInstanceOf(ApiCallAttemptTimeoutException.class);
+    }
+
+    @Test
+    public void execute_whenEventLoopBlockedPastAcquireTimeoutWithoutSdkTimeouts_failsWithAcquireTimeoutAfterUnblock()
+        throws Exception {
+        nettyClient = nettyClient(Duration.ofMillis(500));
+        blockEventLoop();
+
+        URI uri = URI.create("http://localhost:" + server.getLocalPort());
+        CompletableFuture<Void> response =
+            nettyClient.execute(AsyncExecuteRequest.builder()
+                                                   .request(createRequest(uri))
+                                                   .requestContentPublisher(createProvider(""))
+                                                   .responseHandler(new RecordingResponseHandler())
+                                                   .build());
+
+        Thread.sleep(1000);
+        assertThat(response).isNotDone();
+
+        unblockEventLoop.countDown();
+
+        assertThatThrownBy(() -> response.get(5, SECONDS))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("Acquire operation took longer than the configured maximum time")
+            .hasRootCauseInstanceOf(TimeoutException.class);
+    }
+
+    private SdkAsyncHttpClient nettyClient(Duration connectionAcquisitionTimeout) {
+        return NettyNioAsyncHttpClient.builder()
+                                      .eventLoopGroup(eventLoopGroup)
+                                      .connectionAcquisitionTimeout(connectionAcquisitionTimeout)
+                                      .build();
+    }
+
+    private void blockEventLoop() throws InterruptedException {
+        CountDownLatch eventLoopBlocked = new CountDownLatch(1);
+        eventLoopGroup.eventLoopGroup().execute(() -> {
+            eventLoopBlocked.countDown();
+            try {
+                unblockEventLoop.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertThat(eventLoopBlocked.await(5, SECONDS)).isTrue();
     }
 
     private SdkHttpFullRequest request() {
