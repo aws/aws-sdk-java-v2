@@ -2,5 +2,5 @@
     "type": "feature",
     "category": "Netty NIO HTTP Client",
     "contributor": "",
-    "description": "Updated the Netty dependency of `netty-nio-client` from 4.1 to Netty 4.2.22.Final with netty-tcnative 2.0.86.Final. Netty 4.2 uses its adaptive buffer allocator by default. To keep the pooled allocator, set the `io.netty.allocator.type` system property to `pooled`. Applications that need Netty 4.1 can stay on an earlier SDK minor version."
+    "description": "Updated the Netty dependency of `netty-nio-client` from 4.1 to Netty 4.2.22.Final. Applications that use the OpenSSL provider can use netty-tcnative 2.0.86.Final, the version Netty 4.2.22.Final is built against. Netty 4.2 uses its adaptive buffer allocator by default. To keep the pooled allocator, set the `io.netty.allocator.type` system property to `pooled`, or `software.amazon.awssdk.thirdparty.io.netty.allocator.type` when using the `bundle` artifact. Applications that need Netty 4.1 can stay on an earlier SDK minor version. GraalVM native image builds that use Native Build Tools 0.10.6 with its reachability metadata repository can fail to link with Netty 4.2. Exclude `io.netty:netty-common` and `io.netty:netty-buffer` from the repository so the build uses Netty 4.2's embedded metadata."
 }
