@@ -532,12 +532,12 @@ public class DefaultAttributeConverterProviderLookupTest {
     @DisplayName("Equal named document tokens return the same cached document converter")
     void converterFor_whenEqualNamedDocumentTokens_returnsSameCachedDocumentAttributeConverter() {
         DefaultAttributeConverterProvider provider = new DefaultAttributeConverterProvider();
-        TableSchema<CacheDocumentType> schema = cacheUnusedSchema(CacheDocumentType.class, CacheDocumentType::new);
-        EnhancedType<CacheDocumentType> firstType = EnhancedType.documentOf(CacheDocumentType.class, schema);
-        EnhancedType<CacheDocumentType> secondType = EnhancedType.documentOf(CacheDocumentType.class, schema);
+        TableSchema<DocumentType> schema = cacheUnusedSchema(DocumentType.class, DocumentType::new);
+        EnhancedType<DocumentType> firstType = EnhancedType.documentOf(DocumentType.class, schema);
+        EnhancedType<DocumentType> secondType = EnhancedType.documentOf(DocumentType.class, schema);
 
-        AttributeConverter<CacheDocumentType> first = provider.converterFor(firstType);
-        AttributeConverter<CacheDocumentType> second = provider.converterFor(secondType);
+        AttributeConverter<DocumentType> first = provider.converterFor(firstType);
+        AttributeConverter<DocumentType> second = provider.converterFor(secondType);
 
         assertThat(first).isInstanceOf(DocumentAttributeConverter.class);
         assertThat(first.attributeValueType()).isEqualTo(AttributeValueType.M);
@@ -548,11 +548,11 @@ public class DefaultAttributeConverterProviderLookupTest {
     @DisplayName("A named custom Map document returns the same cached document converter")
     void converterFor_whenNamedCustomMapDocument_returnsSameCachedDocumentAttributeConverter() {
         DefaultAttributeConverterProvider provider = new DefaultAttributeConverterProvider();
-        TableSchema<CacheCustomMap> schema = cacheUnusedSchema(CacheCustomMap.class, CacheCustomMap::new);
-        EnhancedType<CacheCustomMap> type = EnhancedType.documentOf(CacheCustomMap.class, schema);
+        TableSchema<CustomMap> schema = cacheUnusedSchema(CustomMap.class, CustomMap::new);
+        EnhancedType<CustomMap> type = EnhancedType.documentOf(CustomMap.class, schema);
 
-        AttributeConverter<CacheCustomMap> first = provider.converterFor(type);
-        AttributeConverter<CacheCustomMap> second = provider.converterFor(type);
+        AttributeConverter<CustomMap> first = provider.converterFor(type);
+        AttributeConverter<CustomMap> second = provider.converterFor(type);
 
         assertThat(first).isInstanceOf(DocumentAttributeConverter.class);
         assertThat(first).isNotInstanceOf(MapAttributeConverter.class);
@@ -610,14 +610,14 @@ public class DefaultAttributeConverterProviderLookupTest {
     @DisplayName("A failed unsupported map value lookup does not cache the failure")
     void converterFor_whenFailedUnsupportedMapValue_doesNotCacheFailure() {
         DefaultAttributeConverterProvider provider = new DefaultAttributeConverterProvider();
-        EnhancedType<Map<String, CacheUnsupportedType>> type = EnhancedType.mapOf(String.class, CacheUnsupportedType.class);
+        EnhancedType<Map<String, UnsupportedType>> type = EnhancedType.mapOf(String.class, UnsupportedType.class);
 
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining(String.valueOf(EnhancedType.of(CacheUnsupportedType.class)));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
         assertThatThrownBy(() -> provider.converterFor(type))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining(String.valueOf(EnhancedType.of(CacheUnsupportedType.class)));
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
     }
 
     @Test
@@ -686,7 +686,7 @@ public class DefaultAttributeConverterProviderLookupTest {
     @DisplayName("A missing converter emits the exact debug record and throws")
     void converterFor_whenMissingConverter_emitsExactDebugRecordAndThrows() {
         DefaultAttributeConverterProvider provider = new DefaultAttributeConverterProvider();
-        EnhancedType<CacheUnsupportedType> type = EnhancedType.of(CacheUnsupportedType.class);
+        EnhancedType<UnsupportedType> type = EnhancedType.of(UnsupportedType.class);
 
         try (LogCaptor logCaptor = new LogCaptor(DefaultAttributeConverterProvider.class, Level.DEBUG)) {
             Throwable thrown = catchThrowable(() -> provider.converterFor(type));
@@ -749,12 +749,6 @@ public class DefaultAttributeConverterProviderLookupTest {
                                 .build();
     }
 
-    static class CacheUnsupportedType {
-    }
-
-    static class CacheDocumentType {
-    }
-
     static class ThrowingWriteDocument {
         public String getName() {
             throw new IllegalArgumentException("Document schema failed while converting ThrowingWriteDocument to a map");
@@ -762,9 +756,6 @@ public class DefaultAttributeConverterProviderLookupTest {
 
         public void setName(String name) {
         }
-    }
-
-    static class CacheCustomMap extends HashMap<String, Integer> {
     }
 
     // General lookup, raw-type, document, and custom-provider coverage.
