@@ -19,6 +19,7 @@ import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey
 
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelException;
 import io.netty.channel.EventLoop;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslHandler;
@@ -101,6 +102,35 @@ public final class NettyUtils {
         }
 
         return originalCause;
+    }
+
+    /**
+     * Decorates a failure to acquire a channel for a request. On top of {@link #decorateException}, wraps a failure to open
+     * or configure a socket in an {@link IOException}. Use this only for acquire failures: the message says the request was
+     * not sent, which holds only when no channel was handed to the request. On other paths the request may already be sent.
+     */
+    public static Throwable decorateAcquireFailure(Throwable originalCause) {
+        if (isSocketCreationException(originalCause)) {
+            return new IOException(socketCreationFailureMessage(originalCause), originalCause);
+        }
+
+        return decorateException(null, originalCause);
+    }
+
+    /**
+     * Netty wraps an {@link IOException} in a {@link ChannelException} when it fails to open or configure a socket (for
+     * example "Too many open files"), which happens before the connection is made. Failures to apply a configured
+     * {@code ChannelOption} take the same path and are deliberately included.
+     */
+    private static boolean isSocketCreationException(Throwable originalCause) {
+        return originalCause instanceof ChannelException && originalCause.getCause() instanceof IOException;
+    }
+
+    private static String socketCreationFailureMessage(Throwable originalCause) {
+        return "Failed to open or configure a socket, so the request was not sent: " + originalCause.getCause().getMessage()
+               + ". If the error is \"Too many open files\", the process has reached its file descriptor limit. Reuse SDK "
+               + "clients instead of creating new ones, close response streams after use, lower the HTTP client's "
+               + "maxConcurrency, or raise the process's file descriptor limit.";
     }
 
     private static boolean isConnectionResetException(Throwable originalCause) {
