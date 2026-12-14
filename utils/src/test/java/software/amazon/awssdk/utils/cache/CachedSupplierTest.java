@@ -2544,6 +2544,40 @@ public class CachedSupplierTest {
     }
 
     @Test
+    public void allowMode_failureContainsControlCharacters_escapesMessageAndThrowable() {
+        AdjustableClock clock = new AdjustableClock();
+        MutableSupplier supplier = new MutableSupplier();
+        Instant now = Instant.parse("2024-01-01T00:00:00Z");
+        clock.time = now;
+        String name = "controlCharacterFailure";
+        try (CapturingAppender logs = new CapturingAppender();
+             CachedSupplier<String> cachedSupplier = CachedSupplier.builder(supplier)
+                                                                   .cachedValueName(name)
+                                                                   .staleValueBehavior(ALLOW)
+                                                                   .clock(clock)
+                                                                   .prefetchJitterEnabled(false)
+                                                                   .build()) {
+            supplier.set(RefreshResult.builder("original")
+                                      .staleTime(now.plusSeconds(60))
+                                      .prefetchTime(now.plusSeconds(30))
+                                      .build());
+            assertThat(cachedSupplier.get()).isEqualTo("original");
+            clock.time = now.plusSeconds(61);
+            supplier.set(new RuntimeException("source down\r\nFORGED"));
+            assertThat(cachedSupplier.get()).isEqualTo("original");
+
+            List<LogEvent> warnings = logs.warnEventsFor(name);
+            assertThat(warnings).hasSize(1);
+            assertThat(warnings.get(0).getMessage().getFormattedMessage())
+                .contains("Credential refresh failed: source down\\r\\nFORGED")
+                .doesNotContain("\r", "\n");
+            assertThat(warnings.get(0).getThrown().toString())
+                .contains("source down\\r\\nFORGED")
+                .doesNotContain("\r", "\n");
+        }
+    }
+
+    @Test
     public void allowMode_advisoryWindowFailure_logsWarnWithErrorAndRetryTime() {
         AdjustableClock clock = new AdjustableClock();
         MutableSupplier supplier = new MutableSupplier();

@@ -34,6 +34,7 @@ import software.amazon.awssdk.services.ssooidc.internal.OnDiskTokenManager;
 import software.amazon.awssdk.services.ssooidc.internal.SsoOidcToken;
 import software.amazon.awssdk.services.ssooidc.internal.SsoOidcTokenTransformer;
 import software.amazon.awssdk.services.ssooidc.model.CreateTokenRequest;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 import software.amazon.awssdk.utils.Validate;
@@ -88,7 +89,10 @@ public final class SsoOidcTokenProvider implements SdkTokenProvider, SdkAutoClos
             // resolveToken rejects the token if it has expired.
             SsoOidcToken diskToken =
                 onDiskTokenManager.loadToken().orElseThrow(() -> SdkClientException.create("Unable to load SSO token"));
-            log.warn(() -> "Failed to refresh the SSO token. Falling back to the token in the on-disk cache.", e);
+            if (log.logger().isWarnEnabled()) {
+                log.warn(() -> "Failed to refresh the SSO token. Falling back to the token in the on-disk cache.",
+                         LogSanitizer.sanitize(e));
+            }
             return diskToken;
         };
     }
@@ -264,8 +268,10 @@ public final class SsoOidcTokenProvider implements SdkTokenProvider, SdkAutoClos
                 tokenManager.storeToken(refreshToken);
             } catch (SdkException e) {
                 // The refreshed token is valid even if it could not be persisted, so use it rather than the older disk token.
-                log.warn(() -> "Failed to write the refreshed SSO token to the on-disk cache. The refreshed token will be "
-                               + "used, but it was not saved.", e);
+                if (log.logger().isWarnEnabled()) {
+                    log.warn(() -> "Failed to write the refreshed SSO token to the on-disk cache. The refreshed token will "
+                                   + "be used, but it was not saved.", LogSanitizer.sanitize(e));
+                }
             }
             return refreshToken;
         };

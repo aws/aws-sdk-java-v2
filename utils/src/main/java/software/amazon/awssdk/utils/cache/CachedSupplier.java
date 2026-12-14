@@ -32,6 +32,7 @@ import java.util.function.Supplier;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.utils.ComparableUtils;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 import software.amazon.awssdk.utils.Validate;
@@ -748,11 +749,15 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         long backoffSeconds = refreshBackoffSeconds(cachedValueAfterFailure, now);
         this.nextAllowedRefreshTime = now.plusSeconds(backoffSeconds);
 
-        Supplier<String> message = () -> "(" + cachedValueName + ") Credential refresh failed: " + failure
+        if (!log.logger().isWarnEnabled()) {
+            return;
+        }
+        Supplier<String> message = () -> "(" + cachedValueName + ") Credential refresh failed: "
+                                         + LogSanitizer.escapeControlCharacters(failure)
                                          + ". The SDK will continue using cached credentials. A refresh of these credentials "
                                          + "will be attempted again after " + backoffSeconds + " seconds.";
         if (cause != null) {
-            log.warn(message, cause);
+            log.warn(message, LogSanitizer.sanitize(cause));
         } else {
             log.warn(message);
         }

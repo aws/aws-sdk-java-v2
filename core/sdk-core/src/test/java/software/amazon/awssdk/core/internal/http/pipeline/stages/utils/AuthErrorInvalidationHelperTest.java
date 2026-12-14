@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -47,6 +48,7 @@ import software.amazon.awssdk.http.auth.spi.signer.HttpSigner;
 import software.amazon.awssdk.identity.spi.Identity;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
 import software.amazon.awssdk.identity.spi.ResolveIdentityRequest;
+import software.amazon.awssdk.testutils.LogCaptor;
 
 /**
  * Unit tests for {@link AuthErrorInvalidationHelper}.
@@ -173,6 +175,33 @@ public class AuthErrorInvalidationHelperTest {
         CompletableFuture<Void> invalidation = AuthErrorInvalidationHelper.invalidateIfAuthError(exception, context);
 
         assertThat(invalidation).isCompletedWithValue(null);
+    }
+
+    @ParameterizedTest
+    @MethodSource("failingProvidersWithControlCharacters")
+    void invalidateIfAuthError_whenFailureContainsControlCharacters_escapesMessageAndThrowable(
+        IdentityProvider<TestIdentity> provider) {
+        RequestExecutionContext context = contextWithProvider(provider, new TestIdentity());
+        Throwable exception = serviceExceptionWithErrorCode("ExpiredToken");
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            AuthErrorInvalidationHelper.invalidateIfAuthError(exception, context).join();
+
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event -> {
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("Failed to invalidate identity provider after auth error:")
+                    .contains("invalidation failure\\r\\nFORGED")
+                    .doesNotContain("\r", "\n");
+                assertThat(event.getThrown().toString())
+                    .contains("invalidation failure\\r\\nFORGED")
+                    .doesNotContain("\r", "\n");
+            });
+        }
+    }
+
+    private static Stream<IdentityProvider<TestIdentity>> failingProvidersWithControlCharacters() {
+        return Stream.of(new ThrowingIdentityProvider("invalidation failure\r\nFORGED"),
+                         new FailedFutureIdentityProvider("invalidation failure\r\nFORGED"));
     }
 
     @Test
@@ -327,6 +356,16 @@ public class AuthErrorInvalidationHelperTest {
      * An identity provider that throws on invalidate() — used to test exception isolation.
      */
     private static class ThrowingIdentityProvider implements IdentityProvider<TestIdentity> {
+        private final String failureMessage;
+
+        ThrowingIdentityProvider() {
+            this("Simulated invalidation failure");
+        }
+
+        ThrowingIdentityProvider(String failureMessage) {
+            this.failureMessage = failureMessage;
+        }
+
         @Override
         public Class<TestIdentity> identityType() {
             return TestIdentity.class;
@@ -339,7 +378,7 @@ public class AuthErrorInvalidationHelperTest {
 
         @Override
         public CompletableFuture<Void> invalidate(TestIdentity identity) {
-            throw new RuntimeException("Simulated invalidation failure");
+            throw new RuntimeException(failureMessage);
         }
     }
 
@@ -347,6 +386,16 @@ public class AuthErrorInvalidationHelperTest {
      * An identity provider whose invalidate() returns a failed future rather than throwing.
      */
     private static class FailedFutureIdentityProvider implements IdentityProvider<TestIdentity> {
+        private final String failureMessage;
+
+        FailedFutureIdentityProvider() {
+            this("Simulated invalidation failure");
+        }
+
+        FailedFutureIdentityProvider(String failureMessage) {
+            this.failureMessage = failureMessage;
+        }
+
         @Override
         public Class<TestIdentity> identityType() {
             return TestIdentity.class;
@@ -360,7 +409,7 @@ public class AuthErrorInvalidationHelperTest {
         @Override
         public CompletableFuture<Void> invalidate(TestIdentity identity) {
             CompletableFuture<Void> failed = new CompletableFuture<>();
-            failed.completeExceptionally(new RuntimeException("Simulated invalidation failure"));
+            failed.completeExceptionally(new RuntimeException(failureMessage));
             return failed;
         }
     }

@@ -159,7 +159,7 @@ public interface IdentityProvider<IdentityT extends Identity> {
     }
 
     /**
-     * Invalidate the cached identity if it is the given rejected identity.
+     * Invalidates the cached identity if it is the given rejected identity.
      *
      * <p>When a service rejects an identity with an authentication error, the SDK calls this method so the provider can
      * mark its cached identity for refresh. The next call to {@link #resolveIdentity} should then fetch a fresh identity,

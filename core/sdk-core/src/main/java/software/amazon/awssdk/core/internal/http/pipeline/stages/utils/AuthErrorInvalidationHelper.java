@@ -23,6 +23,7 @@ import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.identity.spi.Identity;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 
 /**
@@ -80,7 +81,7 @@ public final class AuthErrorInvalidationHelper {
         try {
             return doInvalidate(selectedAuthScheme);
         } catch (Exception e) {
-            LOG.debug(() -> "Failed to invalidate identity provider after auth error: " + e.getMessage(), e);
+            logInvalidationFailure(e);
             return CompletableFuture.completedFuture(null);
         }
     }
@@ -118,8 +119,17 @@ public final class AuthErrorInvalidationHelper {
         return selectedAuthScheme.identity()
                                  .thenCompose(provider::invalidate)
                                  .exceptionally(e -> {
-                                     LOG.debug(() -> "Failed to invalidate identity provider: " + e.getMessage(), e);
+                                     logInvalidationFailure(e);
                                      return null;
                                  });
+    }
+
+    private static void logInvalidationFailure(Throwable e) {
+        if (LOG.logger().isDebugEnabled()) {
+            String message = String.valueOf(e.getMessage());
+            LOG.debug(() -> "Failed to invalidate identity provider after auth error: "
+                            + LogSanitizer.escapeControlCharacters(message),
+                      LogSanitizer.sanitize(e));
+        }
     }
 }

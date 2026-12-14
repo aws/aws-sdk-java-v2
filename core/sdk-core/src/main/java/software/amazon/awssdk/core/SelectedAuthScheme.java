@@ -87,16 +87,17 @@ public final class SelectedAuthScheme<T extends Identity> {
     }
 
     /**
-     * The identity provider that resolved the {@link #identity()}, or null if it is unknown. When present, it is used to
-     * invalidate the identity after an authentication error, and to resolve the identity again before each retry attempt.
+     * Returns the identity provider that resolved the {@link #identity()}, or null if it is unknown. When present, the SDK
+     * uses it to invalidate the identity after an authentication error, and to resolve the identity again before each retry
+     * attempt.
      */
     public IdentityProvider<T> identityProvider() {
         return identityProvider;
     }
 
     /**
-     * Returns a builder initialized with the values from this instance, allowing modification
-     * of individual fields while preserving the rest.
+     * Returns a builder initialized with the values from this instance, so that individual fields can be changed while the
+     * rest are kept.
      */
     public Builder<T> toBuilder() {
         return new BuilderImpl<T>()
@@ -106,35 +107,48 @@ public final class SelectedAuthScheme<T extends Identity> {
             .identityProvider(this.identityProvider);
     }
 
+    /**
+     * Returns a new, empty builder for a {@link SelectedAuthScheme}.
+     */
     public static <T extends Identity> Builder<T> builder() {
         return new BuilderImpl<>();
     }
 
+    /**
+     * A builder for a {@link SelectedAuthScheme}, created by {@link #builder()} or {@link #toBuilder()}. The identity, signer
+     * and auth scheme option are required. The identity provider is optional.
+     */
     public interface Builder<T extends Identity> {
         /**
-         * The resolved identity future for this auth scheme.
+         * Sets the future of the resolved identity for this auth scheme.
          */
         Builder<T> identity(CompletableFuture<? extends T> identity);
 
         /**
-         * The signer to use for this auth scheme.
+         * Sets the signer to use for this auth scheme.
          */
         Builder<T> signer(HttpSigner<T> signer);
 
         /**
-         * The auth scheme option containing signer and identity properties.
+         * Sets the auth scheme option, which contains the signer and identity properties.
          */
         Builder<T> authSchemeOption(AuthSchemeOption authSchemeOption);
 
         /**
-         * The identity provider that resolved the identity. Used for invalidation on auth errors, and to resolve the identity
-         * again, using the identity properties of the {@link #authSchemeOption(AuthSchemeOption)}, before each retry attempt.
+         * Sets the identity provider that resolved the identity. The SDK uses it to invalidate the identity after an
+         * authentication error, and to resolve the identity again, using the identity properties of the
+         * {@link #authSchemeOption(AuthSchemeOption)}, before each retry attempt.
          *
          * <p>When an identity provider is set, the {@link #identity(CompletableFuture)} must have been resolved by it. A
          * retry attempt replaces the identity with one newly resolved from this provider.
          */
         Builder<T> identityProvider(IdentityProvider<T> identityProvider);
 
+        /**
+         * Returns a {@link SelectedAuthScheme} built from the values set on this builder.
+         *
+         * @throws NullPointerException if the identity, signer or auth scheme option is not set.
+         */
         SelectedAuthScheme<T> build();
     }
 

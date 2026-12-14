@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
 import software.amazon.awssdk.awscore.internal.token.TokenManager;
@@ -33,6 +34,7 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.ssooidc.internal.SsoOidcToken;
 import software.amazon.awssdk.services.ssooidc.model.CreateTokenRequest;
 import software.amazon.awssdk.services.ssooidc.model.CreateTokenResponse;
+import software.amazon.awssdk.testutils.LogCaptor;
 
 class SsoOidcTokenProviderStoreTokenTest {
 
@@ -72,5 +74,46 @@ class SsoOidcTokenProviderStoreTokenTest {
         SdkToken secondResolvedToken = tokenProvider.resolveToken();
         assertThat(secondResolvedToken).isEqualTo(resolvedToken);
         verify(ssoOidcClient, times(1)).createToken(any(CreateTokenRequest.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void resolveToken_storeTokenFailureContainsControlCharacters_escapesLoggedThrowable() {
+        TokenManager<SsoOidcToken> tokenManager = mock(TokenManager.class);
+        SsoOidcClient ssoOidcClient = mock(SsoOidcClient.class);
+        SsoOidcToken diskToken = SsoOidcToken.builder()
+                                             .startUrl("https://d-123.awsapps.com/start")
+                                             .region("us-west-2")
+                                             .accessToken("diskToken")
+                                             .expiresAt(Instant.now().plus(Duration.ofMinutes(3)))
+                                             .clientId("clientid")
+                                             .clientSecret("clientsecret")
+                                             .refreshToken("diskRefreshToken")
+                                             .build();
+        when(tokenManager.loadToken()).thenReturn(Optional.of(diskToken));
+        doThrow(SdkClientException.create("Unable to write token\r\nFORGED"))
+            .when(tokenManager).storeToken(any(SsoOidcToken.class));
+        when(ssoOidcClient.createToken(any(CreateTokenRequest.class)))
+            .thenReturn(CreateTokenResponse.builder()
+                                           .accessToken("refreshedToken")
+                                           .expiresIn(3600)
+                                           .refreshToken("refreshedRefreshToken")
+                                           .build());
+        SsoOidcTokenProvider tokenProvider = SsoOidcTokenProvider.builder(tokenManager)
+                                                                 .sessionName("session")
+                                                                 .ssoOidcClient(ssoOidcClient)
+                                                                 .build();
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.WARN)) {
+            tokenProvider.resolveToken();
+
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event -> {
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("Failed to write the refreshed SSO token to the on-disk cache.");
+                assertThat(event.getThrown().toString())
+                    .contains("Unable to write token\\r\\nFORGED")
+                    .doesNotContain("\r", "\n");
+            });
+        }
     }
 }

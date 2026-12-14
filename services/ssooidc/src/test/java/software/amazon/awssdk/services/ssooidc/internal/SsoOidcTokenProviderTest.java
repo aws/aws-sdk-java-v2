@@ -38,6 +38,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import java.util.function.Function;
@@ -57,6 +58,7 @@ import software.amazon.awssdk.services.ssooidc.internal.common.SsoOidcTokenRefre
 import software.amazon.awssdk.services.ssooidc.model.CreateTokenRequest;
 import software.amazon.awssdk.services.ssooidc.model.CreateTokenResponse;
 import software.amazon.awssdk.services.ssooidc.model.UnauthorizedClientException;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.utils.BinaryUtils;
 
 public class SsoOidcTokenProviderTest {
@@ -215,6 +217,30 @@ public class SsoOidcTokenProviderTest {
         assertThat(resolvedToken.token()).isEqualTo(validDiskToken.token());
         assertThat(resolvedToken.expirationTime()).isEqualTo(validDiskToken.expirationTime());
         verify(ssoOidcClient, times(1)).createToken(any(CreateTokenRequest.class));
+    }
+
+    @Test
+    void resolveToken_refreshFailureContainsControlCharacters_escapesLoggedThrowable() {
+        SsoOidcToken validDiskToken = getDefaultTokenBuilder()
+            .expiresAt(Instant.now().plus(Duration.ofMinutes(3)))
+            .registrationExpiresAt(Instant.now().plus(Duration.ofDays(1)))
+            .build();
+        mockTokenManager.storeToken(validDiskToken);
+        when(ssoOidcClient.createToken(any(CreateTokenRequest.class)))
+            .thenThrow(SdkClientException.create("refresh failed\r\nFORGED"));
+        SsoOidcTokenProvider tokenProvider = getDefaultSsoOidcTokenProviderBuilder().build();
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.WARN)) {
+            tokenProvider.resolveToken();
+
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event -> {
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("Failed to refresh the SSO token. Falling back to the token in the on-disk cache.");
+                assertThat(event.getThrown().toString())
+                    .contains("refresh failed\\r\\nFORGED")
+                    .doesNotContain("\r", "\n");
+            });
+        }
     }
 
     @ParameterizedTest
