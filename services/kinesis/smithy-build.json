@@ -1,0 +1,57 @@
+{
+    "version": "1.0",
+    "sources": [
+        "src/main/resources/codegen-resources/model.json"
+    ],
+    "projections": {
+        "sdk": {
+            "transforms": [
+                {
+                    "name": "addOrOverrideTraits",
+                    "args": {
+                        "traits": {
+                            "com.amazonaws.kinesis#DescribeChannel": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ChannelActive": {
+                                        "maxAttempts": 18
+                                    }
+                                }
+                            },
+                            "com.amazonaws.kinesis#DescribeStream": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "StreamExists": {
+                                        "maxAttempts": 18
+                                    },
+                                    "StreamNotExists": {
+                                        "maxAttempts": 18
+                                    }
+                                }
+                            },
+                            "com.amazonaws.kinesis#ListStreams": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "NextToken"
+                                    ],
+                                    "outputToken": [
+                                        "NextToken"
+                                    ],
+                                    "resultKey": [
+                                        "StreamNames",
+                                        "StreamSummaries"
+                                    ],
+                                    "moreResults": "HasMoreStreams",
+                                    "limitKey": "Limit"
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "plugins": {
+                "aws-sdk-java-v2-codegen": {
+                    "customizationConfig": "src/main/resources/codegen-resources/customization.config"
+                }
+            }
+        }
+    }
+}
