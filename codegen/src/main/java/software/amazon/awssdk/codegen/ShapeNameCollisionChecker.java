@@ -15,8 +15,10 @@
 
 package software.amazon.awssdk.codegen;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +29,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.service.Member;
+import software.amazon.awssdk.codegen.model.service.Operation;
 import software.amazon.awssdk.codegen.model.service.ServiceModel;
 import software.amazon.awssdk.codegen.model.service.Shape;
 import software.amazon.awssdk.codegen.validation.ModelInvalidException;
@@ -127,25 +130,49 @@ final class ShapeNameCollisionChecker {
         return null;
     }
 
+    /**
+     * Returns the names of the model shapes that a member of a shape reachable from an operation targets. Shapes that no
+     * operation reaches are removed from the intermediate model, so their members do not count.
+     */
     private Set<String> memberTargets() {
         if (memberTargets == null) {
             memberTargets = new HashSet<>();
-            for (Shape shape : serviceModel.getShapes().values()) {
-                if (shape.getMembers() != null) {
-                    shape.getMembers().values().forEach(member -> memberTargets.add(member.getShape()));
+            Set<String> reachable = new HashSet<>();
+            Deque<String> pending = new ArrayDeque<>();
+            for (Operation operation : serviceModel.getOperations().values()) {
+                if (operation.getInput() != null) {
+                    pending.add(operation.getInput().getShape());
                 }
-                addMemberTarget(shape.getListMember());
-                addMemberTarget(shape.getMapKeyType());
-                addMemberTarget(shape.getMapValueType());
+                if (operation.getOutput() != null) {
+                    pending.add(operation.getOutput().getShape());
+                }
+                if (operation.getErrors() != null) {
+                    operation.getErrors().forEach(error -> pending.add(error.getShape()));
+                }
+            }
+
+            while (!pending.isEmpty()) {
+                String shapeName = pending.remove();
+                Shape shape = serviceModel.getShapes().get(shapeName);
+                if (shape == null || !reachable.add(shapeName)) {
+                    continue;
+                }
+                List<Member> members = new ArrayList<>();
+                if (shape.getMembers() != null) {
+                    members.addAll(shape.getMembers().values());
+                }
+                members.add(shape.getListMember());
+                members.add(shape.getMapKeyType());
+                members.add(shape.getMapValueType());
+                for (Member member : members) {
+                    if (member != null && member.getShape() != null) {
+                        memberTargets.add(member.getShape());
+                        pending.add(member.getShape());
+                    }
+                }
             }
         }
         return memberTargets;
-    }
-
-    private void addMemberTarget(Member member) {
-        if (member != null) {
-            memberTargets.add(member.getShape());
-        }
     }
 
     /**

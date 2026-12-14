@@ -127,6 +127,16 @@ public class ShapeNameCollisionCheckerTest {
     }
 
     @Test
+    public void build_modelShapeUsedOnlyByUnreachableShapeMapsToRequestName_keepsRequestShape() {
+        IntermediateModel model = build("unreachable-member-and-request", noAllowedCollisions());
+
+        ShapeModel request = model.getShapes().get("PingRequest");
+        assertThat(request.getC2jName()).isEqualTo("PingInput");
+        assertThat(request.getShapeType()).isEqualTo(ShapeType.Request);
+        assertThat(model.getShapes()).doesNotContainKey("UnusedWrapper");
+    }
+
+    @Test
     public void build_unusedModelShapesMapToEmptyRequestAndResponseNames_keepsEmptyShapes() {
         IntermediateModel model = build("unused-model-and-empty-shapes", noAllowedCollisions());
 
