@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,30 +30,28 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.core.exception.AbortedException;
 import software.amazon.awssdk.testutils.EnvironmentVariableHelper;
 
 class CredentialDaemonCredentialsProviderTest {
-    private static final String DOC = "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-credential-daemon.html";
+    private static final String DOC = "https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-credsd.html";
     private static final String START_HINT = "Start the credential daemon and sign in; see " + DOC + ".";
     private static final String HEAD = "{\"jsonrpc\":\"2.0\",\"id\":1,";
 
     /**
-     * The secret of the cached credentials in the invalidated-* cases, which no error message may contain.
-     */
-    private static final String CACHED_SECRET = "s3cr3t";
-
-    /**
-     * For credentials that expire 15 minutes after the clock starts: after the jittered prefetch time and before stale.
+     * For credentials that expire 15 minutes after the clock starts: inside the 5-minute advisory refresh window and before
+     * the 1-minute mandatory refresh window.
      */
     private static final Duration IN_PREFETCH_WINDOW = Duration.ofMinutes(13).plusSeconds(30);
+
+    private static final String SOCKET_PROPERTY = "aws.credentialDaemonSocket";
 
     private final EnvironmentVariableHelper env = new EnvironmentVariableHelper();
     private final List<AutoCloseable> closeables = new ArrayList<>();
@@ -68,6 +67,7 @@ class CredentialDaemonCredentialsProviderTest {
     @AfterEach
     void teardown() throws Exception {
         env.reset();
+        System.clearProperty(SOCKET_PROPERTY);
         for (AutoCloseable closeable : closeables) {
             closeable.close();
         }
@@ -220,6 +220,103 @@ class CredentialDaemonCredentialsProviderTest {
     }
 
     /**
+     * Returns the path of a socket in a new temporary folder that nothing listens on.
+     */
+    private Path missingSocket() throws Exception {
+        Path directory = FakeCredentialDaemon.newSocketDirectory();
+        closeables.add(() -> Files.deleteIfExists(directory));
+        return directory.resolve("missing.sock");
+    }
+
+    @Test
+    void resolveCredentials_withSystemProperty_dialsItBeforeTheEnvironmentVariableAndTheLink() throws Exception {
+        Files.createSymbolicLink(linkLocation(), daemon.socketPath());
+        env.set("AWS_CREDENTIAL_DAEMON_SOCKET", daemon.socketPath().toString());
+        FakeCredentialDaemon fromProperty = startDaemon(FakeCredentialDaemon.successReply("ASIAPROPERTY", inMinutes(15)));
+        System.setProperty(SOCKET_PROPERTY, fromProperty.socketPath().toString());
+
+        assertThat(provider().resolveCredentials().accessKeyId()).isEqualTo("ASIAPROPERTY");
+        assertThat(fromProperty.requests()).hasSize(1);
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void resolveCredentials_withSystemPropertyNotListening_raisesNotRunningWithoutTryingTheEnvironmentVariable()
+            throws Exception {
+        Path missing = missingSocket();
+        System.setProperty(SOCKET_PROPERTY, missing.toString());
+
+        CredentialDaemonException e = failure();
+
+        assertThat(e.errorCode()).isEqualTo(CredentialDaemonException.NOT_RUNNING);
+        assertThat(e.getMessage()).contains(missing.toString());
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "relative/daemon.sock"})
+    void resolveCredentials_withEmptyOrRelativeSystemProperty_dialsTheEnvironmentVariable(String value) {
+        System.setProperty(SOCKET_PROPERTY, value);
+
+        assertThat(provider().resolveCredentials().accessKeyId()).isEqualTo("ASIADAEMON");
+        assertThat(daemon.requests()).hasSize(1);
+    }
+
+    @Test
+    void resolveCredentials_withSocketPath_dialsItBeforeTheSystemPropertyAndTheEnvironmentVariable() throws Exception {
+        FakeCredentialDaemon fromProperty = startDaemon(FakeCredentialDaemon.successReply("ASIAPROPERTY", inMinutes(15)));
+        System.setProperty(SOCKET_PROPERTY, fromProperty.socketPath().toString());
+        FakeCredentialDaemon fromCode = startDaemon(FakeCredentialDaemon.successReply("ASIACODE", inMinutes(15)));
+
+        CredentialDaemonCredentialsProvider provider =
+            provider(CredentialDaemonCredentialsProvider.builder().credentialName("dev").socketPath(fromCode.socketPath()));
+
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("ASIACODE");
+        assertThat(fromProperty.requests()).isEmpty();
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void resolveCredentials_withSocketPathNotListening_raisesNotRunningWithoutTryingTheSystemProperty() throws Exception {
+        FakeCredentialDaemon fromProperty = startDaemon(FakeCredentialDaemon.successReply("ASIAPROPERTY", inMinutes(15)));
+        System.setProperty(SOCKET_PROPERTY, fromProperty.socketPath().toString());
+        Path missing = missingSocket();
+
+        CredentialDaemonCredentialsProvider provider =
+            provider(CredentialDaemonCredentialsProvider.builder().credentialName("dev").socketPath(missing));
+
+        assertThatThrownBy(provider::resolveCredentials)
+            .isInstanceOfSatisfying(CredentialDaemonException.class, e -> {
+                assertThat(e.errorCode()).isEqualTo(CredentialDaemonException.NOT_RUNNING);
+                assertThat(e.getMessage()).contains(missing.toString());
+            });
+        assertThat(fromProperty.requests()).isEmpty();
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "relative/daemon.sock"})
+    void resolveCredentials_withRelativeSocketPath_dialsTheSystemProperty(String value) throws Exception {
+        FakeCredentialDaemon fromProperty = startDaemon(FakeCredentialDaemon.successReply("ASIAPROPERTY", inMinutes(15)));
+        System.setProperty(SOCKET_PROPERTY, fromProperty.socketPath().toString());
+
+        CredentialDaemonCredentialsProvider provider =
+            provider(CredentialDaemonCredentialsProvider.builder().credentialName("dev").socketPath(Paths.get(value)));
+
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("ASIAPROPERTY");
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void toBuilder_keepsTheSocketPath() throws Exception {
+        FakeCredentialDaemon fromCode = startDaemon(FakeCredentialDaemon.successReply("ASIACODE", inMinutes(15)));
+        CredentialDaemonCredentialsProvider original =
+            provider(CredentialDaemonCredentialsProvider.builder().credentialName("dev").socketPath(fromCode.socketPath()));
+
+        assertThat(provider(original.toBuilder()).resolveCredentials().accessKeyId()).isEqualTo("ASIACODE");
+    }
+
+    /**
      * Sets {@code HOME} to a new temporary folder, unsets {@code AWS_CREDENTIAL_DAEMON_SOCKET}, and returns the path of
      * {@code $HOME/.aws/credential-daemon.sock}, whose folder exists.
      */
@@ -275,6 +372,37 @@ class CredentialDaemonCredentialsProviderTest {
 
         assertThat(e.errorCode()).isEqualTo(CredentialDaemonException.NOT_RUNNING);
         assertThat(e.getMessage()).contains(link.toString()).contains(missing.toString()).contains(START_HINT);
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void resolveCredentials_withSocketAtTheLinkLocation_dialsIt() throws Exception {
+        Path location = linkLocation();
+        FakeCredentialDaemon atHome = FakeCredentialDaemon.replyingAt(
+            location, FakeCredentialDaemon.successReply("ASIAHOME", inMinutes(15)));
+        closeables.add(atHome);
+
+        assertThat(provider().resolveCredentials().accessKeyId()).isEqualTo("ASIAHOME");
+        assertThat(atHome.requests()).hasSize(1);
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void resolveCredentials_withEnvironmentVariableNamingARegularFile_raisesNotRunningWithoutTryingTheLink()
+            throws Exception {
+        Files.createSymbolicLink(linkLocation(), daemon.socketPath());
+        Path directory = FakeCredentialDaemon.newSocketDirectory();
+        Path file = Files.createFile(directory.resolve("env-file.sock"));
+        closeables.add(() -> {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(directory);
+        });
+        env.set("AWS_CREDENTIAL_DAEMON_SOCKET", file.toString());
+
+        CredentialDaemonException e = failure();
+
+        assertThat(e.errorCode()).isEqualTo(CredentialDaemonException.NOT_RUNNING);
+        assertThat(e.getMessage()).contains(file.toString());
         assertThat(daemon.requests()).isEmpty();
     }
 
@@ -346,9 +474,7 @@ class CredentialDaemonCredentialsProviderTest {
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
             assertThat(daemon.requests()).hasSize(1);
         } finally {
-            interrupter.interrupt();
-            interrupter.join();
-            Thread.interrupted();
+            FakeCredentialDaemon.stopAndJoin(interrupter);
         }
     }
 
@@ -620,7 +746,7 @@ class CredentialDaemonCredentialsProviderTest {
         assertThat(e.getMessage()).contains("not valid UTF-8");
     }
 
-    // expiry-past: a requiresCredentialRefresh case that passes on the existing refresh code, so it runs as a plain test.
+    // expiry-past
     @Test
     void resolveCredentials_whenFirstFetchAlreadyExpired_returnsCredentials() {
         daemon.reply(FakeCredentialDaemon.successReply("EXPIRED", Instant.now().minus(Duration.ofMinutes(1))));
@@ -629,7 +755,7 @@ class CredentialDaemonCredentialsProviderTest {
     }
 
     @Test
-    void resolveCredentials_whenRefreshReturnsExpired_returnsItAsReceived() {
+    void resolveCredentials_whenRefreshReturnsExpired_keepsCachedCredentials() {
         Instant start = now();
         AdjustableClock clock = new AdjustableClock(start);
         daemon.reply(FakeCredentialDaemon.successReply("EXPIRED", start.minus(Duration.ofMinutes(1))));
@@ -639,12 +765,12 @@ class CredentialDaemonCredentialsProviderTest {
         daemon.reply(FakeCredentialDaemon.successReply("EXPIRED2", start.minus(Duration.ofMinutes(1))));
         clock.advance(Duration.ofSeconds(2));
 
-        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("EXPIRED2");
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("EXPIRED");
         assertThat(daemon.requests()).hasSize(2);
     }
 
     @Test
-    void resolveCredentials_whenNonRecoverableDuringPrefetch_returnsCachedUntilStale() {
+    void resolveCredentials_whenNonRecoverableDuringPrefetch_raisesAtOnce() {
         Instant start = now();
         AdjustableClock clock = new AdjustableClock(start);
         daemon.reply(FakeCredentialDaemon.successReply("FIRST", start.plus(Duration.ofMinutes(15))));
@@ -654,14 +780,10 @@ class CredentialDaemonCredentialsProviderTest {
         daemon.reply(FakeCredentialDaemon.errorReply("REAUTH_REQUIRED", "sign in"));
         clock.advance(IN_PREFETCH_WINDOW);
 
-        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
-        assertThat(daemon.requests()).hasSize(2);
-
-        clock.advance(Duration.ofMinutes(1));
-
         assertThatThrownBy(provider::resolveCredentials)
             .isInstanceOfSatisfying(CredentialDaemonException.class,
                                     e -> assertThat(e.errorCode()).isEqualTo(CredentialDaemonException.REAUTH_REQUIRED));
+        assertThat(daemon.requests()).hasSize(2);
     }
 
     @Test
@@ -676,57 +798,108 @@ class CredentialDaemonCredentialsProviderTest {
         assertThat(daemon.requests()).hasSize(2);
     }
 
-    // requiresCredentialRefresh cases of the credential daemon SEP. expiry-past
-    // (resolveCredentials_whenFirstFetchAlreadyExpired_returnsCredentials) passes on CachedSupplier today and runs as a plain
-    // test. The invalidated-* cases need the Credential Refresh SEP. Each one runs the SEP's assertions and expects them to
-    // fail, so the test fails once the case passes.
-
     @Test
-    void invalidatedRefreshes_expectedFailure_untilCredentialRefresh() {
-        CredentialDaemonCredentialsProvider provider = cachedRejectedCredentials();
-        // needs the Credential Refresh SEP
-        expectedFailureUntilCredentialRefresh(() -> {
-            daemon.reply(FakeCredentialDaemon.successReply("ASIADAEMON", inMinutes(15)));
-
-            // Java has no Invalidate(), so the case calls resolveCredentials() again after the caller rejects the key.
-            AwsCredentials credentials = provider.resolveCredentials();
-
-            assertThat(daemon.requests()).hasSize(2);
-            assertThat(credentials.accessKeyId()).isEqualTo("ASIADAEMON");
-        });
-    }
-
-    @Test
-    void invalidatedSameKey_expectedFailure_untilCredentialRefresh() {
-        CredentialDaemonCredentialsProvider provider = cachedRejectedCredentials();
-        // needs the Credential Refresh SEP
-        expectedFailureUntilCredentialRefresh(() -> {
-            // Java has no Invalidate(), so the case calls resolveCredentials() again after the caller rejects the key.
-            assertThatThrownBy(provider::resolveCredentials)
-                .isInstanceOfSatisfying(CredentialDaemonException.class, e -> {
-                    // A recoverable refresh failure with no daemon error code.
-                    assertThat(e.errorCode()).isNotIn(CredentialDaemonException.REAUTH_REQUIRED,
-                                                      CredentialDaemonException.CREDENTIAL_NOT_FOUND,
-                                                      CredentialDaemonException.REQUEST_REJECTED,
-                                                      CredentialDaemonException.UNSUPPORTED_MATERIAL);
-                    assertThat(e.getMessage()).doesNotContain(CACHED_SECRET);
-                });
-            assertThat(daemon.requests()).hasSize(2);
-        });
-    }
-
-    private CredentialDaemonCredentialsProvider cachedRejectedCredentials() {
-        daemon.reply(FakeCredentialDaemon.successReply("ASIAREJECTED", CACHED_SECRET, inMinutes(60)));
+    void resolveCredentials_whenRequestRejectedDuringPrefetch_returnsCachedCredentials() {
+        daemon.reply(FakeCredentialDaemon.successReply("FIRST", inMinutes(2)));
         CredentialDaemonCredentialsProvider provider = provider();
-        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("ASIAREJECTED");
-        return provider;
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+
+        daemon.reply(FakeCredentialDaemon.errorReply("SOMETHING_ELSE", "rejected"));
+
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+        assertThat(daemon.requests()).hasSize(2);
     }
 
-    /**
-     * Runs a case whose assertions fail until the Credential Refresh SEP is released in the SDK.
-     */
-    private static void expectedFailureUntilCredentialRefresh(ThrowingCallable sepCase) {
-        assertThatThrownBy(sepCase).isInstanceOf(AssertionError.class);
+    @Test
+    void resolveCredentials_whenInterruptedWithCachedCredentials_returnsCachedCredentials() {
+        daemon.reply(FakeCredentialDaemon.successReply("FIRST", inMinutes(2)));
+        CredentialDaemonCredentialsProvider provider = provider();
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+
+        daemon.responder(r -> FakeCredentialDaemon.NO_REPLY);
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void resolveCredentials_whenRecoverableAfterExpiry_returnsExpiredCachedCredentials() {
+        Instant start = now();
+        AdjustableClock clock = new AdjustableClock(start);
+        daemon.reply(FakeCredentialDaemon.successReply("FIRST", start.plus(Duration.ofMinutes(15))));
+        CredentialDaemonCredentialsProvider provider = provider(clock);
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+
+        daemon.reply("not json");
+        clock.advance(Duration.ofMinutes(16));
+
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+        assertThat(daemon.requests()).hasSize(2);
+    }
+
+    // invalidated-refreshes
+    @Test
+    void resolveCredentials_afterInvalidate_callsDaemon() {
+        CredentialDaemonCredentialsProvider provider = provider();
+        AwsCredentials rejected = provider.resolveCredentials();
+        daemon.reply(FakeCredentialDaemon.successReply("ASIANEW", inMinutes(15)));
+
+        provider.invalidate(rejected).join();
+
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("ASIANEW");
+        assertThat(daemon.requests()).hasSize(2);
+    }
+
+    // invalidated-same-key
+    @Test
+    void resolveCredentials_afterInvalidateWhenDaemonReturnsSameKey_returnsCachedCredentials() {
+        CredentialDaemonCredentialsProvider provider = provider();
+        AwsCredentials rejected = provider.resolveCredentials();
+
+        provider.invalidate(rejected).join();
+
+        assertThat(provider.resolveCredentials()).isSameAs(rejected);
+        assertThat(daemon.requests()).hasSize(2);
+        assertThat(provider.resolveCredentials()).isSameAs(rejected);
+        assertThat(daemon.requests()).hasSize(2);
+    }
+
+    @Test
+    void invalidate_withOtherAccessKeyId_keepsCachedCredentials() {
+        CredentialDaemonCredentialsProvider provider = provider();
+        AwsCredentials cached = provider.resolveCredentials();
+
+        provider.invalidate(AwsBasicCredentials.create("ASIAOTHER", "secret")).join();
+
+        assertThat(provider.resolveCredentials()).isSameAs(cached);
+        assertThat(daemon.requests()).hasSize(1);
+    }
+
+    @Test
+    void resolveCredentials_withPrefetchTime_usesConfiguredAdvisoryWindow() {
+        Instant start = now();
+        AdjustableClock clock = new AdjustableClock(start);
+        daemon.reply(FakeCredentialDaemon.successReply("FIRST", start.plus(Duration.ofMinutes(15))));
+        CredentialDaemonCredentialsProvider provider =
+            provider(builder(clock).credentialName("dev").prefetchTime(Duration.ofMinutes(2)));
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+
+        daemon.reply(FakeCredentialDaemon.successReply("SECOND", start.plus(Duration.ofMinutes(30))));
+        clock.advance(Duration.ofMinutes(12));
+
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("FIRST");
+        assertThat(daemon.requests()).hasSize(1);
+
+        clock.advance(Duration.ofSeconds(90));
+
+        assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("SECOND");
+        assertThat(daemon.requests()).hasSize(2);
     }
 
     @Test
@@ -767,6 +940,23 @@ class CredentialDaemonCredentialsProviderTest {
             .hasMessageContaining("accountId and roleName");
         assertThatThrownBy(() -> CredentialDaemonCredentialsProvider.builder().credentialName("dev").roleName("r").build())
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void build_withStaleTimeAfterPrefetchTime_raisesIllegalArgument() {
+        assertThatThrownBy(() -> CredentialDaemonCredentialsProvider.builder().credentialName("dev")
+                                                                     .staleTime(Duration.ofMinutes(5))
+                                                                     .prefetchTime(Duration.ofMinutes(2)).build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("staleTime");
+    }
+
+    @Test
+    void build_withNegativeStaleTime_raisesIllegalArgument() {
+        assertThatThrownBy(() -> CredentialDaemonCredentialsProvider.builder().credentialName("dev")
+                                                                     .staleTime(Duration.ofMinutes(-5)).build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("staleTime");
     }
 
     @Test

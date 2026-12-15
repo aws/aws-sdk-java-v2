@@ -39,7 +39,7 @@ import software.amazon.awssdk.auth.credentials.FakeCredentialDaemon;
 class CredentialDaemonPlatformTest {
     static final String MISSING_ADDRESS_CLASS = "java.net.NoSuchUnixDomainSocketAddress";
     static final String MISSING_JUNIXSOCKET_CLASS = "org.newsclub.net.unix.NoSuchSocketChannel";
-    private static final String DOC = "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-credential-daemon.html";
+    private static final String DOC = "https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-credsd.html";
     private static final String REQUIREMENT = "need Linux or macOS, and either Java 16 or later or the junixsocket library";
 
     static Stream<Arguments> unsupportedPlatforms() {

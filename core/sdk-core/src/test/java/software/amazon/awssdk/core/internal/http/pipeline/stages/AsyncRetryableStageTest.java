@@ -24,18 +24,22 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Phaser;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.Assume;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,12 +51,12 @@ import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.Response;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SdkResponse;
+import software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
-import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.http.TransformingAsyncResponseHandler;
@@ -61,6 +65,8 @@ import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
+import software.amazon.awssdk.retries.LegacyRetryStrategy;
+import software.amazon.awssdk.retries.StandardRetryStrategy;
 import software.amazon.awssdk.retries.api.AcquireInitialTokenRequest;
 import software.amazon.awssdk.retries.api.AcquireInitialTokenResponse;
 import software.amazon.awssdk.retries.api.RefreshRetryTokenRequest;
@@ -68,6 +74,7 @@ import software.amazon.awssdk.retries.api.RefreshRetryTokenResponse;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.retries.api.RetryToken;
 import software.amazon.awssdk.retries.api.TokenAcquisitionFailedException;
+import software.amazon.awssdk.retries.internal.DefaultAwareRetryStrategy;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
 
 public class AsyncRetryableStageTest extends BaseRetryableStageTest {
@@ -91,17 +98,23 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
 
     @BeforeEach
     void methodSetup() {
-        mockRetryStrategy = mock(RetryStrategy.class);
         mockAcquireInitialTokenResponse = mock(AcquireInitialTokenResponse.class);
         mockRetryToken = mock(RetryToken.class);
 
         when(mockAcquireInitialTokenResponse.token()).thenReturn(mockRetryToken);
         when(mockAcquireInitialTokenResponse.delay()).thenReturn(Duration.ZERO);
 
-        when(mockRetryStrategy.acquireInitialTokenAsync(any()))
-            .thenReturn(CompletableFuture.completedFuture(mockAcquireInitialTokenResponse));
+        mockRetryStrategy = newMockRetryStrategy(RetryStrategy.class);
 
         mockDelegatePipeline = mock(RequestPipeline.class);
+    }
+
+    private RetryStrategy newMockRetryStrategy(Class<? extends RetryStrategy> strategyClass) {
+        RetryStrategy strategy = mock(strategyClass, withSettings().extraInterfaces(DefaultAwareRetryStrategy.class));
+        when(((DefaultAwareRetryStrategy) strategy).usesRetryBehavior21()).thenReturn(strategyClass != LegacyRetryStrategy.class);
+        when(strategy.acquireInitialTokenAsync(any()))
+            .thenReturn(CompletableFuture.completedFuture(mockAcquireInitialTokenResponse));
+        return strategy;
     }
 
     @ParameterizedTest
@@ -109,7 +122,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
     void execute_acquireDelay_behavesCorrectly(AcquireDelayTestCase testCase) throws Exception {
         AsyncRetryableStage<SdkResponse> retryableStage = createRetryableStage(mockRetryStrategy, executorService);
 
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder()
                                                                       .statusCode(502);
@@ -160,11 +173,12 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
     @ParameterizedTest
     @MethodSource("retryAfterTestCases")
     void execute_retryableException_treatsRetryAfterCorrectly(RetryAfterTestCase testCase) throws Exception {
-        Assume.assumeTrue("Async v2.0 behavior doesn't look at Retry-After", testCase.isNewRetries2026Enabled());
+        mockRetryStrategy = newMockRetryStrategy(testCase.isLegacyRetryStrategy() ? LegacyRetryStrategy.class
+                                                                                  : StandardRetryStrategy.class);
 
         AsyncRetryableStage<SdkResponse> retryableStage = createRetryableStage(mockRetryStrategy, executorService);
 
-        RequestExecutionContext ctx = createRequestExecutionContext(testCase.isNewRetries2026Enabled());
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder()
                                                                       .statusCode(502);
@@ -200,15 +214,18 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
 
         RefreshRetryTokenRequest refreshRequest = refreshRequestCaptor.getValue();
 
-        assertThat(refreshRequest.suggestedDelay().get()).isEqualTo(testCase.expectedDelay());
+        // Unlike the sync stage, the async stage never passes a suggested delay to a legacy strategy.
+        Duration expectedDelay = testCase.isLegacyRetryStrategy() ? Duration.ZERO : testCase.expectedDelay();
+        assertThat(refreshRequest.suggestedDelay().get()).isEqualTo(expectedDelay);
     }
 
-    @ParameterizedTest(name = "New Retries = {0}")
+    @ParameterizedTest(name = "Legacy retry strategy = {0}")
     @CsvSource({"true", "false"})
-    void execute_delegateThrows_noHttpResponse_uses0SuggestedDelay(boolean newRetries2026) throws Exception {
+    void execute_delegateThrows_noHttpResponse_uses0SuggestedDelay(boolean legacyRetryStrategy) throws Exception {
+        mockRetryStrategy = newMockRetryStrategy(legacyRetryStrategy ? LegacyRetryStrategy.class : StandardRetryStrategy.class);
         AsyncRetryableStage<SdkResponse> retryableStage = createRetryableStage(mockRetryStrategy, executorService);
 
-        RequestExecutionContext ctx = createRequestExecutionContext(newRetries2026);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         CompletableFuture<Response<SdkResponse>> future = new CompletableFuture<>();
         future.completeExceptionally(new IOException("connection"));
@@ -234,7 +251,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
 
     @Test
     void execute_isFirstAttempt_acquireInitialTokenCompleteSameThread_doesNotSchedule() throws Exception {
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder().statusCode(502);
 
@@ -264,7 +281,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
 
     @Test
     void execute_isFirstAttempt_acquireInitialTokenCompleteSameDurationNonZero_schedules() throws Exception {
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder().statusCode(502);
 
@@ -308,7 +325,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
 
     @Test
     void execute_isFirstAttempt_acquireInitialTokenCompleteSameThreadDurationNonZero_schedules() throws Exception {
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder().statusCode(502);
 
@@ -353,7 +370,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
 
     @Test
     void execute_isFirstAttempt_scheduleFails_completesExceptionally() throws Exception {
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder().statusCode(502);
 
@@ -396,7 +413,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
         when(mockExecutor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenThrow(new RejectedExecutionException("closed"));
         AsyncRetryableStage<SdkResponse> retryableStage = createRetryableStage(mockRetryStrategy, mockExecutor);
 
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder()
                                                                       .statusCode(502);
@@ -436,7 +453,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
         when(mockExecutor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenThrow(new RejectedExecutionException("closed"));
         AsyncRetryableStage<SdkResponse> retryableStage = createRetryableStage(mockRetryStrategy, mockExecutor);
 
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder()
                                                                       .statusCode(502);
@@ -468,7 +485,7 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
 
     @Test
     void execute_isFirstAttempt_acquireInitialTokenCompleteDifferentThread_schedules() throws Exception {
-        RequestExecutionContext ctx = createRequestExecutionContext(true);
+        RequestExecutionContext ctx = createRequestExecutionContext();
 
         SdkHttpFullResponse.Builder httpResponse = SdkHttpFullResponse.builder().statusCode(502);
 
@@ -518,12 +535,104 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
         verify(mockExec).schedule(any(Runnable.class), eq(0L), eq(TimeUnit.MILLISECONDS));
     }
 
+    @Test
+    void execute_isRetryAttempt_runsAttemptOnFutureCompletionExecutor() throws Exception {
+        ExecutorService completionExecutor = Executors.newSingleThreadExecutor(r -> new Thread(r, "test-completion"));
+        try {
+            List<String> attemptThreads = stubFailingAttemptsRecordingThreads();
+            stubOneRetry();
+
+            AsyncRetryableStage<SdkResponse> retryableStage =
+                createRetryableStage(mockRetryStrategy, executorService, completionExecutor);
+
+            assertThatThrownBy(retryableStage.execute(testRequest(), createRequestExecutionContext())::join);
+
+            assertThat(attemptThreads).hasSize(2);
+            assertThat(attemptThreads.get(0)).isEqualTo(Thread.currentThread().getName());
+            assertThat(attemptThreads.get(1)).isEqualTo("test-completion");
+        } finally {
+            completionExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void execute_isRetryAttempt_futureCompletionExecutorRejects_runsAttemptOnSchedulerThread() throws Exception {
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "test-scheduler"));
+        Executor rejectingExecutor = r -> {
+            throw new RejectedExecutionException("full");
+        };
+        try {
+            List<String> attemptThreads = stubFailingAttemptsRecordingThreads();
+            stubOneRetry();
+
+            AsyncRetryableStage<SdkResponse> retryableStage =
+                createRetryableStage(mockRetryStrategy, scheduler, rejectingExecutor);
+
+            assertThatThrownBy(retryableStage.execute(testRequest(), createRequestExecutionContext())::join)
+                .hasRootCauseInstanceOf(SdkException.class);
+
+            assertThat(attemptThreads).hasSize(2);
+            assertThat(attemptThreads.get(1)).isEqualTo("test-scheduler");
+        } finally {
+            scheduler.shutdownNow();
+        }
+    }
+
+    /**
+     * Makes every attempt fail with a retryable 502, and returns the names of the threads that ran each attempt.
+     */
+    private List<String> stubFailingAttemptsRecordingThreads() throws Exception {
+        Response<SdkResponse> response = Response.<SdkResponse>builder()
+                                                 .httpResponse(SdkHttpFullResponse.builder().statusCode(502).build())
+                                                 .isSuccess(false)
+                                                 .exception(SdkException.builder().build())
+                                                 .build();
+        List<String> attemptThreads = new CopyOnWriteArrayList<>();
+        when(mockDelegatePipeline.execute(any(), any())).thenAnswer(i -> {
+            attemptThreads.add(Thread.currentThread().getName());
+            return CompletableFuture.completedFuture(response);
+        });
+        return attemptThreads;
+    }
+
+    /**
+     * Allows exactly one retry, with no backoff delay.
+     */
+    private void stubOneRetry() {
+        AtomicBoolean first = new AtomicBoolean();
+        when(mockRetryStrategy.refreshRetryTokenAsync(any())).thenAnswer(i -> {
+            if (first.compareAndSet(false, true)) {
+                return CompletableFuture.completedFuture(RefreshRetryTokenResponse.create(mockRetryToken, Duration.ZERO));
+            }
+            return CompletableFutureUtils.failedFuture(new TokenAcquisitionFailedException("Acquire failed",
+                                                                                           mockRetryToken,
+                                                                                           null,
+                                                                                           Duration.ZERO));
+        });
+    }
+
+    private static SdkHttpFullRequest testRequest() {
+        return SdkHttpFullRequest.builder()
+                                 .method(SdkHttpMethod.GET)
+                                 .uri(URI.create("https://my-service.amazonaws.com"))
+                                 .build();
+    }
+
     private AsyncRetryableStage<SdkResponse> createRetryableStage(RetryStrategy retryStrategy,
                                                                   ScheduledExecutorService scheduler) {
+        return createRetryableStage(retryStrategy, scheduler, null);
+    }
+
+    private AsyncRetryableStage<SdkResponse> createRetryableStage(RetryStrategy retryStrategy,
+                                                                  ScheduledExecutorService scheduler,
+                                                                  Executor futureCompletionExecutor) {
         SdkClientConfiguration clientConfig = SdkClientConfiguration.builder()
                                                                     .option(SdkClientOption.RETRY_STRATEGY, retryStrategy)
                                                                     .option(SdkClientOption.SCHEDULED_EXECUTOR_SERVICE,
                                                                             scheduler)
+                                                                    .option(SdkAdvancedAsyncClientOption
+                                                                                .FUTURE_COMPLETION_EXECUTOR,
+                                                                            futureCompletionExecutor)
                                                                     .build();
 
         HttpClientDependencies deps = HttpClientDependencies.builder()
@@ -534,11 +643,8 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
                                          deps, mockDelegatePipeline);
     }
 
-    private RequestExecutionContext createRequestExecutionContext(Boolean newRetries2026Enabled) {
-        ExecutionAttributes execAttrs = ExecutionAttributes.builder()
-                                                           .put(SdkInternalExecutionAttribute.NEW_RETRIES_2026_ENABLED,
-                                                                newRetries2026Enabled)
-                                                           .build();
+    private RequestExecutionContext createRequestExecutionContext() {
+        ExecutionAttributes execAttrs = ExecutionAttributes.builder().build();
 
         ExecutionContext execCtx = ExecutionContext.builder()
                                                    .metricCollector(NoOpMetricCollector.create())

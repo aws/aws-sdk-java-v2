@@ -74,9 +74,15 @@ class CredentialDaemonChainTest {
         env.set("AWS_CONFIG_FILE", config.toString());
     }
 
+    private void credentials(String content) throws Exception {
+        Path credentials = configDirectory.resolve("credentials");
+        Files.write(credentials, content.getBytes(StandardCharsets.UTF_8));
+        env.set("AWS_SHARED_CREDENTIALS_FILE", credentials.toString());
+    }
+
     @Test
     void resolveCredentials_whenConfigProfileSetsDaemonCredential_returnsDaemonCredentials() throws Exception {
-        config("[profile dev]\ndaemon_credential = dev\n");
+        config("[profile dev]\ncredential_daemon = dev\n");
 
         AwsCredentials credentials = DefaultCredentialsProvider.builder().build().resolveCredentials();
 
@@ -89,7 +95,7 @@ class CredentialDaemonChainTest {
 
     @Test
     void resolveCredentials_whenEnvironmentHasCredentials_doesNotCallDaemon() throws Exception {
-        config("[profile dev]\ndaemon_credential = dev\n");
+        config("[profile dev]\ncredential_daemon = dev\n");
         env.set("AWS_ACCESS_KEY_ID", "akid");
         env.set("AWS_SECRET_ACCESS_KEY", "skid");
 
@@ -101,7 +107,7 @@ class CredentialDaemonChainTest {
 
     @Test
     void resolveCredentials_whenWebIdentityEnvironmentAndDaemonProfile_returnsDaemonCredentials() throws Exception {
-        config("[profile dev]\ndaemon_credential = dev\n");
+        config("[profile dev]\ncredential_daemon = dev\n");
         env.set("AWS_ROLE_ARN", "arn:aws:iam::123456789012:role/r");
         env.set("AWS_WEB_IDENTITY_TOKEN_FILE", "/nonexistent/aws-web-identity-token");
 
@@ -113,7 +119,7 @@ class CredentialDaemonChainTest {
 
     @Test
     void resolveCredentials_whenDaemonNotRunning_movesOnAndReportsDaemonFailureInChainAggregate() throws Exception {
-        config("[profile dev]\ndaemon_credential = dev\n");
+        config("[profile dev]\ncredential_daemon = dev\n");
         Path missing = configDirectory.resolve("missing.sock");
         env.set("AWS_CREDENTIAL_DAEMON_SOCKET", missing.toString());
 
@@ -126,27 +132,50 @@ class CredentialDaemonChainTest {
 
     @Test
     void resolveCredentials_whenProfileNameInvalid_raisesInvalidConfig() throws Exception {
-        config("[profile dev]\ndaemon_credential = .dev\naws_access_key_id = akid\naws_secret_access_key = skid\n");
+        config("[profile dev]\ncredential_daemon = .dev\naws_access_key_id = akid\naws_secret_access_key = skid\n");
 
         assertThatThrownBy(() -> DefaultCredentialsProvider.builder().build().resolveCredentials())
             .isInstanceOf(SdkClientException.class)
             .hasMessageContaining("any of the providers in the chain")
-            .hasMessageContaining("daemon_credential");
+            .hasMessageContaining("credential_daemon");
         assertThat(daemon.requests()).isEmpty();
     }
 
     @Test
-    void resolveCredentials_whenDaemonCredentialOnlyInCredentialsFile_ignoresIt() throws Exception {
-        config("[profile other]\nregion = us-west-2\n");
-        Path credentialsFile = configDirectory.resolve("credentials");
-        Files.write(credentialsFile, ("[dev]\ndaemon_credential = dev\naws_access_key_id = akid\n"
-                                      + "aws_secret_access_key = skid\n").getBytes(StandardCharsets.UTF_8));
-        env.set("AWS_SHARED_CREDENTIALS_FILE", credentialsFile.toString());
+    void resolveCredentials_whenDaemonCredentialOnlyInCredentialsFile_returnsDaemonCredentials() throws Exception {
+        config("[profile dev]\nregion = us-west-2\n");
+        credentials("[dev]\ncredential_daemon = dev\naws_access_key_id = akid\naws_secret_access_key = skid\n");
 
         AwsCredentials credentials = DefaultCredentialsProvider.builder().build().resolveCredentials();
 
-        assertThat(credentials.accessKeyId()).isEqualTo("akid");
-        assertThat(daemon.requests()).isEmpty();
+        assertThat(credentials.accessKeyId()).isEqualTo("ASIADAEMON");
+        assertThat(daemon.requests())
+            .containsExactly("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"credential/get\",\"params\":{\"credential\":\"dev\"}}");
+    }
+
+    @Test
+    void resolveCredentials_whenBothFilesSetTheSameDaemonCredential_returnsDaemonCredentials() throws Exception {
+        config("[profile dev]\ncredential_daemon = dev\n");
+        credentials("[dev]\ncredential_daemon = dev\n");
+
+        AwsCredentials credentials = DefaultCredentialsProvider.builder().build().resolveCredentials();
+
+        assertThat(credentials.accessKeyId()).isEqualTo("ASIADAEMON");
+        assertThat(daemon.requests()).hasSize(1);
+        assertThat(daemon.requests().get(0)).contains("\"params\":{\"credential\":\"dev\"}");
+    }
+
+    @Test
+    void invalidate_throughDefaultChain_makesNextCallFetchFromDaemon() throws Exception {
+        config("[profile dev]\ncredential_daemon = dev\n");
+        DefaultCredentialsProvider chain = DefaultCredentialsProvider.builder().build();
+        AwsCredentials rejected = chain.resolveCredentials();
+        daemon.reply(FakeCredentialDaemon.successReply("ASIANEW", Instant.now().plus(Duration.ofMinutes(15))));
+
+        chain.invalidate(rejected).join();
+
+        assertThat(chain.resolveCredentials().accessKeyId()).isEqualTo("ASIANEW");
+        assertThat(daemon.requests()).hasSize(2);
     }
 
     @Test

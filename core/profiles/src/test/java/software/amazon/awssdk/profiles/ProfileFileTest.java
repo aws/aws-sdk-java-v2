@@ -811,30 +811,33 @@ public class ProfileFileTest {
     @Test
     public void daemonCredential_inConfigFile_isKept() {
         assertThat(configFileProfiles("[profile dev]\n"
-                                      + "daemon_credential = dev\n"))
-            .isEqualTo(profiles(profile("dev", property("daemon_credential", "dev"))));
+                                      + "credential_daemon = dev\n"))
+            .isEqualTo(profiles(profile("dev", property("credential_daemon", "dev"))));
     }
 
     @Test
-    public void daemonCredential_inCredentialsFile_isDroppedWithContinuations() {
+    public void daemonCredential_inCredentialsFile_isKept() {
         assertThat(credentialFileProfiles("[dev]\n"
-                                          + "daemon_credential =\n"
-                                          + "  sub = value\n"
-                                          + "aws_access_key_id = akid\n"
-                                          + "region = us-west-2\n"
-                                          + "  continued\n"))
-            .isEqualTo(profiles(profile("dev",
-                                        property("aws_access_key_id", "akid"),
-                                        property("region", "us-west-2\ncontinued"))));
+                                          + "credential_daemon = dev\n"))
+            .isEqualTo(profiles(profile("dev", property("credential_daemon", "dev"))));
     }
 
     @Test
-    public void daemonCredential_inCredentialsFileOnly_isAbsentAfterAggregation() {
+    public void daemonCredential_inCredentialsFileOnly_isPresentAfterAggregation() {
         assertThat(aggregateFileProfiles("[profile dev]\n"
                                          + "region = us-west-2\n",
                                          "[dev]\n"
-                                         + "daemon_credential = dev\n"))
-            .isEqualTo(profiles(profile("dev", property("region", "us-west-2"))));
+                                         + "credential_daemon = dev\n"))
+            .isEqualTo(profiles(profile("dev", property("region", "us-west-2"), property("credential_daemon", "dev"))));
+    }
+
+    @Test
+    public void daemonCredential_inBothFiles_isPresentAfterAggregation() {
+        assertThat(aggregateFileProfiles("[profile dev]\n"
+                                         + "credential_daemon = dev\n",
+                                         "[dev]\n"
+                                         + "credential_daemon = dev\n"))
+            .isEqualTo(profiles(profile("dev", property("credential_daemon", "dev"))));
     }
 
     private ProfileFile configFile(String configFile) {

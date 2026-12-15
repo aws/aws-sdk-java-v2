@@ -1064,7 +1064,7 @@
         },
         "schedulerConfiguration": {
           "shape": "SchedulerConfiguration",
-          "documentation": "<p>The scheduler configuration (concurrency and queue limits) to apply to the virtual cluster at creation time. When omitted, no limits are applied.</p>"
+          "documentation": "<p>The scheduler configuration (concurrency and queue limits) to apply to the virtual cluster at creation time. If you omit this field, the service applies a default limit of 1,000 concurrent job runs and does not limit queue depth.</p>"
         }
       }
     },
@@ -1646,8 +1646,8 @@
     "InQueueJobLimitInteger": {
       "type": "integer",
       "box": true,
-      "max": 10000,
-      "min": 100
+      "max": 1000,
+      "min": 1
     },
     "InTransitEncryptionConfiguration": {
       "type": "structure",
@@ -1698,7 +1698,7 @@
     "JobLimitInteger": {
       "type": "integer",
       "box": true,
-      "max": 10000,
+      "max": 1000,
       "min": 1
     },
     "JobRun": {
@@ -2487,11 +2487,11 @@
         },
         "maxConcurrentJobRuns": {
           "shape": "JobLimitInteger",
-          "documentation": "<p>The maximum number of job runs that can be in the <code>RUNNING</code> state at any time for the virtual cluster. As running slots free up, queued job runs start automatically. If you omit this field, the service applies no concurrency limit.</p>",
+          "documentation": "<p>The maximum number of job runs that can be in the <code>RUNNING</code> state at any time for the virtual cluster. As running slots free up, queued job runs start automatically. If you omit this field, the service applies a default limit of 1,000 concurrent job runs to the virtual cluster.</p>",
           "box": true
         }
       },
-      "documentation": "<p>The scheduler configuration for a virtual cluster on Amazon EMR on EKS. It controls how many job runs can run concurrently and how many can wait in the queue. When not set, no concurrency or queue limits are applied.</p>"
+      "documentation": "<p>The scheduler configuration for a virtual cluster on Amazon EMR on EKS. It controls how many job runs can run concurrently and how many can wait in the queue. If you omit this configuration, the service applies a default limit of 1,000 concurrent job runs and does not limit queue depth.</p>"
     },
     "SchedulerStatus": {
       "type": "structure",
@@ -2928,7 +2928,7 @@
         },
         "schedulerConfiguration": {
           "shape": "SchedulerConfiguration",
-          "documentation": "<p>The scheduler configuration to apply to the virtual cluster. The new configuration fully replaces the existing one. If you omit a field, the corresponding limit is removed.</p>"
+          "documentation": "<p>The scheduler configuration to apply to the virtual cluster. The new configuration fully replaces the existing one. If you omit <code>maxInQueueJobRuns</code>, the service removes the queue-depth limit. If you omit <code>maxConcurrentJobRuns</code>, the service applies the default limit of 1,000 concurrent job runs.</p>"
         },
         "clientToken": {
           "shape": "ClientToken",
@@ -2984,7 +2984,7 @@
         },
         "state": {
           "shape": "VirtualClusterState",
-          "documentation": "<p>The state of the virtual cluster.</p>"
+          "documentation": "<p>The state of the virtual cluster. Virtual clusters that are created asynchronously start in <code>SUBMITTED</code> and move through <code>BOOTSTRAPPING</code> to <code>RUNNING</code>. Valid values:</p> <ul> <li><p><code>SUBMITTED</code> - The service accepted the request to create the virtual cluster, and creation hasn't started yet.</p></li> <li><p><code>BOOTSTRAPPING</code> - The service is provisioning the virtual cluster.</p></li> <li><p><code>RUNNING</code> - The virtual cluster is ready.</p></li> <li><p><code>TERMINATING</code> - The virtual cluster is being deleted, or is being cleaned up after its creation failed.</p></li> <li><p><code>TERMINATED</code> - The virtual cluster is deleted. This is a terminal state.</p></li> <li><p><code>TERMINATED_WITH_ERRORS</code> - The virtual cluster terminated with errors. This is a terminal state. For the cause, see <code>stateDetails</code> and <code>failureReason</code>.</p></li> <li><p><code>ARRESTED</code> - The virtual cluster can't be used, and action is required before it can return to service.</p></li> </ul>"
         },
         "containerProvider": {
           "shape": "ContainerProvider",
@@ -3013,6 +3013,14 @@
         "schedulerStatus": {
           "shape": "SchedulerStatus",
           "documentation": "<p>The current in-queue and concurrent job-run counts for the virtual cluster.</p>"
+        },
+        "stateDetails": {
+          "shape": "String256",
+          "documentation": "<p>The details about the current state of the virtual cluster.</p>"
+        },
+        "failureReason": {
+          "shape": "FailureReason",
+          "documentation": "<p>The reason for the virtual cluster to be in its current state.</p>"
         }
       },
       "documentation": "<p>This entity describes a virtual cluster. A virtual cluster is a Kubernetes namespace that Amazon EMR is registered with. Amazon EMR uses virtual clusters to run jobs and host endpoints. Multiple virtual clusters can be backed by the same physical cluster. However, each virtual cluster maps to one namespace on an Amazon EKS cluster. Virtual clusters do not create any active resources that contribute to your bill or that require lifecycle management outside the service.</p>"
@@ -3029,7 +3037,10 @@
         "RUNNING",
         "TERMINATING",
         "TERMINATED",
-        "ARRESTED"
+        "ARRESTED",
+        "SUBMITTED",
+        "BOOTSTRAPPING",
+        "TERMINATED_WITH_ERRORS"
       ]
     },
     "VirtualClusterStates": {

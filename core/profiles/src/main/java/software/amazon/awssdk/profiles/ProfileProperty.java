@@ -220,9 +220,9 @@ public final class ProfileProperty {
     public static final String LOGIN_SESSION = "login_session";
 
     /**
-     * The name of a credential held by a local credential daemon. Read only from the shared config file.
+     * The name of a credential held by a local credential daemon.
      */
-    public static final String DAEMON_CREDENTIAL = "daemon_credential";
+    public static final String CREDENTIAL_DAEMON = "credential_daemon";
 
     private ProfileProperty() {
     }

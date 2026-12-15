@@ -1077,23 +1077,6 @@
       ],
       "documentation":"<p>Deletes an asset from Glue Data Catalog.</p>"
     },
-    "DeleteAssetType":{
-      "name":"DeleteAssetType",
-      "http":{
-        "method":"POST",
-        "requestUri":"/"
-      },
-      "input":{"shape":"DeleteAssetTypeRequest"},
-      "output":{"shape":"DeleteAssetTypeResponse"},
-      "errors":[
-        {"shape":"AccessDeniedException"},
-        {"shape":"InternalServiceException"},
-        {"shape":"InvalidInputException"},
-        {"shape":"ConcurrentModificationException"},
-        {"shape":"ThrottlingException"}
-      ],
-      "documentation":"<p>Deletes an asset type from Glue Data Catalog.</p>"
-    },
     "DeleteAttachment":{
       "name":"DeleteAttachment",
       "http":{
@@ -1391,6 +1374,7 @@
         {"shape":"AccessDeniedException"},
         {"shape":"InternalServiceException"},
         {"shape":"InvalidInputException"},
+        {"shape":"ConflictException"},
         {"shape":"ConcurrentModificationException"},
         {"shape":"ThrottlingException"}
       ],
@@ -1571,7 +1555,7 @@
         {"shape":"InvalidInputException"},
         {"shape":"ConditionCheckFailureException"}
       ],
-      "documentation":"<p>Deletes a specified policy.</p>"
+      "documentation":"<p>Deletes a specified policy.</p> <p>To restrict who can delete the Data Catalog resource policy, use a <code>Deny</code> statement for <code>glue:DeleteResourcePolicy</code> in an identity-based policy or a service control policy (SCP), not in the Data Catalog resource policy. This prevents a resource policy from blocking its own removal.</p>"
     },
     "DeleteSchema":{
       "name":"DeleteSchema",
@@ -1951,6 +1935,22 @@
       ],
       "documentation":"<p>The name of the Catalog to retrieve. This should be all lowercase.</p>"
     },
+    "GetCatalogDiscovery":{
+      "name":"GetCatalogDiscovery",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"GetCatalogDiscoveryInput"},
+      "output":{"shape":"GetCatalogDiscoveryOutput"},
+      "errors":[
+        {"shape":"AccessDeniedException"},
+        {"shape":"InternalServiceException"},
+        {"shape":"ThrottlingException"}
+      ],
+      "documentation":"<p>Retrieves the catalog discovery mode for the Glue Data Catalog in your account, and any problems with the last change to it.</p>",
+      "readonly":true
+    },
     "GetCatalogImportStatus":{
       "name":"GetCatalogImportStatus",
       "http":{
@@ -2220,6 +2220,7 @@
       "input":{"shape":"GetDataCatalogExportConfigurationInput"},
       "output":{"shape":"GetDataCatalogExportConfigurationOutput"},
       "errors":[
+        {"shape":"AccessDeniedException"},
         {"shape":"InvalidInputException"},
         {"shape":"EntityNotFoundException"},
         {"shape":"InternalServiceException"},
@@ -2490,6 +2491,7 @@
         {"shape":"AccessDeniedException"},
         {"shape":"EntityNotFoundException"},
         {"shape":"InternalServiceException"},
+        {"shape":"InvalidInputException"},
         {"shape":"ThrottlingException"}
       ],
       "documentation":"<p>Retrieves a business glossary in Glue Data Catalog by its identifier.</p>"
@@ -2506,6 +2508,7 @@
         {"shape":"AccessDeniedException"},
         {"shape":"EntityNotFoundException"},
         {"shape":"InternalServiceException"},
+        {"shape":"InvalidInputException"},
         {"shape":"ThrottlingException"}
       ],
       "documentation":"<p>Retrieves a glossary term in Glue Data Catalog by its identifier.</p>"
@@ -2664,6 +2667,24 @@
         {"shape":"OperationTimeoutException"}
       ],
       "documentation":"<p>Retrieves all current job definitions.</p>"
+    },
+    "GetLineageNode":{
+      "name":"GetLineageNode",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"GetLineageNodeRequest"},
+      "output":{"shape":"GetLineageNodeResponse"},
+      "errors":[
+        {"shape":"AccessDeniedException"},
+        {"shape":"EntityNotFoundException"},
+        {"shape":"InternalServiceException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"InvalidInputException"}
+      ],
+      "documentation":"<p>Retrieves a lineage node from the Glue Data Catalog, with the nodes immediately upstream and downstream of it. A node represents one dataset or one run in the lineage graph.</p>",
+      "readonly":true
     },
     "GetMLTaskRun":{
       "name":"GetMLTaskRun",
@@ -3066,6 +3087,23 @@
       ],
       "documentation":"<p>Retrieves the system logs for an interactive session.</p>",
       "readonly":true
+    },
+    "GetSystemTable":{
+      "name":"GetSystemTable",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"GetSystemTableRequest"},
+      "output":{"shape":"GetSystemTableResponse"},
+      "errors":[
+        {"shape":"InvalidInputException"},
+        {"shape":"OperationNotSupportedException"},
+        {"shape":"AccessDeniedException"},
+        {"shape":"OperationTimeoutException"},
+        {"shape":"InternalServiceException"}
+      ],
+      "documentation":"<p>Retrieves the status and configuration of a single Glue system table for the account in the current Region.</p>"
     },
     "GetTable":{
       "name":"GetTable",
@@ -3970,6 +4008,24 @@
       ],
       "documentation":"<p>Modifies a Zero-ETL integration in the caller's account.</p>"
     },
+    "PostLineageEvent":{
+      "name":"PostLineageEvent",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"PostLineageEventRequest"},
+      "output":{"shape":"PostLineageEventResponse"},
+      "errors":[
+        {"shape":"AccessDeniedException"},
+        {"shape":"InternalServiceException"},
+        {"shape":"InvalidInputException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"ConflictException"},
+        {"shape":"ResourceNumberLimitExceededException"}
+      ],
+      "documentation":"<p>Publishes a lineage event to the Glue Data Catalog. The event describes a run and the datasets that it reads and writes. Glue uses the event to build the lineage graph that you retrieve with <code>GetLineageNode</code>.</p>"
+    },
     "PublishDataQualityResultV2":{
       "name":"PublishDataQualityResultV2",
       "http":{
@@ -4006,24 +4062,6 @@
       ],
       "documentation":"<p>Creates or updates an asset in Glue Data Catalog. If the asset already exists, this operation updates it; otherwise, a new asset is created.</p>"
     },
-    "PutAssetType":{
-      "name":"PutAssetType",
-      "http":{
-        "method":"POST",
-        "requestUri":"/"
-      },
-      "input":{"shape":"PutAssetTypeRequest"},
-      "output":{"shape":"PutAssetTypeResponse"},
-      "errors":[
-        {"shape":"AccessDeniedException"},
-        {"shape":"InternalServiceException"},
-        {"shape":"InvalidInputException"},
-        {"shape":"EntityNotFoundException"},
-        {"shape":"ConcurrentModificationException"},
-        {"shape":"ThrottlingException"}
-      ],
-      "documentation":"<p>Creates or updates an asset type in Glue Data Catalog. An asset type defines the structure of assets by specifying which forms they include. If an asset type with the given name already exists, it is updated.</p>"
-    },
     "PutAttachment":{
       "name":"PutAttachment",
       "http":{
@@ -4041,6 +4079,24 @@
         {"shape":"ThrottlingException"}
       ],
       "documentation":"<p>Attaches a form to an asset or an iterable form item in Glue Data Catalog. If an attachment with the same name already exists, it is overwritten.</p>"
+    },
+    "PutCatalogDiscovery":{
+      "name":"PutCatalogDiscovery",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"PutCatalogDiscoveryInput"},
+      "output":{"shape":"PutCatalogDiscoveryOutput"},
+      "errors":[
+        {"shape":"InvalidInputException"},
+        {"shape":"ConflictException"},
+        {"shape":"AccessDeniedException"},
+        {"shape":"InternalServiceException"},
+        {"shape":"ThrottlingException"}
+      ],
+      "documentation":"<p>Turns business context and search on or off for the Glue Data Catalog in your account. Set <code>Mode</code> to <code>OPTED_IN</code> to turn it on, or to <code>OPTED_OUT</code> to turn it off.</p> <p>A call with the mode that is already set has no effect, unless the last change failed. In that case the call runs the change again. If an earlier change is still in progress, the call fails with a <code>ConflictException</code>.</p>",
+      "idempotent":true
     },
     "PutDataCatalogEncryptionSettings":{
       "name":"PutDataCatalogEncryptionSettings",
@@ -4295,7 +4351,7 @@
         {"shape":"InternalServiceException"},
         {"shape":"ThrottlingException"}
       ],
-      "documentation":"<p>Searches for assets in Glue Data Catalog using full-text search, filters, sorting, and aggregations. Returns matching assets with relevance-ranked results.</p>"
+      "documentation":"<p>Searches for assets in Glue Data Catalog using full-text search, filters, and sorting. Returns matching assets with relevance-ranked results.</p>"
     },
     "SearchTables":{
       "name":"SearchTables",
@@ -5259,6 +5315,26 @@
       ],
       "documentation":"<p>Synchronizes a job to the source control repository. This operation takes the job artifacts from the Glue internal stores and makes a commit to the remote repository that is configured on the job.</p> <p>This API supports optional parameters which take in the repository information.</p>"
     },
+    "UpdateSystemTable":{
+      "name":"UpdateSystemTable",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"UpdateSystemTableRequest"},
+      "output":{"shape":"UpdateSystemTableResponse"},
+      "errors":[
+        {"shape":"InvalidInputException"},
+        {"shape":"ConcurrentModificationException"},
+        {"shape":"ResourceNumberLimitExceededException"},
+        {"shape":"OperationNotSupportedException"},
+        {"shape":"AccessDeniedException"},
+        {"shape":"ThrottlingException"},
+        {"shape":"OperationTimeoutException"},
+        {"shape":"InternalServiceException"}
+      ],
+      "documentation":"<p>Updates the status of a single Glue system table for the account in the current Region. Provisioning happens asynchronously; use <code>GetSystemTable</code> to retrieve the resulting state of the table.</p>"
+    },
     "UpdateTable":{
       "name":"UpdateTable",
       "http":{
@@ -5809,7 +5885,11 @@
       "max":2048,
       "min":20
     },
-    "AssetDescription":{"type":"string"},
+    "AssetDescription":{
+      "type":"string",
+      "max":2048,
+      "min":0
+    },
     "AssetFormEntry":{
       "type":"structure",
       "members":{
@@ -5824,7 +5904,30 @@
       },
       "documentation":"<p>A form on an asset, consisting of the form type identifier and its JSON content.</p>"
     },
-    "AssetFormKey":{"type":"string"},
+    "AssetFormInput":{
+      "type":"structure",
+      "members":{
+        "FormTypeIdentifier":{
+          "shape":"FormTypeId",
+          "documentation":"<p>The identifier of the form type that defines this form's schema. This field is required.</p>"
+        },
+        "Content":{
+          "shape":"FormContent",
+          "documentation":"<p>The JSON content of the form, conforming to the schema of the specified form type.</p>"
+        }
+      },
+      "documentation":"<p>A form to set on an asset, consisting of the form type identifier and its JSON content.</p>"
+    },
+    "AssetFormInputMap":{
+      "type":"map",
+      "key":{"shape":"AssetFormKey"},
+      "value":{"shape":"AssetFormInput"}
+    },
+    "AssetFormKey":{
+      "type":"string",
+      "max":128,
+      "min":1
+    },
     "AssetFormMap":{
       "type":"map",
       "key":{"shape":"AssetFormKey"},
@@ -5836,30 +5939,31 @@
       "min":1,
       "pattern":"[a-zA-Z0-9\\-\\:\\/\\.\\_\\*]+"
     },
-    "AssetName":{"type":"string"},
+    "AssetName":{
+      "type":"string",
+      "max":256,
+      "min":1
+    },
     "AssetTypeFormKey":{
       "type":"string",
       "max":128,
       "min":1,
       "pattern":"^(?![0-9_])\\w+$|^_\\w*[a-zA-Z0-9]\\w*$"
     },
-    "AssetTypeFormReference":{
+    "AssetTypeFormOutput":{
       "type":"structure",
-      "required":["FormTypeIdentifier"],
       "members":{
-        "FormTypeIdentifier":{
+        "FormTypeId":{
           "shape":"FormTypeId",
-          "documentation":"<p>The identifier of the referenced form type.</p>"
+          "documentation":"<p>The identifier of the form type that defines the form's schema.</p>"
         }
       },
-      "documentation":"<p>A reference to a form type that is included in an asset type.</p>"
+      "documentation":"<p>A form that is included in an asset type, identified by the form type that defines its schema.</p>"
     },
-    "AssetTypeFormsMap":{
+    "AssetTypeFormOutputMap":{
       "type":"map",
       "key":{"shape":"AssetTypeFormKey"},
-      "value":{"shape":"AssetTypeFormReference"},
-      "max":100,
-      "min":1
+      "value":{"shape":"AssetTypeFormOutput"}
     },
     "AssetTypeId":{
       "type":"string",
@@ -5884,11 +5988,60 @@
       "type":"list",
       "member":{"shape":"AssetTypeItem"}
     },
+    "AssetTypeMaxResults":{
+      "type":"integer",
+      "box":true,
+      "max":100,
+      "min":1
+    },
     "AssetTypeName":{
       "type":"string",
       "max":128,
       "min":1,
       "pattern":"^(?![0-9_])\\w+$|^_\\w*[a-zA-Z0-9]\\w*$"
+    },
+    "AssetsExport":{
+      "type":"structure",
+      "members":{
+        "S3TablesExport":{
+          "shape":"ExportSetting",
+          "documentation":"<p>Whether asset metadata is exported to S3 Tables. Valid values are <code>ENABLED</code> and <code>DISABLED</code>.</p>"
+        }
+      },
+      "documentation":"<p>The export setting for asset metadata.</p>"
+    },
+    "AssetsExportResult":{
+      "type":"structure",
+      "members":{
+        "S3TablesExport":{
+          "shape":"ExportSetting",
+          "documentation":"<p>Whether asset metadata is exported to S3 Tables. Valid values are <code>ENABLED</code> and <code>DISABLED</code>.</p>"
+        },
+        "S3TablesExportState":{
+          "shape":"S3TablesExportState",
+          "documentation":"<p>The current state of the asset metadata export to S3 Tables.</p>"
+        }
+      },
+      "documentation":"<p>The export setting and current export state for asset metadata.</p>"
+    },
+    "AssetsSyncConfiguration":{
+      "type":"structure",
+      "required":["Status"],
+      "members":{
+        "Status":{
+          "shape":"SyncStatus",
+          "documentation":"<p>Whether assets synchronization is <code>ENABLED</code> or <code>DISABLED</code>.</p>"
+        },
+        "RefreshIntervalMinutes":{
+          "shape":"SyncRefreshIntervalMinutes",
+          "documentation":"<p>How often assets are synchronized, in minutes. The minimum is 1440 (one day) and the maximum is 10080 (seven days).</p>"
+        },
+        "ManagedCrawlerDetails":{
+          "shape":"ManagedCrawlerDetails",
+          "documentation":"<p>Details of the managed crawler that performs assets synchronization.</p>"
+        }
+      },
+      "documentation":"<p>Configuration for synchronizing assets from the external data source.</p>"
     },
     "AssociateGlossaryTermsRequest":{
       "type":"structure",
@@ -5923,7 +6076,7 @@
     "AssociateGlossaryTermsResponse":{
       "type":"structure",
       "members":{
-        "AssetIdentifier":{
+        "AssetId":{
           "shape":"AssetId",
           "documentation":"<p>The unique identifier of the asset.</p>"
         },
@@ -5931,12 +6084,12 @@
           "shape":"IterableFormName",
           "documentation":"<p>The name of the iterable form, if the association targets an item.</p>"
         },
-        "ItemIdentifier":{
-          "shape":"ItemIdentifier",
+        "ItemId":{
+          "shape":"ItemId",
           "documentation":"<p>The identifier of the item within the iterable form, if applicable.</p>"
         },
         "GlossaryTerms":{
-          "shape":"GlossaryTermIdList",
+          "shape":"GlossaryTermIdOutputList",
           "documentation":"<p>The glossary terms now associated with the asset.</p>"
         }
       }
@@ -6064,6 +6217,10 @@
           "shape":"KmsKeyArn",
           "documentation":"<p>The Amazon Resource Name (ARN) of the KMS key used to encrypt sensitive authentication information. This key is used to protect credentials and other sensitive data stored within the authentication configuration.</p>"
         },
+        "CredentialBrokerProperties":{
+          "shape":"CredentialBrokerProperties",
+          "documentation":"<p>Credential broker settings used to obtain OAuth tokens for this connection.</p>"
+        },
         "OAuth2Properties":{
           "shape":"OAuth2Properties",
           "documentation":"<p>The properties for OAuth2 authentication.</p>"
@@ -6089,6 +6246,10 @@
         "KmsKeyArn":{
           "shape":"KmsKeyArn",
           "documentation":"<p>The ARN of the KMS key used to encrypt the connection. Only taken an as input in the request and stored in the Secret Manager.</p>"
+        },
+        "CredentialBrokerProperties":{
+          "shape":"CredentialBrokerProperties",
+          "documentation":"<p>Credential broker settings used to obtain OAuth tokens for this connection.</p>"
         },
         "BasicAuthenticationCredentials":{
           "shape":"BasicAuthenticationCredentials",
@@ -7543,6 +7704,41 @@
         }
       },
       "documentation":"<p>Specifies a Delta Lake data source that is registered in the Glue Data Catalog.</p>"
+    },
+    "CatalogDiscoveryError":{
+      "type":"structure",
+      "members":{
+        "ErrorCode":{
+          "shape":"CatalogDiscoveryErrorCode",
+          "documentation":"<p>The code that identifies the problem.</p>"
+        },
+        "ErrorMessage":{
+          "shape":"CatalogDiscoveryErrorMessage",
+          "documentation":"<p>A description of the problem.</p>"
+        }
+      },
+      "documentation":"<p>A problem with a change to the catalog discovery mode.</p>"
+    },
+    "CatalogDiscoveryErrorCode":{
+      "type":"string",
+      "max":128
+    },
+    "CatalogDiscoveryErrorMessage":{
+      "type":"string",
+      "max":1024
+    },
+    "CatalogDiscoveryErrors":{
+      "type":"list",
+      "member":{"shape":"CatalogDiscoveryError"},
+      "max":25
+    },
+    "CatalogDiscoveryMode":{
+      "type":"string",
+      "documentation":"<p>Whether business context and search is turned on for a Data Catalog.</p>",
+      "enum":[
+        "OPTED_IN",
+        "OPTED_OUT"
+      ]
     },
     "CatalogEncryptionMode":{
       "type":"string",
@@ -9121,6 +9317,11 @@
       "min":1,
       "pattern":"[a-zA-Z0-9_.-]+"
     },
+    "ConfigurationKey":{
+      "type":"string",
+      "max":1024,
+      "min":1
+    },
     "ConfigurationMap":{
       "type":"map",
       "key":{"shape":"NameString"},
@@ -9154,6 +9355,11 @@
         "catalog",
         "table"
       ]
+    },
+    "ConfigurationValue":{
+      "type":"string",
+      "max":16384,
+      "min":1
     },
     "ConflictException":{
       "type":"structure",
@@ -10022,7 +10228,7 @@
           "documentation":"<p>The date and time on which the crawl ended.</p>"
         },
         "Summary":{
-          "shape":"NameString",
+          "shape":"CrawlerHistorySummary",
           "documentation":"<p>A run summary for the specific crawl in JSON. Contains the catalog tables and partitions that were added, updated, or deleted.</p>"
         },
         "ErrorMessage":{
@@ -10060,6 +10266,12 @@
         "FAILED",
         "STOPPED"
       ]
+    },
+    "CrawlerHistorySummary":{
+      "type":"string",
+      "max":1024,
+      "min":1,
+      "pattern":"[\\u0020-\\uD7FF\\uE000-\\uFFFD\\uD800\\uDC00-\\uDBFF\\uDFFF\\t]*"
     },
     "CrawlerLineageSettings":{
       "type":"string",
@@ -10106,6 +10318,18 @@
         "TablesDeleted":{
           "shape":"NonNegativeInteger",
           "documentation":"<p>The number of tables deleted by this crawler.</p>"
+        },
+        "AssetsCreated":{
+          "shape":"NonNegativeInteger",
+          "documentation":"<p>The number of assets created by this crawler.</p>"
+        },
+        "AssetsUpdated":{
+          "shape":"NonNegativeInteger",
+          "documentation":"<p>The number of assets updated by this crawler.</p>"
+        },
+        "AssetsDeleted":{
+          "shape":"NonNegativeInteger",
+          "documentation":"<p>The number of assets deleted by this crawler.</p>"
         }
       },
       "documentation":"<p>Metrics for a specified crawler.</p>"
@@ -10140,6 +10364,14 @@
       },
       "documentation":"<p>The specified crawler is not running.</p>",
       "exception":true
+    },
+    "CrawlerProvisioningStatus":{
+      "type":"string",
+      "enum":[
+        "PROVISIONING",
+        "PROVISIONED",
+        "FAILED"
+      ]
     },
     "CrawlerRunningException":{
       "type":"structure",
@@ -10210,6 +10442,10 @@
         "HudiTargets":{
           "shape":"HudiTargetList",
           "documentation":"<p>Specifies Apache Hudi data store targets.</p>"
+        },
+        "LineageTargets":{
+          "shape":"LineageTargetList",
+          "documentation":"<p>Specifies lineage targets.</p>"
         }
       },
       "documentation":"<p>Specifies data stores to crawl.</p>"
@@ -10916,11 +11152,11 @@
           "documentation":"<p>The name of the glossary term.</p>"
         },
         "ShortDescription":{
-          "shape":"GlossaryShortDescription",
+          "shape":"GlossaryTermShortDescription",
           "documentation":"<p>A short description of the glossary term.</p>"
         },
         "LongDescription":{
-          "shape":"GlossaryLongDescription",
+          "shape":"GlossaryTermLongDescription",
           "documentation":"<p>A long description of the glossary term.</p>"
         },
         "ClientToken":{
@@ -10946,11 +11182,11 @@
           "documentation":"<p>The name of the glossary term.</p>"
         },
         "ShortDescription":{
-          "shape":"GlossaryShortDescription",
+          "shape":"GlossaryTermShortDescription",
           "documentation":"<p>The short description of the glossary term.</p>"
         },
         "LongDescription":{
-          "shape":"GlossaryLongDescription",
+          "shape":"GlossaryTermLongDescription",
           "documentation":"<p>The long description of the glossary term.</p>"
         }
       }
@@ -11309,7 +11545,7 @@
         },
         "GlueVersion":{
           "shape":"GlueVersionString",
-          "documentation":"<p>In Spark jobs, <code>GlueVersion</code> determines the versions of Apache Spark and Python that Glue available in a job. The Python version indicates the version supported for jobs of type Spark. </p> <p>Ray jobs should set <code>GlueVersion</code> to <code>4.0</code> or greater. However, the versions of Ray, Python and additional libraries available in your Ray job are determined by the <code>Runtime</code> parameter of the Job command.</p> <p>For more information about the available Glue versions and corresponding Spark and Python versions, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/add-job.html\">Glue version</a> in the developer guide.</p> <p>Jobs that are created without specifying a Glue version default to Glue 5.1.</p>"
+          "documentation":"<p>In Spark jobs, <code>GlueVersion</code> determines the versions of Apache Spark and Python that Glue available in a job. The Python version indicates the version supported for jobs of type Spark. </p> <p>Ray jobs should set <code>GlueVersion</code> to <code>4.0</code> or greater. However, the versions of Ray, Python and additional libraries available in your Ray job are determined by the <code>Runtime</code> parameter of the Job command.</p> <p>For more information about the available Glue versions and corresponding Spark and Python versions, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/add-job.html\">Glue version</a> in the developer guide.</p> <p>Jobs that are created without specifying a Glue version default to Glue 6.0.</p> <p>Set <code>GlueVersion</code> to <code>auto</code> to turn on automatic version upgrades for the job. For more information, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/auto-version-upgrades.html\">Automatic version upgrades for Glue jobs</a> in the developer guide. For the job requirements, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/auto-version-upgrades.html#auto-version-upgrades-before-you-start\">Before you start</a>.</p>"
         },
         "NumberOfWorkers":{
           "shape":"NullableInteger",
@@ -12028,6 +12264,24 @@
     },
     "CreatedAt":{"type":"timestamp"},
     "CreatedTimestamp":{"type":"string"},
+    "CredentialBrokerProperties":{
+      "type":"structure",
+      "members":{
+        "CredentialProviderArn":{
+          "shape":"CredentialProviderArn",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the credential broker OAuth credential provider used to obtain credentials for this connection.</p>"
+        },
+        "OAuth2GrantType":{
+          "shape":"OAuth2GrantType",
+          "documentation":"<p>The OAuth2 grant type the credential broker uses to obtain tokens. Must be one of <code>CLIENT_CREDENTIALS</code>, <code>TOKEN_EXCHANGE</code>, <code>JWT_BEARER</code>, or <code>AUTHORIZATION_CODE</code>.</p>"
+        },
+        "Scopes":{
+          "shape":"Scopes",
+          "documentation":"<p>The list of OAuth scopes requested from the credential broker. If omitted, the credential provider's default scopes are used.</p>"
+        }
+      },
+      "documentation":"<p>Credential broker settings used to obtain OAuth tokens for a connection.</p>"
+    },
     "CredentialKey":{
       "type":"string",
       "max":128,
@@ -12038,6 +12292,10 @@
       "key":{"shape":"CredentialKey"},
       "value":{"shape":"CredentialValue"},
       "sensitive":true
+    },
+    "CredentialProviderArn":{
+      "type":"string",
+      "pattern":"^arn:aws[a-z0-9-]*:credentialbroker:[a-z0-9-]{1,64}:[0-9]{12}:credentialproviderpool/[a-z0-9]{1,64}/credentialprovider/[a-z0-9]{1,64}$"
     },
     "CredentialValue":{
       "type":"string",
@@ -12833,6 +13091,30 @@
         "ON_DEMAND",
         "EVALUATION_CONFIG"
       ]
+    },
+    "DataQualityExport":{
+      "type":"structure",
+      "members":{
+        "S3TablesExport":{
+          "shape":"ExportSetting",
+          "documentation":"<p>Whether data quality results are exported to S3 Tables. Valid values are <code>ENABLED</code> and <code>DISABLED</code>.</p>"
+        }
+      },
+      "documentation":"<p>The export setting for data quality results.</p>"
+    },
+    "DataQualityExportResult":{
+      "type":"structure",
+      "members":{
+        "S3TablesExport":{
+          "shape":"ExportSetting",
+          "documentation":"<p>Whether data quality results are exported to S3 Tables. Valid values are <code>ENABLED</code> and <code>DISABLED</code>.</p>"
+        },
+        "S3TablesExportState":{
+          "shape":"S3TablesExportState",
+          "documentation":"<p>The current state of the data quality results export to S3 Tables. Data quality results are exported as they are produced, so this export has no <code>ENABLING</code> state.</p>"
+        }
+      },
+      "documentation":"<p>The export setting and current export state for data quality results.</p>"
     },
     "DataQualityFlagsEnabled":{
       "type":"map",
@@ -13917,20 +14199,6 @@
       "type":"structure",
       "members":{}
     },
-    "DeleteAssetTypeRequest":{
-      "type":"structure",
-      "required":["Identifier"],
-      "members":{
-        "Identifier":{
-          "shape":"AssetTypeId",
-          "documentation":"<p>The identifier of the asset type to delete.</p>"
-        }
-      }
-    },
-    "DeleteAssetTypeResponse":{
-      "type":"structure",
-      "members":{}
-    },
     "DeleteAttachmentRequest":{
       "type":"structure",
       "required":[
@@ -13959,7 +14227,7 @@
     "DeleteAttachmentResponse":{
       "type":"structure",
       "members":{
-        "AssetIdentifier":{
+        "AssetId":{
           "shape":"AssetId",
           "documentation":"<p>The unique identifier of the asset.</p>"
         },
@@ -13967,9 +14235,13 @@
           "shape":"IterableFormName",
           "documentation":"<p>The name of the iterable form, if the deletion targets an item.</p>"
         },
-        "ItemIdentifier":{
-          "shape":"ItemIdentifier",
+        "ItemId":{
+          "shape":"ItemId",
           "documentation":"<p>The identifier of the item within the iterable form, if applicable.</p>"
+        },
+        "AttachmentName":{
+          "shape":"AttachmentName",
+          "documentation":"<p>The name of the attachment that was deleted.</p>"
         }
       }
     },
@@ -15317,7 +15589,7 @@
     "DisassociateGlossaryTermsResponse":{
       "type":"structure",
       "members":{
-        "AssetIdentifier":{
+        "AssetId":{
           "shape":"AssetId",
           "documentation":"<p>The unique identifier of the asset.</p>"
         },
@@ -15325,12 +15597,12 @@
           "shape":"IterableFormName",
           "documentation":"<p>The name of the iterable form, if the disassociation targets an item.</p>"
         },
-        "ItemIdentifier":{
-          "shape":"ItemIdentifier",
+        "ItemId":{
+          "shape":"ItemId",
           "documentation":"<p>The identifier of the item within the iterable form, if applicable.</p>"
         },
         "GlossaryTerms":{
-          "shape":"GlossaryTermIdList",
+          "shape":"GlossaryTermIdOutputList",
           "documentation":"<p>The remaining glossary terms associated with the asset.</p>"
         }
       }
@@ -16055,6 +16327,10 @@
         "ConnectionType":{
           "shape":"NameString",
           "documentation":"<p>The type of connection used to access the federated catalog, specifying the protocol or method for connection to the external data source.</p>"
+        },
+        "SyncConfiguration":{
+          "shape":"SyncConfiguration",
+          "documentation":"<p>Configuration for synchronizing assets and lineage from the external data source into the federated catalog.</p>"
         }
       },
       "documentation":"<p>A catalog that points to an entity outside the Glue Data Catalog.</p>"
@@ -16651,10 +16927,13 @@
       "documentation":"<p>Specifies configuration properties for a Find Matches task run.</p>"
     },
     "FormContent":{"type":"string"},
+    "FormOutputContent":{"type":"string"},
+    "FormOutputTypeName":{"type":"string"},
     "FormTypeId":{
       "type":"string",
       "max":256,
-      "min":1
+      "min":1,
+      "pattern":"^(?![\\.:])([\\w.]+(::))?[A-Z]\\w*$"
     },
     "FormTypeItem":{
       "type":"structure",
@@ -16666,6 +16945,10 @@
         "Name":{
           "shape":"FormTypeName",
           "documentation":"<p>The name of the form type.</p>"
+        },
+        "UpdatedAt":{
+          "shape":"UpdatedAt",
+          "documentation":"<p>The timestamp at which the form type was last updated. This value is not returned for built-in form types.</p>"
         }
       },
       "documentation":"<p>A summary of a form type.</p>"
@@ -16673,6 +16956,12 @@
     "FormTypeItemList":{
       "type":"list",
       "member":{"shape":"FormTypeItem"}
+    },
+    "FormTypeMaxResults":{
+      "type":"integer",
+      "box":true,
+      "max":100,
+      "min":1
     },
     "FormTypeName":{
       "type":"string",
@@ -16761,7 +17050,7 @@
           "documentation":"<p>The identifier of the asset type for this asset.</p>"
         },
         "GlossaryTerms":{
-          "shape":"GlossaryTermIdList",
+          "shape":"GlossaryTermIdOutputList",
           "documentation":"<p>The identifiers of the glossary terms associated with the asset.</p>"
         },
         "Forms":{
@@ -16801,7 +17090,7 @@
           "documentation":"<p>The name of the asset type.</p>"
         },
         "Forms":{
-          "shape":"AssetTypeFormsMap",
+          "shape":"AssetTypeFormOutputMap",
           "documentation":"<p>The forms that make up the asset type, keyed by form name.</p>"
         }
       }
@@ -16889,6 +17178,24 @@
           "documentation":"<p>A continuation token, if not all blueprint runs have been returned.</p>"
         }
       }
+    },
+    "GetCatalogDiscoveryInput":{
+      "type":"structure",
+      "members":{}
+    },
+    "GetCatalogDiscoveryOutput":{
+      "type":"structure",
+      "members":{
+        "Mode":{
+          "shape":"CatalogDiscoveryMode",
+          "documentation":"<p>Whether business context and search is turned on for the Data Catalog. Valid values are <code>OPTED_IN</code> and <code>OPTED_OUT</code>.</p>"
+        },
+        "Errors":{
+          "shape":"CatalogDiscoveryErrors",
+          "documentation":"<p>The problems with the last change to the catalog discovery mode. This includes the work that Glue runs in the background after the change. The list is empty when nothing failed.</p>"
+        }
+      },
+      "documentation":"<p>The catalog discovery mode returned by the <code>GetCatalogDiscovery</code> operation.</p>"
     },
     "GetCatalogImportStatusRequest":{
       "type":"structure",
@@ -17440,22 +17747,6 @@
     "GetDataCatalogExportConfigurationOutput":{
       "type":"structure",
       "members":{
-        "ExportSetting":{
-          "shape":"ExportSetting",
-          "documentation":"<p>The export setting for the data catalog. Valid values are <code>ENABLED</code> and <code>DISABLED</code>.</p>"
-        },
-        "Status":{
-          "shape":"ExportStatus",
-          "documentation":"<p>The current status of the export. Valid values are <code>ENABLING</code>, <code>ENABLED</code>, <code>DISABLING</code>, <code>DISABLED</code>, and <code>FAILED</code>.</p>"
-        },
-        "EncryptionConfiguration":{
-          "shape":"ExportEncryptionConfiguration",
-          "documentation":"<p>The encryption configuration for the exported data.</p>"
-        },
-        "S3TableBucketArn":{
-          "shape":"S3TableBucketArn",
-          "documentation":"<p>The ARN of the S3 Tables bucket where catalog metadata is exported.</p>"
-        },
         "CreatedAt":{
           "shape":"CreatedAt",
           "documentation":"<p>The timestamp at which the export configuration was created.</p>"
@@ -17463,6 +17754,22 @@
         "UpdatedAt":{
           "shape":"UpdatedAt",
           "documentation":"<p>The timestamp at which the export configuration was last updated.</p>"
+        },
+        "S3TablesConfiguration":{
+          "shape":"S3TablesConfigurationResult",
+          "documentation":"<p>The S3 Tables configuration for the export, including the table bucket that holds the exported catalog metadata and its encryption configuration.</p>"
+        },
+        "Assets":{
+          "shape":"AssetsExportResult",
+          "documentation":"<p>The export setting and current export state for asset metadata.</p>"
+        },
+        "Lineage":{
+          "shape":"LineageExportResult",
+          "documentation":"<p>The export setting and current export state for lineage events.</p>"
+        },
+        "DataQuality":{
+          "shape":"DataQualityExportResult",
+          "documentation":"<p>The export setting and current export state for data quality results.</p>"
         }
       },
       "documentation":"<p>The export configuration returned by the <code>GetDataCatalogExportConfiguration</code> operation.</p>"
@@ -18208,6 +18515,10 @@
         "Schema":{
           "shape":"FormTypeSchema",
           "documentation":"<p>The Smithy IDL schema of the form type.</p>"
+        },
+        "UpdatedAt":{
+          "shape":"UpdatedAt",
+          "documentation":"<p>The timestamp at which the form type was last updated. This value is not returned for built-in form types.</p>"
         }
       }
     },
@@ -18235,6 +18546,14 @@
         "Description":{
           "shape":"MetadataDescription",
           "documentation":"<p>The description of the glossary.</p>"
+        },
+        "CreatedAt":{
+          "shape":"CreatedAt",
+          "documentation":"<p>The timestamp at which the glossary was created.</p>"
+        },
+        "UpdatedAt":{
+          "shape":"UpdatedAt",
+          "documentation":"<p>The timestamp at which the glossary was last updated.</p>"
         }
       }
     },
@@ -18264,12 +18583,20 @@
           "documentation":"<p>The name of the glossary term.</p>"
         },
         "ShortDescription":{
-          "shape":"GlossaryShortDescription",
+          "shape":"GlossaryTermShortDescription",
           "documentation":"<p>The short description of the glossary term.</p>"
         },
         "LongDescription":{
-          "shape":"GlossaryLongDescription",
+          "shape":"GlossaryTermLongDescription",
           "documentation":"<p>The long description of the glossary term.</p>"
+        },
+        "CreatedAt":{
+          "shape":"CreatedAt",
+          "documentation":"<p>The timestamp at which the glossary term was created.</p>"
+        },
+        "UpdatedAt":{
+          "shape":"UpdatedAt",
+          "documentation":"<p>The timestamp at which the glossary term was last updated.</p>"
         }
       }
     },
@@ -18524,7 +18851,7 @@
         },
         "autoUpgradeEvaluationSummary":{
           "shape":"String",
-          "documentation":"<p>The Amazon S3 URI of the terminal-state evaluation summary, available once the analysis reaches a terminal status (<code>SUCCEEDED</code> or <code>FAILED</code>).</p>"
+          "documentation":"<p>A presigned URL for downloading the auto upgrade evaluation summary for the analysis. Available once the analysis reaches a terminal status (<code>SUCCEEDED</code> or <code>FAILED</code>). The URL expires after 1 hour. Calling <code>GetJobUpgradeAnalysis</code> again returns a new URL.</p>"
         },
         "errorMessage":{
           "shape":"String",
@@ -18532,7 +18859,7 @@
         },
         "autoUpgradeEligibilitySummary":{
           "shape":"String",
-          "documentation":"<p>The Amazon S3 URI of the consent report summarizing upgrade assessment findings. Populated when the analysis reaches <code>WAITING_FOR_CONSENT</code> and remains available in all subsequent states.</p>"
+          "documentation":"<p>A presigned URL for downloading the auto upgrade eligibility summary, which lists the compatibility results for the job. Available once the analysis reaches <code>WAITING_FOR_CONSENT</code> and in all subsequent states. The URL expires after 1 hour. Calling <code>GetJobUpgradeAnalysis</code> again returns a new URL.</p>"
         }
       }
     },
@@ -18561,6 +18888,62 @@
           "documentation":"<p>A continuation token, if not all job definitions have yet been returned.</p>"
         }
       }
+    },
+    "GetLineageNodeRequest":{
+      "type":"structure",
+      "required":["Identifier"],
+      "members":{
+        "Identifier":{
+          "shape":"LineageNodeIdentifier",
+          "documentation":"<p>The identifier of the lineage node that you want to get. Both a lineage node identifier and the <code>SourceIdentifier</code> of the lineage node are supported.</p>"
+        }
+      }
+    },
+    "GetLineageNodeResponse":{
+      "type":"structure",
+      "required":[
+        "Id",
+        "TypeName"
+      ],
+      "members":{
+        "Id":{
+          "shape":"LineageNodeId",
+          "documentation":"<p>The ID of the lineage node.</p>"
+        },
+        "TypeName":{
+          "shape":"LineageNodeTypeName",
+          "documentation":"<p>The name of the type of the specified lineage node.</p>"
+        },
+        "SourceIdentifier":{
+          "shape":"LineageNodeSourceIdentifier",
+          "documentation":"<p>The source identifier of the lineage node, such as the ARN of a Data Catalog table.</p>"
+        },
+        "EventTimestamp":{
+          "shape":"LineageEventTimestamp",
+          "documentation":"<p>The timestamp of the event described in the lineage node.</p>"
+        },
+        "Name":{
+          "shape":"LineageNodeName",
+          "documentation":"<p>The name of the lineage node.</p>"
+        },
+        "Description":{
+          "shape":"MetadataDescription",
+          "documentation":"<p>The description of the lineage node.</p>"
+        },
+        "UpstreamNodes":{
+          "shape":"LineageNodeReferenceList",
+          "documentation":"<p>The upstream nodes of the specified lineage node.</p>"
+        },
+        "DownstreamNodes":{
+          "shape":"LineageNodeReferenceList",
+          "documentation":"<p>The downstream nodes of the specified lineage node.</p>"
+        },
+        "FormsOutput":{
+          "shape":"LineageFormList",
+          "documentation":"<p>The metadata of the specified lineage node, as a list of forms.</p>"
+        }
+      },
+      "documentation":"<p>The lineage node returned by the <code>GetLineageNode</code> operation.</p>"
     },
     "GetMLTaskRunRequest":{
       "type":"structure",
@@ -19483,6 +19866,45 @@
         }
       }
     },
+    "GetSystemTableRequest":{
+      "type":"structure",
+      "required":["SystemTableType"],
+      "members":{
+        "SystemTableType":{
+          "shape":"SystemTableType",
+          "documentation":"<p>The type of the system table to retrieve. Valid values are <code>GLUE_JOB_RUNS</code> and <code>GLUE_SESSIONS</code>.</p>"
+        }
+      }
+    },
+    "GetSystemTableResponse":{
+      "type":"structure",
+      "members":{
+        "SystemTableType":{
+          "shape":"SystemTableType",
+          "documentation":"<p>The type of the system table.</p>"
+        },
+        "Status":{
+          "shape":"GenericString",
+          "documentation":"<p>The current status of the system table. Valid values are:</p> <ul> <li> <p> <code>ENABLED</code> – The table has been enabled, but provisioning has not yet started.</p> </li> <li> <p> <code>IN_PROGRESS</code> – The table is being provisioned.</p> </li> <li> <p> <code>ACTIVE</code> – The table is provisioned and data is being published to it.</p> </li> <li> <p> <code>FAILED</code> – Provisioning failed. See <code>StatusDetails</code> for the reason.</p> </li> <li> <p> <code>INACTIVE</code> – The table is no longer receiving data.</p> </li> </ul>"
+        },
+        "TableArn":{
+          "shape":"ArnString",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the system table. This field is not returned until the table has been provisioned.</p>"
+        },
+        "StatusDetails":{
+          "shape":"GenericString",
+          "documentation":"<p>Additional details about the status of the system table, such as the reason for a <code>FAILED</code> status.</p>"
+        },
+        "EncryptionConfiguration":{
+          "shape":"SystemTableEncryptionConfiguration",
+          "documentation":"<p>The encryption configuration of the system table.</p>"
+        },
+        "AdditionalConfiguration":{
+          "shape":"SystemTablesConfigurationMap",
+          "documentation":"<p>A map of additional configuration properties for the system table.</p>"
+        }
+      }
+    },
     "GetTableOptimizerRequest":{
       "type":"structure",
       "required":[
@@ -20249,7 +20671,12 @@
         }
       }
     },
-    "GlossaryId":{"type":"string"},
+    "GlossaryId":{
+      "type":"string",
+      "max":36,
+      "min":1,
+      "pattern":"^[a-z0-9]+$"
+    },
     "GlossaryItem":{
       "type":"structure",
       "members":{
@@ -20264,6 +20691,14 @@
         "Description":{
           "shape":"MetadataDescription",
           "documentation":"<p>The description of the glossary.</p>"
+        },
+        "CreatedAt":{
+          "shape":"CreatedAt",
+          "documentation":"<p>The timestamp at which the glossary was created.</p>"
+        },
+        "UpdatedAt":{
+          "shape":"UpdatedAt",
+          "documentation":"<p>The timestamp at which the glossary was last updated.</p>"
         }
       },
       "documentation":"<p>A summary of a business glossary.</p>"
@@ -20272,9 +20707,10 @@
       "type":"list",
       "member":{"shape":"GlossaryItem"}
     },
-    "GlossaryLongDescription":{
-      "type":"string",
-      "max":4096,
+    "GlossaryMaxResults":{
+      "type":"integer",
+      "box":true,
+      "max":100,
       "min":1
     },
     "GlossaryName":{
@@ -20282,17 +20718,21 @@
       "max":256,
       "min":1
     },
-    "GlossaryShortDescription":{
+    "GlossaryTermId":{
       "type":"string",
-      "max":1024,
-      "min":1
+      "max":36,
+      "min":1,
+      "pattern":"^[a-z0-9]+$"
     },
-    "GlossaryTermId":{"type":"string"},
     "GlossaryTermIdList":{
       "type":"list",
       "member":{"shape":"GlossaryTermId"},
       "max":10,
       "min":1
+    },
+    "GlossaryTermIdOutputList":{
+      "type":"list",
+      "member":{"shape":"GlossaryTermId"}
     },
     "GlossaryTermItem":{
       "type":"structure",
@@ -20306,8 +20746,16 @@
           "documentation":"<p>The name of the glossary term.</p>"
         },
         "ShortDescription":{
-          "shape":"GlossaryShortDescription",
+          "shape":"GlossaryTermShortDescription",
           "documentation":"<p>The short description of the glossary term.</p>"
+        },
+        "CreatedAt":{
+          "shape":"CreatedAt",
+          "documentation":"<p>The timestamp at which the glossary term was created.</p>"
+        },
+        "UpdatedAt":{
+          "shape":"UpdatedAt",
+          "documentation":"<p>The timestamp at which the glossary term was last updated.</p>"
         }
       },
       "documentation":"<p>A summary of a glossary term.</p>"
@@ -20316,9 +20764,25 @@
       "type":"list",
       "member":{"shape":"GlossaryTermItem"}
     },
+    "GlossaryTermLongDescription":{
+      "type":"string",
+      "max":4096,
+      "min":1
+    },
+    "GlossaryTermMaxResults":{
+      "type":"integer",
+      "box":true,
+      "max":100,
+      "min":1
+    },
     "GlossaryTermName":{
       "type":"string",
       "max":256,
+      "min":1
+    },
+    "GlossaryTermShortDescription":{
+      "type":"string",
+      "max":1024,
       "min":1
     },
     "GlueEncryptionException":{
@@ -21867,7 +22331,7 @@
       "type":"structure",
       "members":{
         "FormTypeId":{
-          "shape":"FormTypeId",
+          "shape":"IterableFormTypeId",
           "documentation":"<p>The form type identifier of the iterable form (for example, <code>columns</code>), used to retrieve its items via <code>ListIterableForms</code> or <code>BatchGetIterableForms</code>.</p>"
         }
       },
@@ -21885,7 +22349,7 @@
           "documentation":"<p>The name of the item.</p>"
         },
         "GlossaryTerms":{
-          "shape":"GlossaryTermIdList",
+          "shape":"GlossaryTermIdOutputList",
           "documentation":"<p>The identifiers of the glossary terms associated with the item.</p>"
         },
         "Forms":{
@@ -21920,7 +22384,7 @@
           "documentation":"<p>The description of the item.</p>"
         },
         "GlossaryTerms":{
-          "shape":"GlossaryTermIdList",
+          "shape":"GlossaryTermIdOutputList",
           "documentation":"<p>The identifiers of the glossary terms associated with the item.</p>"
         }
       },
@@ -21940,6 +22404,11 @@
       "max":256,
       "min":1,
       "pattern":"^[a-zA-Z][a-zA-Z0-9_]*(::[a-zA-Z][a-zA-Z0-9_]*)?$"
+    },
+    "IterableFormTypeId":{
+      "type":"string",
+      "max":256,
+      "min":1
     },
     "JDBCConnectionType":{
       "type":"string",
@@ -22278,7 +22747,7 @@
         },
         "GlueVersion":{
           "shape":"GlueVersionString",
-          "documentation":"<p>In Spark jobs, <code>GlueVersion</code> determines the versions of Apache Spark and Python that Glue available in a job. The Python version indicates the version supported for jobs of type Spark. </p> <p>Ray jobs should set <code>GlueVersion</code> to <code>4.0</code> or greater. However, the versions of Ray, Python and additional libraries available in your Ray job are determined by the <code>Runtime</code> parameter of the Job command.</p> <p>For more information about the available Glue versions and corresponding Spark and Python versions, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/add-job.html\">Glue version</a> in the developer guide.</p> <p>Jobs that are created without specifying a Glue version default to Glue 5.1.</p>"
+          "documentation":"<p>In Spark jobs, <code>GlueVersion</code> determines the versions of Apache Spark and Python that Glue available in a job. The Python version indicates the version supported for jobs of type Spark. </p> <p>Ray jobs should set <code>GlueVersion</code> to <code>4.0</code> or greater. However, the versions of Ray, Python and additional libraries available in your Ray job are determined by the <code>Runtime</code> parameter of the Job command.</p> <p>For more information about the available Glue versions and corresponding Spark and Python versions, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/add-job.html\">Glue version</a> in the developer guide.</p> <p>Jobs that are created without specifying a Glue version default to Glue 6.0.</p> <p>Set <code>GlueVersion</code> to <code>auto</code> to turn on automatic version upgrades for the job. For more information, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/auto-version-upgrades.html\">Automatic version upgrades for Glue jobs</a> in the developer guide. For the job requirements, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/auto-version-upgrades.html#auto-version-upgrades-before-you-start\">Before you start</a>.</p>"
         },
         "CodeGenConfigurationNodes":{
           "shape":"CodeGenConfigurationNodes",
@@ -22637,7 +23106,7 @@
         },
         "GlueVersion":{
           "shape":"GlueVersionString",
-          "documentation":"<p>In Spark jobs, <code>GlueVersion</code> determines the versions of Apache Spark and Python that Glue available in a job. The Python version indicates the version supported for jobs of type Spark. </p> <p>Ray jobs should set <code>GlueVersion</code> to <code>4.0</code> or greater. However, the versions of Ray, Python and additional libraries available in your Ray job are determined by the <code>Runtime</code> parameter of the Job command.</p> <p>For more information about the available Glue versions and corresponding Spark and Python versions, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/add-job.html\">Glue version</a> in the developer guide.</p> <p>If not provided in the update request, the Glue version retains the value from the existing job definition.</p>"
+          "documentation":"<p>In Spark jobs, <code>GlueVersion</code> determines the versions of Apache Spark and Python that Glue available in a job. The Python version indicates the version supported for jobs of type Spark. </p> <p>Ray jobs should set <code>GlueVersion</code> to <code>4.0</code> or greater. However, the versions of Ray, Python and additional libraries available in your Ray job are determined by the <code>Runtime</code> parameter of the Job command.</p> <p>For more information about the available Glue versions and corresponding Spark and Python versions, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/add-job.html\">Glue version</a> in the developer guide.</p> <p>If not provided in the update request, the Glue version retains the value from the existing job definition.</p> <p>Set <code>GlueVersion</code> to <code>auto</code> to turn on automatic version upgrades for the job. For more information, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/auto-version-upgrades.html\">Automatic version upgrades for Glue jobs</a> in the developer guide. For the job requirements, see <a href=\"https://docs.aws.amazon.com/glue/latest/dg/auto-version-upgrades.html#auto-version-upgrades-before-you-start\">Before you start</a>.</p>"
         },
         "CodeGenConfigurationNodes":{
           "shape":"CodeGenConfigurationNodes",
@@ -23127,11 +23596,131 @@
       },
       "documentation":"<p>Specifies data lineage configuration settings for the crawler.</p>"
     },
+    "LineageEvent":{
+      "type":"string",
+      "max":300000,
+      "sensitive":true
+    },
+    "LineageEventTimestamp":{"type":"timestamp"},
+    "LineageExport":{
+      "type":"structure",
+      "members":{
+        "S3TablesExport":{
+          "shape":"ExportSetting",
+          "documentation":"<p>Whether lineage events are exported to S3 Tables. Valid values are <code>ENABLED</code> and <code>DISABLED</code>.</p>"
+        }
+      },
+      "documentation":"<p>The export setting for lineage events.</p>"
+    },
+    "LineageExportResult":{
+      "type":"structure",
+      "members":{
+        "S3TablesExport":{
+          "shape":"ExportSetting",
+          "documentation":"<p>Whether lineage events are exported to S3 Tables. Valid values are <code>ENABLED</code> and <code>DISABLED</code>.</p>"
+        },
+        "S3TablesExportState":{
+          "shape":"S3TablesExportState",
+          "documentation":"<p>The current state of the lineage events export to S3 Tables.</p>"
+        }
+      },
+      "documentation":"<p>The export setting and current export state for lineage events.</p>"
+    },
+    "LineageForm":{
+      "type":"structure",
+      "members":{
+        "TypeName":{
+          "shape":"FormOutputTypeName",
+          "documentation":"<p>The name of the metadata form type.</p>"
+        },
+        "Content":{
+          "shape":"FormOutputContent",
+          "documentation":"<p>The content of the metadata form, as a JSON string.</p>"
+        }
+      },
+      "documentation":"<p>The details of a metadata form on a lineage node.</p>"
+    },
+    "LineageFormList":{
+      "type":"list",
+      "member":{"shape":"LineageForm"}
+    },
+    "LineageNodeId":{
+      "type":"string",
+      "max":36,
+      "min":1
+    },
+    "LineageNodeIdentifier":{
+      "type":"string",
+      "max":2150,
+      "min":1
+    },
+    "LineageNodeName":{
+      "type":"string",
+      "max":256
+    },
+    "LineageNodeReference":{
+      "type":"structure",
+      "members":{
+        "Id":{
+          "shape":"LineageNodeId",
+          "documentation":"<p>The ID of the referenced lineage node.</p>"
+        }
+      },
+      "documentation":"<p>A reference to a lineage node, returned in the upstream and downstream node lists. Use its ID with <code>GetLineageNode</code> to retrieve the full node.</p>"
+    },
+    "LineageNodeReferenceList":{
+      "type":"list",
+      "member":{"shape":"LineageNodeReference"},
+      "max":250
+    },
+    "LineageNodeSourceIdentifier":{
+      "type":"string",
+      "max":2150
+    },
+    "LineageNodeTypeName":{
+      "type":"string",
+      "max":256,
+      "min":1
+    },
+    "LineageSyncConfiguration":{
+      "type":"structure",
+      "required":["Status"],
+      "members":{
+        "Status":{
+          "shape":"SyncStatus",
+          "documentation":"<p>Whether lineage synchronization is <code>ENABLED</code> or <code>DISABLED</code>.</p>"
+        },
+        "RefreshIntervalMinutes":{
+          "shape":"SyncRefreshIntervalMinutes",
+          "documentation":"<p>How often lineage is synchronized, in minutes. The minimum is 1440 (one day) and the maximum is 10080 (seven days).</p>"
+        },
+        "ManagedCrawlerDetails":{
+          "shape":"ManagedCrawlerDetails",
+          "documentation":"<p>Details of the managed crawler that performs lineage synchronization.</p>"
+        }
+      },
+      "documentation":"<p>Configuration for synchronizing lineage from the external data source.</p>"
+    },
+    "LineageTarget":{
+      "type":"structure",
+      "required":["ConnectionName"],
+      "members":{
+        "ConnectionName":{
+          "shape":"ConnectionName",
+          "documentation":"<p>The name of the connection to use to connect to the lineage source.</p>"
+        }
+      },
+      "documentation":"<p>Specifies a lineage source from which the crawler synchronizes lineage.</p>"
+    },
+    "LineageTargetList":{
+      "type":"list",
+      "member":{"shape":"LineageTarget"}
+    },
     "ListAssetTypesRequest":{
       "type":"structure",
       "members":{
         "MaxResults":{
-          "shape":"PageSize",
+          "shape":"AssetTypeMaxResults",
           "documentation":"<p>The maximum number of results to return in the response.</p>"
         },
         "NextToken":{
@@ -23668,7 +24257,7 @@
       "type":"structure",
       "members":{
         "MaxResults":{
-          "shape":"PageSize",
+          "shape":"FormTypeMaxResults",
           "documentation":"<p>The maximum number of results to return in the response.</p>"
         },
         "NextToken":{
@@ -23695,7 +24284,7 @@
       "type":"structure",
       "members":{
         "MaxResults":{
-          "shape":"PageSize",
+          "shape":"GlossaryMaxResults",
           "documentation":"<p>The maximum number of results to return in the response.</p>"
         },
         "NextToken":{
@@ -23726,7 +24315,7 @@
           "documentation":"<p>The unique identifier of the glossary whose terms to list.</p>"
         },
         "MaxResults":{
-          "shape":"PageSize",
+          "shape":"GlossaryTermMaxResults",
           "documentation":"<p>The maximum number of results to return in the response.</p>"
         },
         "NextToken":{
@@ -24467,6 +25056,25 @@
     "MaintenanceWindow":{
       "type":"string",
       "pattern":"^(Sun|Mon|Tue|Wed|Thu|Fri|Sat):([01]?[0-9]|2[0-3])$"
+    },
+    "ManagedCrawlerDetails":{
+      "type":"structure",
+      "required":["Status"],
+      "members":{
+        "CrawlerArn":{
+          "shape":"ResourceArnString",
+          "documentation":"<p>The ARN of the managed crawler.</p>"
+        },
+        "Status":{
+          "shape":"CrawlerProvisioningStatus",
+          "documentation":"<p>The provisioning status of the managed crawler: <code>PROVISIONING</code>, <code>PROVISIONED</code>, or <code>FAILED</code>.</p>"
+        },
+        "Error":{
+          "shape":"ErrorDetail",
+          "documentation":"<p>The error that occurred when provisioning the managed crawler failed.</p>"
+        }
+      },
+      "documentation":"<p>Details of a crawler that Glue creates and manages to synchronize a federated catalog.</p>"
     },
     "ManyInputs":{
       "type":"list",
@@ -25258,7 +25866,8 @@
         "AUTHORIZATION_CODE",
         "CLIENT_CREDENTIALS",
         "JWT_BEARER",
-        "REFRESH_TOKEN"
+        "REFRESH_TOKEN",
+        "TOKEN_EXCHANGE"
       ]
     },
     "OAuth2Properties":{
@@ -26045,6 +26654,21 @@
       "box":true,
       "min":1
     },
+    "PostLineageEventRequest":{
+      "type":"structure",
+      "required":["Event"],
+      "members":{
+        "Event":{
+          "shape":"LineageEvent",
+          "documentation":"<p>The lineage event that you want to post, in OpenLineage format. Supported event types are run events and dataset events.</p>"
+        }
+      }
+    },
+    "PostLineageEventResponse":{
+      "type":"structure",
+      "members":{},
+      "documentation":"<p>The response of the <code>PostLineageEvent</code> operation. The operation returns no data.</p>"
+    },
     "PostgreSQLCatalogSource":{
       "type":"structure",
       "required":[
@@ -26452,15 +27076,14 @@
     "PutAssetRequest":{
       "type":"structure",
       "required":[
-        "AssetTypeId",
         "Identifier",
         "Name",
         "Forms"
       ],
       "members":{
-        "AssetTypeId":{
+        "AssetTypeIdentifier":{
           "shape":"AssetTypeId",
-          "documentation":"<p>The identifier of the asset type for the asset.</p>"
+          "documentation":"<p>The identifier of the asset type for the asset. This field is required.</p>"
         },
         "Identifier":{
           "shape":"AssetId",
@@ -26475,7 +27098,7 @@
           "documentation":"<p>The description of the asset.</p>"
         },
         "Forms":{
-          "shape":"AssetFormMap",
+          "shape":"AssetFormInputMap",
           "documentation":"<p>The forms to set on the asset, keyed by form name. Each entry specifies the form type and its JSON content.</p>"
         },
         "ClientToken":{
@@ -26489,7 +27112,8 @@
       "type":"structure",
       "required":[
         "Id",
-        "Name"
+        "Name",
+        "AssetTypeId"
       ],
       "members":{
         "Id":{
@@ -26504,6 +27128,10 @@
           "shape":"AssetDescription",
           "documentation":"<p>The description of the asset.</p>"
         },
+        "AssetTypeId":{
+          "shape":"AssetTypeId",
+          "documentation":"<p>The identifier of the asset type for this asset.</p>"
+        },
         "CreatedAt":{
           "shape":"CreatedAt",
           "documentation":"<p>The timestamp at which the asset was created.</p>"
@@ -26514,52 +27142,12 @@
         }
       }
     },
-    "PutAssetTypeRequest":{
-      "type":"structure",
-      "required":[
-        "Name",
-        "Forms"
-      ],
-      "members":{
-        "Name":{
-          "shape":"AssetTypeName",
-          "documentation":"<p>The name of the asset type.</p>"
-        },
-        "Forms":{
-          "shape":"AssetTypeFormsMap",
-          "documentation":"<p>The forms that make up the asset type, keyed by form name. Each entry references the form type that defines the form's schema.</p>"
-        },
-        "ClientToken":{
-          "shape":"HashString",
-          "documentation":"<p>A unique, case-sensitive identifier that you provide to ensure the idempotency of the request.</p>",
-          "idempotencyToken":true
-        }
-      }
-    },
-    "PutAssetTypeResponse":{
-      "type":"structure",
-      "members":{
-        "Id":{
-          "shape":"AssetTypeId",
-          "documentation":"<p>The identifier of the asset type.</p>"
-        },
-        "Name":{
-          "shape":"AssetTypeName",
-          "documentation":"<p>The name of the asset type.</p>"
-        },
-        "Forms":{
-          "shape":"AssetTypeFormsMap",
-          "documentation":"<p>The forms that make up the asset type, keyed by form name.</p>"
-        }
-      }
-    },
     "PutAttachmentRequest":{
       "type":"structure",
       "required":[
         "AssetIdentifier",
         "AttachmentName",
-        "Content",
-        "FormTypeId"
+        "Content"
       ],
       "members":{
         "AssetIdentifier":{
@@ -26582,9 +27170,9 @@
           "shape":"FormContent",
           "documentation":"<p>The JSON content of the form, conforming to the schema of the specified form type.</p>"
         },
-        "FormTypeId":{
+        "FormTypeIdentifier":{
           "shape":"FormTypeId",
-          "documentation":"<p>The identifier of the form type for this attachment.</p>"
+          "documentation":"<p>The identifier of the form type for this attachment. This field is required.</p>"
         },
         "ClientToken":{
           "shape":"HashString",
@@ -26596,7 +27184,7 @@
     "PutAttachmentResponse":{
       "type":"structure",
       "members":{
-        "AssetIdentifier":{
+        "AssetId":{
           "shape":"AssetId",
           "documentation":"<p>The unique identifier of the asset.</p>"
         },
@@ -26604,19 +27192,46 @@
           "shape":"IterableFormName",
           "documentation":"<p>The name of the iterable form, if the attachment targets an item.</p>"
         },
-        "ItemIdentifier":{
-          "shape":"ItemIdentifier",
+        "ItemId":{
+          "shape":"ItemId",
           "documentation":"<p>The identifier of the item within the iterable form, if applicable.</p>"
         },
         "AttachmentName":{
           "shape":"AttachmentName",
           "documentation":"<p>The name of the attachment.</p>"
         },
+        "Content":{
+          "shape":"FormContent",
+          "documentation":"<p>The JSON content of the form that was attached.</p>"
+        },
         "FormTypeId":{
           "shape":"FormTypeId",
           "documentation":"<p>The identifier of the form type for this attachment.</p>"
         }
       }
+    },
+    "PutCatalogDiscoveryInput":{
+      "type":"structure",
+      "members":{
+        "Mode":{
+          "shape":"CatalogDiscoveryMode",
+          "documentation":"<p>The catalog discovery mode to set. Valid values are <code>OPTED_IN</code> and <code>OPTED_OUT</code>. This field is required.</p>"
+        }
+      }
+    },
+    "PutCatalogDiscoveryOutput":{
+      "type":"structure",
+      "members":{
+        "Mode":{
+          "shape":"CatalogDiscoveryMode",
+          "documentation":"<p>The catalog discovery mode that is set.</p>"
+        },
+        "Errors":{
+          "shape":"CatalogDiscoveryErrors",
+          "documentation":"<p>The problems that occurred while Glue set up the change and that you can fix, such as a missing permission. The mode is still set. After you fix a problem, call <code>PutCatalogDiscovery</code> again with the same mode to run the setup again. The list is empty when nothing failed.</p>"
+        }
+      },
+      "documentation":"<p>The catalog discovery mode returned by the <code>PutCatalogDiscovery</code> operation.</p>"
     },
     "PutDataCatalogEncryptionSettingsRequest":{
       "type":"structure",
@@ -26638,33 +27253,48 @@
     },
     "PutDataCatalogExportConfigurationInput":{
       "type":"structure",
-      "required":["ExportSetting"],
       "members":{
-        "ExportSetting":{
-          "shape":"ExportSetting",
-          "documentation":"<p>The export setting for the data catalog. Specify <code>ENABLED</code> to start exporting catalog metadata to S3 Tables, or <code>DISABLED</code> to stop exporting. This field is required.</p>"
-        },
-        "EncryptionConfiguration":{
-          "shape":"ExportEncryptionConfiguration",
-          "documentation":"<p>The encryption configuration for the exported data. If not specified, the default encryption settings are used.</p>"
-        },
         "ClientToken":{
           "shape":"HashString",
           "documentation":"<p>A unique, case-sensitive identifier that you provide to ensure the idempotency of the request.</p>",
           "idempotencyToken":true
+        },
+        "S3TablesConfiguration":{
+          "shape":"S3TablesConfiguration",
+          "documentation":"<p>The S3 Tables configuration for the export. The encryption configuration applies only when Glue creates the table bucket that holds the exported catalog metadata. If not specified, the default encryption settings are used.</p>"
+        },
+        "Assets":{
+          "shape":"AssetsExport",
+          "documentation":"<p>The export setting for asset metadata. Set <code>S3TablesExport</code> to <code>ENABLED</code> to start exporting asset metadata to S3 Tables, or to <code>DISABLED</code> to stop exporting.</p>"
+        },
+        "Lineage":{
+          "shape":"LineageExport",
+          "documentation":"<p>The export setting for lineage events. Set <code>S3TablesExport</code> to <code>ENABLED</code> to start exporting lineage events to the <code>lineage.events</code> table in the same <code>aws-catalog</code> table bucket and with the same encryption configuration as the catalog metadata export, or to <code>DISABLED</code> to stop exporting.</p>"
+        },
+        "DataQuality":{
+          "shape":"DataQualityExport",
+          "documentation":"<p>The export setting for data quality results. Set <code>S3TablesExport</code> to <code>ENABLED</code> to start exporting Glue Data Quality results to tables in the same <code>aws-catalog</code> table bucket and with the same encryption configuration as the catalog metadata export, or to <code>DISABLED</code> to stop exporting. Results produced before the export is enabled are not exported.</p>"
         }
       }
     },
     "PutDataCatalogExportConfigurationOutput":{
       "type":"structure",
       "members":{
-        "ExportSetting":{
-          "shape":"ExportSetting",
-          "documentation":"<p>The export setting for the data catalog.</p>"
+        "S3TablesConfiguration":{
+          "shape":"S3TablesConfiguration",
+          "documentation":"<p>The S3 Tables configuration for the export.</p>"
         },
-        "EncryptionConfiguration":{
-          "shape":"ExportEncryptionConfiguration",
-          "documentation":"<p>The encryption configuration for the exported data.</p>"
+        "Assets":{
+          "shape":"AssetsExport",
+          "documentation":"<p>The export setting for asset metadata.</p>"
+        },
+        "Lineage":{
+          "shape":"LineageExport",
+          "documentation":"<p>The export setting for lineage events.</p>"
+        },
+        "DataQuality":{
+          "shape":"DataQualityExport",
+          "documentation":"<p>The export setting for data quality results.</p>"
         }
       },
       "documentation":"<p>The export configuration returned by the <code>PutDataCatalogExportConfiguration</code> operation.</p>"
@@ -28768,6 +29398,40 @@
       "documentation":"<p>Specifies additional connection options for the Amazon S3 data store.</p>"
     },
     "S3TableBucketArn":{"type":"string"},
+    "S3TablesConfiguration":{
+      "type":"structure",
+      "members":{
+        "EncryptionConfiguration":{
+          "shape":"ExportEncryptionConfiguration",
+          "documentation":"<p>The encryption configuration for the table bucket that holds the exported catalog metadata. It applies only when Glue creates the table bucket.</p>"
+        }
+      },
+      "documentation":"<p>The S3 Tables configuration for a data catalog export.</p>"
+    },
+    "S3TablesConfigurationResult":{
+      "type":"structure",
+      "members":{
+        "TableBucketArn":{
+          "shape":"S3TableBucketArn",
+          "documentation":"<p>The ARN of the S3 table bucket that holds the exported catalog metadata.</p>"
+        },
+        "EncryptionConfiguration":{
+          "shape":"ExportEncryptionConfiguration",
+          "documentation":"<p>The encryption configuration for the table bucket that holds the exported catalog metadata.</p>"
+        }
+      },
+      "documentation":"<p>The S3 Tables configuration for a data catalog export, including the table bucket that holds the exported catalog metadata.</p>"
+    },
+    "S3TablesExportState":{
+      "type":"structure",
+      "members":{
+        "Status":{
+          "shape":"ExportStatus",
+          "documentation":"<p>The current status of the export. Valid values are <code>ENABLING</code>, <code>ENABLED</code>, <code>DISABLING</code>, <code>DISABLED</code>, and <code>FAILED</code>.</p>"
+        }
+      },
+      "documentation":"<p>The state of an export to S3 Tables. Glue sets this state.</p>"
+    },
     "S3Target":{
       "type":"structure",
       "members":{
@@ -29092,6 +29756,17 @@
         "DELETING"
       ]
     },
+    "ScopeValue":{
+      "type":"string",
+      "max":256,
+      "min":1
+    },
+    "Scopes":{
+      "type":"list",
+      "member":{"shape":"ScopeValue"},
+      "max":20,
+      "min":1
+    },
     "ScriptLocationString":{
       "type":"string",
       "max":400000
@@ -29142,18 +29817,15 @@
     },
     "SearchAttributeFilter":{
       "type":"structure",
-      "required":[
-        "Attribute",
-        "Operator"
-      ],
+      "required":["Attribute"],
       "members":{
         "Attribute":{
           "shape":"SearchAttribute",
           "documentation":"<p>The attribute name to filter on.</p>"
         },
-        "Operator":{
-          "shape":"SearchFilterOperator",
-          "documentation":"<p>The comparison operator. Valid values are <code>equals</code>, <code>greaterThan</code>, <code>greaterThanOrEquals</code>, <code>lessThan</code>, <code>lessThanOrEquals</code>, and <code>notExists</code>.</p>"
+        "Comparator":{
+          "shape":"SearchFilterComparator",
+          "documentation":"<p>The comparison operator. Valid values are <code>EQUALS</code>, <code>GREATER_THAN</code>, <code>GREATER_THAN_OR_EQUALS</code>, <code>LESS_THAN</code>, <code>LESS_THAN_OR_EQUALS</code>, and <code>NOT_EXISTS</code>. This field is required.</p>"
         },
         "Value":{
           "shape":"SearchFilterValue",
@@ -29191,18 +29863,18 @@
       "max":10,
       "min":1
     },
-    "SearchFilterLongValue":{"type":"long"},
-    "SearchFilterOperator":{
+    "SearchFilterComparator":{
       "type":"string",
       "enum":[
-        "equals",
-        "greaterThan",
-        "greaterThanOrEquals",
-        "lessThan",
-        "lessThanOrEquals",
-        "notExists"
+        "EQUALS",
+        "GREATER_THAN",
+        "GREATER_THAN_OR_EQUALS",
+        "LESS_THAN",
+        "LESS_THAN_OR_EQUALS",
+        "NOT_EXISTS"
       ]
     },
+    "SearchFilterLongValue":{"type":"long"},
     "SearchFilterStringValue":{
       "type":"string",
       "max":256,
@@ -29280,13 +29952,17 @@
           "shape":"AssetId",
           "documentation":"<p>The unique identifier of the matched asset.</p>"
         },
-        "AssetName":{
-          "shape":"SearchResultName",
+        "Name":{
+          "shape":"AssetName",
           "documentation":"<p>The name of the matched asset.</p>"
         },
-        "AssetDescription":{
+        "Description":{
           "shape":"AssetDescription",
           "documentation":"<p>The description of the matched asset.</p>"
+        },
+        "CreatedAt":{
+          "shape":"CreatedAt",
+          "documentation":"<p>The timestamp at which the matched asset was created.</p>"
         },
         "UpdatedAt":{
           "shape":"UpdatedAt",
@@ -29303,7 +29979,6 @@
       "type":"list",
       "member":{"shape":"SearchResultItem"}
     },
-    "SearchResultName":{"type":"string"},
     "SearchSort":{
       "type":"structure",
       "required":["Attribute"],
@@ -31377,6 +32052,64 @@
       },
       "documentation":"<p>A structure specifying the dialect and dialect version used by the query engine.</p>"
     },
+    "SyncConfiguration":{
+      "type":"structure",
+      "required":["RoleArn"],
+      "members":{
+        "RoleArn":{
+          "shape":"IAMRoleArn",
+          "documentation":"<p>The ARN of the IAM role that Glue assumes to synchronize the federated catalog.</p>"
+        },
+        "AssetsSyncConfiguration":{
+          "shape":"AssetsSyncConfiguration",
+          "documentation":"<p>Configuration for synchronizing assets, such as databases and tables.</p>"
+        },
+        "LineageSyncConfiguration":{
+          "shape":"LineageSyncConfiguration",
+          "documentation":"<p>Configuration for synchronizing lineage.</p>"
+        }
+      },
+      "documentation":"<p>Configures how a federated catalog is kept in sync with its external data source.</p>"
+    },
+    "SyncRefreshIntervalMinutes":{
+      "type":"integer",
+      "box":true,
+      "max":10080,
+      "min":1440
+    },
+    "SyncStatus":{
+      "type":"string",
+      "enum":[
+        "ENABLED",
+        "DISABLED"
+      ]
+    },
+    "SystemTableEncryptionConfiguration":{
+      "type":"structure",
+      "required":["EncryptionType"],
+      "members":{
+        "EncryptionType":{
+          "shape":"GenericString",
+          "documentation":"<p>The type of encryption to use for the system table. Valid values are <code>SSE_S3</code> and <code>SSE_KMS</code>.</p>"
+        },
+        "KmsKeyArn":{
+          "shape":"ArnString",
+          "documentation":"<p>The Amazon Resource Name (ARN) of the KMS key used to encrypt the system table. This field is required when <code>EncryptionType</code> is <code>SSE_KMS</code>, and must not be specified when <code>EncryptionType</code> is <code>SSE_S3</code>.</p>"
+        }
+      },
+      "documentation":"<p>Specifies the encryption configuration for an Glue system table.</p>"
+    },
+    "SystemTableType":{
+      "type":"string",
+      "max":1024,
+      "min":1
+    },
+    "SystemTablesConfigurationMap":{
+      "type":"map",
+      "key":{"shape":"ConfigurationKey"},
+      "value":{"shape":"ConfigurationValue"},
+      "max":100
+    },
     "Table":{
       "type":"structure",
       "required":["Name"],
@@ -31491,6 +32224,11 @@
         }
       },
       "documentation":"<p>Represents a collection of related data organized in columns and rows.</p>"
+    },
+    "TableAction":{
+      "type":"string",
+      "max":1024,
+      "min":1
     },
     "TableAttributes":{
       "type":"string",
@@ -33315,6 +34053,11 @@
       "type":"structure",
       "members":{}
     },
+    "UpdateGlossaryDescription":{
+      "type":"string",
+      "max":2048,
+      "min":0
+    },
     "UpdateGlossaryRequest":{
       "type":"structure",
       "required":["Identifier"],
@@ -33328,8 +34071,8 @@
           "documentation":"<p>The updated name of the glossary.</p>"
         },
         "Description":{
-          "shape":"MetadataDescription",
-          "documentation":"<p>The updated description of the glossary.</p>"
+          "shape":"UpdateGlossaryDescription",
+          "documentation":"The new description. Omit it to keep the current description; set it to an empty string to clear it."
         },
         "ClientToken":{
           "shape":"HashString",
@@ -33355,6 +34098,11 @@
         }
       }
     },
+    "UpdateGlossaryTermLongDescription":{
+      "type":"string",
+      "max":4096,
+      "min":0
+    },
     "UpdateGlossaryTermRequest":{
       "type":"structure",
       "required":["Identifier"],
@@ -33368,12 +34116,12 @@
           "documentation":"<p>The updated name of the glossary term.</p>"
         },
         "ShortDescription":{
-          "shape":"GlossaryShortDescription",
-          "documentation":"<p>The updated short description of the glossary term.</p>"
+          "shape":"UpdateGlossaryTermShortDescription",
+          "documentation":"The new short description. Omit it to keep the current one; set it to an empty string to clear it."
         },
         "LongDescription":{
-          "shape":"GlossaryLongDescription",
-          "documentation":"<p>The updated long description of the glossary term.</p>"
+          "shape":"UpdateGlossaryTermLongDescription",
+          "documentation":"The new long description. Omit it to keep the current one; set it to an empty string to clear it."
         },
         "ClientToken":{
           "shape":"HashString",
@@ -33398,14 +34146,19 @@
           "documentation":"<p>The name of the glossary term.</p>"
         },
         "ShortDescription":{
-          "shape":"GlossaryShortDescription",
+          "shape":"GlossaryTermShortDescription",
           "documentation":"<p>The short description of the glossary term.</p>"
         },
         "LongDescription":{
-          "shape":"GlossaryLongDescription",
+          "shape":"GlossaryTermLongDescription",
           "documentation":"<p>The long description of the glossary term.</p>"
         }
       }
+    },
+    "UpdateGlossaryTermShortDescription":{
+      "type":"string",
+      "max":1024,
+      "min":0
     },
     "UpdateGlueIdentityCenterConfigurationRequest":{
       "type":"structure",
@@ -33852,6 +34605,35 @@
           "documentation":"<p>The name of the Glue job.</p>"
         }
       }
+    },
+    "UpdateSystemTableRequest":{
+      "type":"structure",
+      "required":[
+        "SystemTableType",
+        "Action"
+      ],
+      "members":{
+        "SystemTableType":{
+          "shape":"SystemTableType",
+          "documentation":"<p>The type of the system table to update. Valid values are <code>GLUE_JOB_RUNS</code> and <code>GLUE_SESSIONS</code>.</p>"
+        },
+        "Action":{
+          "shape":"TableAction",
+          "documentation":"<p>The action to perform on the system table. Valid values are <code>ENABLE</code> and <code>DISABLE</code>.</p>"
+        },
+        "EncryptionConfiguration":{
+          "shape":"SystemTableEncryptionConfiguration",
+          "documentation":"<p>The encryption configuration to apply to the system table. This field is valid only when <code>Action</code> is <code>ENABLE</code>. If you don't specify it, the table is encrypted using <code>SSE_S3</code>.</p>"
+        },
+        "AdditionalConfiguration":{
+          "shape":"SystemTablesConfigurationMap",
+          "documentation":"<p>A map of additional configuration properties to apply to the system table.</p>"
+        }
+      }
+    },
+    "UpdateSystemTableResponse":{
+      "type":"structure",
+      "members":{}
     },
     "UpdateTableOptimizerRequest":{
       "type":"structure",
@@ -34559,7 +35341,17 @@
         "R.1X",
         "R.2X",
         "R.4X",
-        "R.8X"
+        "R.8X",
+        "G.1X.GRAVITON",
+        "G.2X.GRAVITON",
+        "G.4X.GRAVITON",
+        "G.8X.GRAVITON",
+        "G.12X.GRAVITON",
+        "G.16X.GRAVITON",
+        "R.1X.GRAVITON",
+        "R.2X.GRAVITON",
+        "R.4X.GRAVITON",
+        "R.8X.GRAVITON"
       ]
     },
     "Workflow":{
