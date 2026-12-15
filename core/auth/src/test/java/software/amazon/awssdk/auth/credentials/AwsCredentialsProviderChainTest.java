@@ -18,14 +18,22 @@ package software.amazon.awssdk.auth.credentials;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import org.apache.logging.log4j.Level;
 import org.junit.Test;
 import org.junit.jupiter.api.function.Executable;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
 import software.amazon.awssdk.profiles.ProfileFile;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.utils.StringInputStream;
 
 public class AwsCredentialsProviderChainTest {
@@ -121,6 +129,52 @@ public class AwsCredentialsProviderChainTest {
     }
 
     @Test
+    public void resolveCredentials_providerLogDataContainsControlCharacters_escapesMessageAndThrowable() {
+        AwsCredentialsProvider failing = new AwsCredentialsProvider() {
+            @Override
+            public AwsCredentials resolveCredentials() {
+                throw new RuntimeException("failure\nFORGED");
+            }
+
+            @Override
+            public String toString() {
+                return "provider\r\nFORGED";
+            }
+        };
+        AwsCredentialsProvider fallback = new AwsCredentialsProvider() {
+            @Override
+            public AwsCredentials resolveCredentials() {
+                return AwsBasicCredentials.create("akid", "skid");
+            }
+
+            @Override
+            public String toString() {
+                return "fallback\r\nFORGED";
+            }
+        };
+        AwsCredentialsProviderChain chain = AwsCredentialsProviderChain.builder()
+                                                                       .credentialsProviders(failing, fallback)
+                                                                       .build();
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            chain.resolveCredentials();
+
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event -> {
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("provider\\r\\nFORGED: failure\\nFORGED");
+                assertThat(event.getThrown().toString())
+                    .contains("failure\\nFORGED")
+                    .doesNotContain("\n");
+            });
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event ->
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("Loading credentials from fallback\\r\\nFORGED"));
+            assertThat(logCaptor.loggedEvents()).allSatisfy(event ->
+                assertThat(event.getMessage().getFormattedMessage()).doesNotContain("\r", "\n"));
+        }
+    }
+
+    @Test
     public void resolveCredentials_emptyChain_throwsException() {
         assertThrowsIllegalArgument(() -> AwsCredentialsProviderChain.of());
 
@@ -170,6 +224,198 @@ public class AwsCredentialsProviderChainTest {
         AwsCredentials credentials = chain.resolveCredentials();
         assertThat(credentials.accessKeyId()).isEqualTo("accessKey");
         assertThat(credentials.secretAccessKey()).isEqualTo("secretKey");
+    }
+
+    @Test
+    public void invalidate_reuseEnabled_lastProviderSet_onlyInvalidatesLastProvider() {
+        TrackingCredentialsProvider provider1 = new TrackingCredentialsProvider("key1", "secret1");
+        TrackingCredentialsProvider provider2 = new TrackingCredentialsProvider("key2", "secret2");
+
+        AwsCredentialsProviderChain chain = AwsCredentialsProviderChain.builder()
+                                                                       .credentialsProviders(provider1, provider2)
+                                                                       .reuseLastProviderEnabled(true)
+                                                                       .build();
+
+        // Trigger resolveCredentials so lastUsedProvider is set (provider1 succeeds first)
+        chain.resolveCredentials();
+
+        AwsCredentialsIdentity identity = AwsBasicCredentials.create("key1", "secret1");
+        chain.invalidate(identity).join();
+
+        assertThat(provider1.invalidateCallCount).isEqualTo(1);
+        assertThat(provider2.invalidateCallCount).isEqualTo(0);
+    }
+
+    @Test
+    public void invalidate_reuseEnabled_lastProviderNotSet_invalidatesAllProviders() {
+        TrackingCredentialsProvider provider1 = new TrackingCredentialsProvider("key1", "secret1");
+        TrackingCredentialsProvider provider2 = new TrackingCredentialsProvider("key2", "secret2");
+
+        AwsCredentialsProviderChain chain = AwsCredentialsProviderChain.builder()
+                                                                       .credentialsProviders(provider1, provider2)
+                                                                       .reuseLastProviderEnabled(true)
+                                                                       .build();
+
+        // Do NOT call resolveCredentials — lastUsedProvider is null
+        AwsCredentialsIdentity identity = AwsBasicCredentials.create("key1", "secret1");
+        chain.invalidate(identity).join();
+
+        assertThat(provider1.invalidateCallCount).isEqualTo(1);
+        assertThat(provider2.invalidateCallCount).isEqualTo(1);
+    }
+
+    @Test
+    public void invalidate_reuseDisabled_invalidatesAllProviders() {
+        TrackingCredentialsProvider provider1 = new TrackingCredentialsProvider("key1", "secret1");
+        TrackingCredentialsProvider provider2 = new TrackingCredentialsProvider("key2", "secret2");
+
+        AwsCredentialsProviderChain chain = AwsCredentialsProviderChain.builder()
+                                                                       .credentialsProviders(provider1, provider2)
+                                                                       .reuseLastProviderEnabled(false)
+                                                                       .build();
+
+        // Even after resolving, all providers should be invalidated
+        chain.resolveCredentials();
+
+        AwsCredentialsIdentity identity = AwsBasicCredentials.create("key1", "secret1");
+        chain.invalidate(identity).join();
+
+        assertThat(provider1.invalidateCallCount).isEqualTo(1);
+        assertThat(provider2.invalidateCallCount).isEqualTo(1);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void invalidate_doesNotShortCircuit_whenChildThrows() {
+        AwsCredentialsProvider mockProvider1 = mock(AwsCredentialsProvider.class);
+        AwsCredentialsProvider mockProvider2 = mock(AwsCredentialsProvider.class);
+        AwsCredentialsProvider mockProvider3 = mock(AwsCredentialsProvider.class);
+
+        doThrow(new RuntimeException("Provider 1 failed")).when(mockProvider1).invalidate(any());
+
+        AwsCredentialsProviderChain chain = AwsCredentialsProviderChain.builder()
+                                                                       .credentialsProviders(mockProvider1, mockProvider2, mockProvider3)
+                                                                       .reuseLastProviderEnabled(false)
+                                                                       .build();
+
+        AwsCredentialsIdentity identity = AwsBasicCredentials.create("key1", "secret1");
+        chain.invalidate(identity).join();
+
+        verify(mockProvider1, times(1)).invalidate(identity);
+        verify(mockProvider2, times(1)).invalidate(identity);
+        verify(mockProvider3, times(1)).invalidate(identity);
+    }
+
+    @Test
+    public void invalidate_reuseEnabled_lastProviderThrowsSynchronously_completesNormally() {
+        AwsCredentialsProvider throwingProvider = new AwsCredentialsProvider() {
+            @Override
+            public AwsCredentials resolveCredentials() {
+                return AwsBasicCredentials.create("key1", "secret1");
+            }
+
+            @Override
+            public CompletableFuture<Void> invalidate(AwsCredentialsIdentity identity) {
+                throw new RuntimeException("invalidate failed");
+            }
+        };
+
+        AwsCredentialsProviderChain chain = AwsCredentialsProviderChain.builder()
+                                                                       .credentialsProviders(throwingProvider)
+                                                                       .reuseLastProviderEnabled(true)
+                                                                       .build();
+
+        // Sets the last used provider, so invalidate only calls the throwing provider.
+        chain.resolveCredentials();
+
+        AwsCredentialsIdentity identity = AwsBasicCredentials.create("key1", "secret1");
+        CompletableFuture<Void> result = chain.invalidate(identity);
+
+        assertThat(result).isCompletedWithValue(null);
+    }
+
+    @Test
+    public void invalidate_providerLogDataContainsControlCharacters_escapesMessageAndThrowable() {
+        AwsCredentialsProvider throwingProvider = new AwsCredentialsProvider() {
+            @Override
+            public AwsCredentials resolveCredentials() {
+                return AwsBasicCredentials.create("akid", "skid");
+            }
+
+            @Override
+            public CompletableFuture<Void> invalidate(AwsCredentialsIdentity identity) {
+                throw new RuntimeException("sync failure\nFORGED");
+            }
+
+            @Override
+            public String toString() {
+                return "throwing\r\nFORGED";
+            }
+        };
+        AwsCredentialsProvider failedFutureProvider = new AwsCredentialsProvider() {
+            @Override
+            public AwsCredentials resolveCredentials() {
+                return AwsBasicCredentials.create("akid", "skid");
+            }
+
+            @Override
+            public CompletableFuture<Void> invalidate(AwsCredentialsIdentity identity) {
+                CompletableFuture<Void> future = new CompletableFuture<>();
+                future.completeExceptionally(new RuntimeException("async failure\nFORGED"));
+                return future;
+            }
+
+            @Override
+            public String toString() {
+                return "failedFuture\r\nFORGED";
+            }
+        };
+        AwsCredentialsProviderChain chain = AwsCredentialsProviderChain.builder()
+                                                                       .credentialsProviders(throwingProvider,
+                                                                                             failedFutureProvider)
+                                                                       .reuseLastProviderEnabled(false)
+                                                                       .build();
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            chain.invalidate(AwsBasicCredentials.create("akid", "skid")).join();
+
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event -> {
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("Failed to invalidate provider throwing\\r\\nFORGED: sync failure\\nFORGED");
+                assertThat(event.getThrown().toString())
+                    .contains("sync failure\\nFORGED")
+                    .doesNotContain("\n");
+            });
+            assertThat(logCaptor.loggedEvents()).anySatisfy(event -> {
+                assertThat(event.getMessage().getFormattedMessage())
+                    .contains("Failed to invalidate provider failedFuture\\r\\nFORGED: async failure\\nFORGED");
+                assertThat(event.getThrown().toString())
+                    .contains("async failure\\nFORGED")
+                    .doesNotContain("\n");
+            });
+            assertThat(logCaptor.loggedEvents()).allSatisfy(event ->
+                assertThat(event.getMessage().getFormattedMessage()).doesNotContain("\r", "\n"));
+        }
+    }
+
+    private static final class TrackingCredentialsProvider implements AwsCredentialsProvider {
+        private final AwsBasicCredentials credentials;
+        int invalidateCallCount = 0;
+
+        TrackingCredentialsProvider(String accessKeyId, String secretAccessKey) {
+            this.credentials = AwsBasicCredentials.create(accessKeyId, secretAccessKey);
+        }
+
+        @Override
+        public AwsCredentials resolveCredentials() {
+            return credentials;
+        }
+
+        @Override
+        public CompletableFuture<Void> invalidate(AwsCredentialsIdentity identity) {
+            invalidateCallCount++;
+            return CompletableFuture.completedFuture(null);
+        }
     }
 
     private static final class MockCredentialsProvider implements AwsCredentialsProvider {

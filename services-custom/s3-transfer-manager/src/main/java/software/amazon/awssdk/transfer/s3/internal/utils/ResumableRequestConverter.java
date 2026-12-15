@@ -34,6 +34,7 @@ import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileDownload;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Pair;
 
@@ -67,7 +68,7 @@ public final class ResumableRequestConverter {
             newDownloadFileRequest = newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
 
             AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
-                fileAsyncResponseTransformer(newDownloadFileRequest, false);
+                fileAsyncResponseTransformer(newDownloadFileRequest);
             return Pair.of(newDownloadFileRequest, responseTransformer);
         }
 
@@ -87,11 +88,12 @@ public final class ResumableRequestConverter {
     }
 
     /**
-     * Resumes the paused download by fetching the remaining bytes with one range GET, appended to the destination file. That
-     * is only correct when the paused download wrote the file in order: a single GET (a non-multipart client, or a user
-     * range), or a multipart download paused before its first part completed. Tokens with completed parts are handled
-     * before this is called. If a user-specified range cannot be parsed or has already been fully downloaded, the download
-     * restarts from the beginning instead.
+     * Resumes the paused download by fetching the remaining bytes with one range GET. The range starts
+     * {@code bytesTransferred} bytes past the start of the original range (or of the object, without one), and its bytes are
+     * written to the destination file at offset {@code bytesTransferred}. That is only correct when the paused download wrote
+     * the file in order: a single GET (a non-multipart client, or a user range), or a multipart download paused before its
+     * first part completed. Tokens with completed parts are handled before this is called. If a user-specified range cannot
+     * be parsed or has already been fully downloaded, the download restarts from the beginning instead.
      */
     private static Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
         resumeWithRangeGetIfPossible(ResumableFileDownload resumableFileDownload,
@@ -110,13 +112,32 @@ public final class ResumableRequestConverter {
                 + "'. The SDK will re-download the object from the beginning."));
             newDownloadFileRequest = newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
             AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
-                fileAsyncResponseTransformer(newDownloadFileRequest, false);
+                fileAsyncResponseTransformer(newDownloadFileRequest);
             return Pair.of(newDownloadFileRequest, responseTransformer);
         }
         newDownloadFileRequest = attachIfMatch(newDownloadFileRequest, resumableFileDownload);
         AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
-            fileAsyncResponseTransformer(newDownloadFileRequest, true);
+            rangeResumeTransformer(newDownloadFileRequest, resumableFileDownload.bytesTransferred());
         return Pair.of(newDownloadFileRequest, responseTransformer);
+    }
+
+    /**
+     * Returns a transformer that writes the resumed bytes starting at file offset {@code bytesTransferred}. The destination
+     * file holds the requested range from offset 0, so this is where the first byte of the resumed range belongs.
+     */
+    private static AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> rangeResumeTransformer(
+        DownloadFileRequest newDownloadFileRequest,
+        long bytesTransferred) {
+        if (bytesTransferred == 0) {
+            // WRITE_TO_POSITION does not create the file, and with nothing transferred it may not exist.
+            return fileAsyncResponseTransformer(newDownloadFileRequest);
+        }
+        return AsyncResponseTransformer.toFile(newDownloadFileRequest.destination(),
+                                               FileTransformerConfiguration.builder()
+                                                                           .fileWriteOption(WRITE_TO_POSITION)
+                                                                           .position(bytesTransferred)
+                                                                           .failureBehavior(LEAVE)
+                                                                           .build());
     }
 
     /**
@@ -244,14 +265,9 @@ public final class ResumableRequestConverter {
     }
 
     private static AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> fileAsyncResponseTransformer(
-        DownloadFileRequest newDownloadFileRequest,
-        boolean shouldAppend) {
-        FileTransformerConfiguration fileTransformerConfiguration =
-            shouldAppend ? FileTransformerConfiguration.defaultCreateOrAppend() :
-            FileTransformerConfiguration.defaultCreateOrReplaceExisting();
-
+        DownloadFileRequest newDownloadFileRequest) {
         return AsyncResponseTransformer.toFile(newDownloadFileRequest.destination(),
-                                               fileTransformerConfiguration);
+                                               FileTransformerConfiguration.defaultCreateOrReplaceExisting());
     }
 
     private static void logIfNeeded(DownloadFileRequest downloadRequest,
