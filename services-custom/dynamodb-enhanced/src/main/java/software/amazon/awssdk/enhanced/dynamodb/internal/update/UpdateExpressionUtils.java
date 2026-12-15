@@ -60,7 +60,7 @@ public final class UpdateExpressionUtils {
      * Generates an UpdateExpression representing a POJO, with only SET and REMOVE actions.
      */
     public static UpdateExpression operationExpression(Map<String, AttributeValue> itemMap,
-                                                       TableSchema tableSchema,
+                                                       TableSchema<?> tableSchema,
                                                        List<String> nonRemoveAttributes) {
 
         Map<String, AttributeValue> setAttributes = filterMap(itemMap, e -> !isNullAttributeValue(e.getValue()));
@@ -81,14 +81,14 @@ public final class UpdateExpressionUtils {
     /**
      * Creates a list of SET actions for all attributes supplied in the map.
      */
-    private static List<SetAction> setActionsFor(Map<String, AttributeValue> attributesToSet, TableSchema tableSchema) {
+    private static List<SetAction> setActionsFor(Map<String, AttributeValue> attributesToSet, TableSchema<?> tableSchema) {
         List<SetAction> actions = new ArrayList<>();
         for (Map.Entry<String, AttributeValue> entry : attributesToSet.entrySet()) {
             String key = entry.getKey();
             AttributeValue value = entry.getValue();
 
             if (key.contains(NESTED_OBJECT_UPDATE)) {
-                TableSchema currentSchema = tableSchema;
+                TableSchema<?> currentSchema = tableSchema;
                 // Keep trailing empty segments so keys ending with the marker are rejected instead of
                 // silently resolving the parent segment as the leaf attribute name.
                 List<String> pathFieldNames = Arrays.asList(PATTERN.split(key, -1));
