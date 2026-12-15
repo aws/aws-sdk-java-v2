@@ -25,7 +25,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import software.amazon.awssdk.enhanced.dynamodb.AttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.AttributeValueType;
@@ -244,30 +243,6 @@ public final class UpdateBehaviorTestModels {
         public CollectionWithTaggedChildren setChildrenByName(Map<String, SimpleBeanChild> childrenByName) {
             this.childrenByName = childrenByName;
             return this;
-        }
-    }
-
-    @DynamoDbBean
-    public static class BeanWithTaggedChildSet {
-        private String id;
-        private Set<SimpleBeanChild> childSet;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        @DynamoDbUpdateBehavior(UpdateBehavior.WRITE_IF_NOT_EXISTS)
-        public Set<SimpleBeanChild> getChildSet() {
-            return childSet;
-        }
-
-        public void setChildSet(Set<SimpleBeanChild> childSet) {
-            this.childSet = childSet;
         }
     }
 

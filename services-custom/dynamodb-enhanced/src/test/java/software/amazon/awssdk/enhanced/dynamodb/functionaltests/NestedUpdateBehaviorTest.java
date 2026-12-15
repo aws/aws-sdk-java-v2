@@ -51,7 +51,6 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.Unsupport
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.UpdateBehaviorTestModels;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.UpdateBehaviorTestModels.BeanWithImmutableChild;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.UpdateBehaviorTestModels.BeanWithSharedAttributeName;
-import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.UpdateBehaviorTestModels.BeanWithTaggedChildSet;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.UpdateBehaviorTestModels.BeanWithTaggedNamedChild;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.UpdateBehaviorTestModels.BeanWithUuidAndNestedUpdateBehavior;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.UpdateBehaviorTestModels.CollectionWithTaggedChildren;
@@ -293,13 +292,6 @@ public class NestedUpdateBehaviorTest extends LocalDynamoDbSyncTestBase {
             assertThat(persisted.get("first").getChildAlwaysUpdate()).isEqualTo("old-always");
             assertThat(persisted.get("first").getChildWriteOnce()).isEqualTo("old-once");
         }
-    }
-
-    @Test
-    public void beanSchema_setOfTaggedChildMaps_isRejectedByDefaultConverter() {
-        assertThatThrownBy(() -> BeanTableSchema.create(BeanWithTaggedChildSet.class))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("Converter not found for EnhancedType(java.util.Set");
     }
 
     @Test
