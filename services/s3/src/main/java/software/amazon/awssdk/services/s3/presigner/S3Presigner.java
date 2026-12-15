@@ -40,6 +40,7 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetPartRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -49,6 +50,7 @@ import software.amazon.awssdk.services.s3.presigner.model.CompleteMultipartUploa
 import software.amazon.awssdk.services.s3.presigner.model.CreateMultipartUploadPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.DeleteObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.GetPartPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.HeadBucketPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.HeadObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedAbortMultipartUploadRequest;
@@ -56,6 +58,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedCompleteMulti
 import software.amazon.awssdk.services.s3.presigner.model.PresignedCreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedDeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetPartRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedHeadBucketRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedHeadObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
@@ -347,6 +350,74 @@ public interface S3Presigner extends SdkPresigner {
         GetObjectPresignRequest.Builder builder = GetObjectPresignRequest.builder();
         request.accept(builder);
         return presignGetObject(builder.build());
+    }
+
+    /**
+     * Presign a {@link GetPartRequest} so that it can be executed at a later time without requiring additional
+     * signing or authentication.
+     *
+     * <p>{@code GetPart} retrieves a single part of a multipart upload, identified by its {@code uploadId} and
+     * {@code partNumber}.
+     *
+     * <p><b>Checksum support:</b> Setting {@code checksumMode(ChecksumMode.ENABLED)} on the
+     * {@code GetPartRequest} enables the downloader to receive checksums from S3 for data integrity
+     * validation. The resulting URL will not be browser-executable (requires the
+     * {@code x-amz-checksum-mode} header at download time, which the SDK sends automatically).
+     *
+     * <p><b>Example Usage</b>
+     *
+     * <pre>
+     * {@code
+     *     S3Presigner presigner = ...;
+     *
+     *     // Create a GetPartRequest to be pre-signed
+     *     GetPartRequest getPartRequest =
+     *         GetPartRequest.builder()
+     *                       .bucket("my-bucket")
+     *                       .key("my-key")
+     *                       .uploadId("upload-id")
+     *                       .partNumber(1)
+     *                       .build();
+     *
+     *     // Create a GetPartPresignRequest to specify the signature duration
+     *     GetPartPresignRequest getPartPresignRequest =
+     *         GetPartPresignRequest.builder()
+     *                              .signatureDuration(Duration.ofMinutes(10))
+     *                              .getPartRequest(getPartRequest)
+     *                              .build();
+     *
+     *     // Generate the presigned request
+     *     PresignedGetPartRequest presignedGetPartRequest =
+     *         presigner.presignGetPart(getPartPresignRequest);
+     *
+     *     if (presignedGetPartRequest.isBrowserExecutable())
+     *         System.out.println("The pre-signed request can be executed using a web browser by " +
+     *                            "visiting the following URL: " + presignedGetPartRequest.url());
+     *     else
+     *         System.out.println("The pre-signed request has an HTTP method, headers or a payload " +
+     *                            "that prohibits it from being executed by a web browser. See the S3Presigner " +
+     *                            "class-level documentation for an example of how to execute this pre-signed " +
+     *                            "request from Java code.");
+     * }
+     * </pre>
+     */
+    default PresignedGetPartRequest presignGetPart(GetPartPresignRequest request) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Presign a {@link GetPartRequest} so that it can be executed at a later time without requiring additional
+     * signing or authentication.
+     *
+     * <p>This is a shorter method of invoking {@link #presignGetPart(GetPartPresignRequest)} without needing
+     * to call {@code GetPartPresignRequest.builder()} or {@code .build()}.
+     *
+     * @see #presignGetPart(GetPartPresignRequest)
+     */
+    default PresignedGetPartRequest presignGetPart(Consumer<GetPartPresignRequest.Builder> request) {
+        GetPartPresignRequest.Builder builder = GetPartPresignRequest.builder();
+        request.accept(builder);
+        return presignGetPart(builder.build());
     }
 
     /**

@@ -89,6 +89,7 @@ abstract class AwsCrtHttpClientBase implements SdkAutoCloseable {
     private final HttpMonitoringOptions monitoringOptions;
     private final long maxConnectionIdleInMilliseconds;
     private final int maxStreamsPerEndpoint;
+    private final Integer maxPendingConnectionAcquires;
     private final long connectionAcquisitionTimeout;
     private final TlsContextOptions tlsContextOptions;
     private final Duration tlsNegotiationTimeout;
@@ -142,6 +143,7 @@ abstract class AwsCrtHttpClientBase implements SdkAutoCloseable {
             this.readBufferSize = builder.getReadBufferSizeInBytes() == null ?
                                   DEFAULT_STREAM_WINDOW_SIZE : builder.getReadBufferSizeInBytes();
             this.maxStreamsPerEndpoint = config.get(SdkHttpConfigurationOption.MAX_CONNECTIONS);
+            this.maxPendingConnectionAcquires = builder.getMaxPendingConnectionAcquires();
             this.monitoringOptions = resolveMonitoringOptions(
                 builder.getConnectionHealthConfiguration(),
                 config.get(SdkHttpConfigurationOption.SDK_INTERNAL_FALLBACK_READ_WRITE_TIMEOUT));
@@ -219,7 +221,13 @@ abstract class AwsCrtHttpClientBase implements SdkAutoCloseable {
                 .withProxyOptions(proxyOptions)
                 .withMonitoringOptions(monitoringOptions)
                 .withMaxConnectionIdleInMilliseconds(maxConnectionIdleInMilliseconds)
-                .withConnectionAcquisitionTimeoutInMilliseconds(connectionAcquisitionTimeout);
+                // On HTTP/2, the stream manager's acquisition timeout (set below) covers both the wait for a new connection and
+                // the wait for a stream, so the connection manager's own acquisition timer is disabled.
+                .withConnectionAcquisitionTimeoutInMilliseconds(protocol == Protocol.HTTP2 ? 0 : connectionAcquisitionTimeout);
+
+        if (maxPendingConnectionAcquires != null) {
+            h1Options.withMaxPendingConnectionAcquisitions(maxPendingConnectionAcquires);
+        }
 
         HttpStreamManagerOptions options = new HttpStreamManagerOptions()
             .withHTTP1ConnectionManagerOptions(h1Options);
@@ -227,6 +235,7 @@ abstract class AwsCrtHttpClientBase implements SdkAutoCloseable {
         if (protocol == Protocol.HTTP2) {
             Http2StreamManagerOptions h2Options = new Http2StreamManagerOptions()
                 .withMaxConcurrentStreams(maxStreamsPerEndpoint)
+                .withStreamAcquisitionTimeoutInMilliseconds(connectionAcquisitionTimeout)
                 .withConnectionManagerOptions(h1Options);
 
             if (!isHttps) {
