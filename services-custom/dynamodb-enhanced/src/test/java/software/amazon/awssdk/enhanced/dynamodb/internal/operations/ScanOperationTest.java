@@ -18,6 +18,7 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.operations;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static java.util.stream.Collectors.toList;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.is;
@@ -46,6 +47,7 @@ import software.amazon.awssdk.core.pagination.sync.SdkIterable;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClientExtension;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbExtensionContext;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
+import software.amazon.awssdk.enhanced.dynamodb.NestedAttributeName;
 import software.amazon.awssdk.enhanced.dynamodb.OperationContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.extensions.ReadModification;
@@ -227,6 +229,121 @@ public class ScanOperationTest {
                 .expressionAttributeNames(expectedExpressionAttributeNames)
                 .build();
         assertThat(request, is(expectedRequest));
+    }
+
+    @Test
+    public void generateRequest_projectionExpressionWithListDereference() {
+        ScanOperation<FakeItem> operation = ScanOperation.create(
+                ScanEnhancedRequest.builder()
+                        .addAttributeToProject("tags[0]")
+                        .build()
+        );
+        ScanRequest request = operation.generateRequest(FakeItem.getTableSchema(),
+                PRIMARY_CONTEXT,
+                null);
+
+        ScanRequest expectedRequest = ScanRequest.builder()
+                .tableName(TABLE_NAME)
+                .projectionExpression("#AMZN_MAPPED_tags[0]")
+                .expressionAttributeNames(singletonMap("#AMZN_MAPPED_tags", "tags"))
+                .build();
+        assertThat(request, is(expectedRequest));
+    }
+
+    @Test
+    public void generateRequest_indexWithListDereferenceProjection() {
+        ScanOperation<FakeItemWithIndices> operation = ScanOperation.create(
+                ScanEnhancedRequest.builder()
+                        .addAttributeToProject("tags[0]")
+                        .build()
+        );
+        ScanRequest request = operation.generateRequest(FakeItemWithIndices.getTableSchema(),
+                                                        GSI_1_CONTEXT,
+                                                        null);
+
+        assertThat(request.indexName(), is("gsi_1"));
+        assertThat(request.projectionExpression(), is("#AMZN_MAPPED_tags[0]"));
+        assertThat(request.expressionAttributeNames(), hasEntry("#AMZN_MAPPED_tags", "tags"));
+        assertThat(request.expressionAttributeNames().keySet().stream().noneMatch(k -> k.contains("[")), is(true));
+    }
+
+    @Test
+    public void generateRequest_filterAndListProjection_mergesExpressionNames() {
+        Expression filterExpression = Expression.builder()
+                .expression("#status = :status")
+                .putExpressionName("#status", "status")
+                .putExpressionValue(":status", stringValue("active"))
+                .build();
+
+        ScanOperation<FakeItem> operation = ScanOperation.create(
+                ScanEnhancedRequest.builder()
+                        .filterExpression(filterExpression)
+                        .addNestedAttributeToProject(NestedAttributeName.create("phoneNumbers[1]", "type"))
+                        .build()
+        );
+        ScanRequest request = operation.generateRequest(FakeItem.getTableSchema(),
+                PRIMARY_CONTEXT,
+                null);
+
+        assertThat(request.filterExpression(), is("#status = :status"));
+        assertThat(request.projectionExpression(),
+                   is("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type"));
+        assertThat(request.expressionAttributeNames(), hasEntry("#status", "status"));
+        assertThat(request.expressionAttributeNames(), hasEntry("#AMZN_MAPPED_phoneNumbers", "phoneNumbers"));
+        assertThat(request.expressionAttributeNames(), hasEntry("#AMZN_MAPPED_type", "type"));
+        assertThat(request.expressionAttributeValues(), hasEntry(":status", stringValue("active")));
+    }
+
+    @Test
+    public void generateRequest_filterAndListProjection_sameAttributeCompatibleAliases() {
+        Expression filterExpression = Expression.builder()
+                .expression("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type = :type")
+                .putExpressionName("#AMZN_MAPPED_phoneNumbers", "phoneNumbers")
+                .putExpressionName("#AMZN_MAPPED_type", "type")
+                .putExpressionValue(":type", stringValue("cell"))
+                .build();
+
+        ScanOperation<FakeItem> operation = ScanOperation.create(
+                ScanEnhancedRequest.builder()
+                        .filterExpression(filterExpression)
+                        .addNestedAttributeToProject(NestedAttributeName.create("phoneNumbers[1]", "type"))
+                        .build()
+        );
+        ScanRequest request = operation.generateRequest(FakeItem.getTableSchema(),
+                PRIMARY_CONTEXT,
+                null);
+
+        Map<String, String> expectedNames = new HashMap<>();
+        expectedNames.put("#AMZN_MAPPED_phoneNumbers", "phoneNumbers");
+        expectedNames.put("#AMZN_MAPPED_type", "type");
+
+        assertThat(request.filterExpression(),
+                   is("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type = :type"));
+        assertThat(request.projectionExpression(),
+                   is("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type"));
+        assertThat(request.expressionAttributeNames(), is(expectedNames));
+        assertThat(request.expressionAttributeNames().keySet().stream().noneMatch(k -> k.contains("[")), is(true));
+        assertThat(request.expressionAttributeValues(), hasEntry(":type", stringValue("cell")));
+    }
+
+    @Test
+    public void generateRequest_filterAndListProjection_conflictingAliases_throws() {
+        Expression filterExpression = Expression.builder()
+                .expression("#AMZN_MAPPED_phoneNumbers = :value")
+                .putExpressionName("#AMZN_MAPPED_phoneNumbers", "otherAttr")
+                .putExpressionValue(":value", stringValue("x"))
+                .build();
+
+        ScanOperation<FakeItem> operation = ScanOperation.create(
+                ScanEnhancedRequest.builder()
+                        .filterExpression(filterExpression)
+                        .addNestedAttributeToProject(NestedAttributeName.create("phoneNumbers[1]", "type"))
+                        .build()
+        );
+
+        assertThatThrownBy(() -> operation.generateRequest(FakeItem.getTableSchema(), PRIMARY_CONTEXT, null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("#AMZN_MAPPED_phoneNumbers");
     }
 
     @Test
