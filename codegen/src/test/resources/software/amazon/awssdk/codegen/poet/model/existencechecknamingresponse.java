@@ -261,10 +261,31 @@ public final class ExistenceCheckNamingResponse extends JsonProtocolTestsRespons
             return false;
         }
         ExistenceCheckNamingResponse other = (ExistenceCheckNamingResponse) obj;
-        return hasBuild() == other.hasBuild() && Objects.equals(build(), other.build())
-               && hasSuperValue() == other.hasSuperValue() && Objects.equals(superValue(), other.superValue())
-               && hasToStringValue() == other.hasToStringValue() && Objects.equals(toStringValue(), other.toStringValue())
-               && hasEqualsValue() == other.hasEqualsValue() && Objects.equals(equalsValue(), other.equalsValue());
+        if (hasBuild() != other.hasBuild()) {
+            return false;
+        }
+        if (!Objects.equals(build(), other.build())) {
+            return false;
+        }
+        if (hasSuperValue() != other.hasSuperValue()) {
+            return false;
+        }
+        if (!Objects.equals(superValue(), other.superValue())) {
+            return false;
+        }
+        if (hasToStringValue() != other.hasToStringValue()) {
+            return false;
+        }
+        if (!Objects.equals(toStringValue(), other.toStringValue())) {
+            return false;
+        }
+        if (hasEqualsValue() != other.hasEqualsValue()) {
+            return false;
+        }
+        if (!Objects.equals(equalsValue(), other.equalsValue())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -273,9 +294,12 @@ public final class ExistenceCheckNamingResponse extends JsonProtocolTestsRespons
      */
     @Override
     public final String toString() {
-        return ToString.builder("ExistenceCheckNamingResponse").add("Build", hasBuild() ? build() : null)
-                       .add("Super", hasSuperValue() ? superValue() : null).add("ToString", hasToStringValue() ? toStringValue() : null)
-                       .add("Equals", hasEqualsValue() ? equalsValue() : null).build();
+        ToString toStringBuilder = ToString.builder("ExistenceCheckNamingResponse");
+        toStringBuilder.add("Build", hasBuild() ? build() : null);
+        toStringBuilder.add("Super", hasSuperValue() ? superValue() : null);
+        toStringBuilder.add("ToString", hasToStringValue() ? toStringValue() : null);
+        toStringBuilder.add("Equals", hasEqualsValue() ? equalsValue() : null);
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

@@ -89,7 +89,10 @@ public final class SubTypeOne implements SdkPojo, Serializable, ToCopyableBuilde
             return false;
         }
         SubTypeOne other = (SubTypeOne) obj;
-        return Objects.equals(subTypeOneMember(), other.subTypeOneMember());
+        if (!Objects.equals(subTypeOneMember(), other.subTypeOneMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -98,7 +101,9 @@ public final class SubTypeOne implements SdkPojo, Serializable, ToCopyableBuilde
      */
     @Override
     public final String toString() {
-        return ToString.builder("SubTypeOne").add("SubTypeOneMember", subTypeOneMember()).build();
+        ToString toStringBuilder = ToString.builder("SubTypeOne");
+        toStringBuilder.add("SubTypeOneMember", subTypeOneMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

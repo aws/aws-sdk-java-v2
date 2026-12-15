@@ -128,15 +128,23 @@ public final class UnionWithTypeMember implements SdkPojo, Serializable, ToCopya
       return false;
     }
     UnionWithTypeMember other = (UnionWithTypeMember) obj;
-    return Objects.equals(stringMember(), other.stringMember())&&Objects.equals(typeValue(), other.typeValue());
-  }
+    if (!Objects.equals(stringMember(), other.stringMember())) {
+        return false;
+    }
+    if (!Objects.equals(typeValue(), other.typeValue())) {
+        return false;
+    }
+    return true;}
 
   /**
    * Returns a string representation of this object. This is useful for testing and debugging. Sensitive data will be redacted from this string using a placeholder value. 
    */
   @Override
   public final String toString() {
-    return ToString.builder("UnionWithTypeMember").add("StringMember", stringMember()).add("Type", typeValue()).build();
+      ToString toStringBuilder = ToString.builder("UnionWithTypeMember");
+      toStringBuilder.add("StringMember", stringMember());
+      toStringBuilder.add("Type", typeValue());
+      return toStringBuilder.build();
   }
 
   public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
