@@ -17,6 +17,7 @@ package software.amazon.awssdk.http.auth.aws.internal.signer;
 
 import static software.amazon.awssdk.utils.StringUtils.lowerCase;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,12 +26,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Immutable;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.http.SdkHttpHeaders;
+import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.auth.aws.internal.signer.util.SigningScratch;
 import software.amazon.awssdk.http.auth.aws.signer.SignerConstant;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
+import software.amazon.awssdk.utils.Validate;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 /**
@@ -46,15 +53,16 @@ public final class V4CanonicalRequest {
         Arrays.asList("connection", "x-amzn-trace-id", "user-agent", "expect", "transfer-encoding", "x-forwarded-for");
 
     private final SdkHttpRequest request;
+    private final SdkHttpRequest.Builder requestBuilder;
     private final String contentHash;
     private final Options options;
 
     // Compute these fields lazily when, and, if needed.
+    private URI uri;
     private String canonicalUri;
     private SortedMap<String, List<String>> canonicalParams;
     private List<Pair<String, List<String>>> canonicalHeaders;
     private String canonicalQueryString;
-    private String canonicalHeadersString;
     private String signedHeadersString;
     private String canonicalRequestString;
 
@@ -67,7 +75,24 @@ public final class V4CanonicalRequest {
      * getCanonicalRequestString())
      */
     public V4CanonicalRequest(SdkHttpRequest request, String contentHash, Options options) {
-        this.request = request;
+        this.request = Validate.paramNotNull(request, "request");
+        this.requestBuilder = null;
+        this.contentHash = contentHash;
+        this.options = options;
+    }
+
+    /**
+     * Create a canonical request that reads the request from a builder, so signing does not need to build an intermediate
+     * request.
+     * <p>
+     * Each value is read from the builder when it is first needed, so it reflects the builder's state at that moment.
+     * {@link DefaultV4RequestSigner} writes the canonical request with {@link #writeAndRetainCanonicalRequest} before it
+     * returns, so the canonical request of a signing result is what was signed even after a signer adds headers to the
+     * builder.
+     */
+    public V4CanonicalRequest(SdkHttpRequest.Builder requestBuilder, String contentHash, Options options) {
+        this.request = null;
+        this.requestBuilder = Validate.paramNotNull(requestBuilder, "requestBuilder");
         this.contentHash = contentHash;
         this.options = options;
     }
@@ -87,30 +112,110 @@ public final class V4CanonicalRequest {
      */
     public String getCanonicalRequestString() {
         if (canonicalRequestString == null) {
-            canonicalRequestString = getCanonicalRequestString(request.method().toString(), canonicalUri(),
-                                                               canonicalQueryString(), canonicalHeadersString(),
-                                                               getSignedHeadersString(), contentHash);
+            SigningScratch scratch = SigningScratch.acquire();
+            try {
+                canonicalRequestString = writeCanonicalRequest(scratch).toString();
+            } finally {
+                scratch.release();
+            }
         }
         return canonicalRequestString;
     }
 
+    /**
+     * Writes the canonical request to the scratch text buffer and returns that buffer. The headers are canonicalized in
+     * the scratch's header list, and the signed headers string is kept for {@link #getSignedHeadersString()}.
+     */
+    public StringBuilder writeCanonicalRequest(SigningScratch scratch) {
+        collectCanonicalHeaders(headers(), scratch);
+        if (signedHeadersString == null) {
+            signedHeadersString = signedHeadersString(scratch);
+        }
+        String uriString = canonicalUri();
+        String queryString = canonicalQueryString();
+
+        StringBuilder result = scratch.text();
+        result.append(method().toString()).append(SignerConstant.LINE_SEPARATOR)
+              .append(uriString).append(SignerConstant.LINE_SEPARATOR)
+              .append(queryString).append(SignerConstant.LINE_SEPARATOR);
+        for (int i = 0; i < scratch.headerCount(); i++) {
+            result.append(scratch.headerName(i)).append(':');
+            List<String> values = scratch.headerValues(i);
+            for (int j = 0; j < values.size(); j++) {
+                addAndTrim(result, values.get(j));
+                result.append(',');
+            }
+            result.setLength(result.length() - 1);
+            result.append('\n');
+        }
+        result.append(SignerConstant.LINE_SEPARATOR)
+              .append(signedHeadersString).append(SignerConstant.LINE_SEPARATOR)
+              .append(contentHash);
+        return result;
+    }
+
+    /**
+     * Writes the canonical request like {@link #writeCanonicalRequest} and keeps it as the value of
+     * {@link #getCanonicalRequestString()}, so later reads do not depend on later changes to the builder.
+     */
+    StringBuilder writeAndRetainCanonicalRequest(SigningScratch scratch) {
+        StringBuilder result = writeCanonicalRequest(scratch);
+        canonicalRequestString = result.toString();
+        return result;
+    }
+
+    private SdkHttpMethod method() {
+        return request != null ? request.method() : requestBuilder.method();
+    }
+
+    private String encodedPath() {
+        if (request != null) {
+            return request.encodedPath();
+        }
+        // Match the path DefaultSdkHttpFullRequest stores when the builder is built.
+        String path = requestBuilder.encodedPath();
+        if (StringUtils.isEmpty(path)) {
+            return "";
+        }
+        return path.startsWith("/") ? path : "/" + path;
+    }
+
+    private URI uri() {
+        if (uri == null) {
+            uri = request != null ? request.getUri() : requestBuilder.build().getUri();
+        }
+        return uri;
+    }
+
+    private SdkHttpHeaders headers() {
+        return request != null ? request : requestBuilder;
+    }
+
     private SortedMap<String, List<String>> canonicalQueryParams() {
         if (canonicalParams == null) {
-            canonicalParams = getCanonicalQueryParams(request);
+            if (request != null) {
+                canonicalParams = request.numRawQueryParameters() == 0
+                                  ? Collections.emptySortedMap()
+                                  : getCanonicalQueryParams(request::forEachRawQueryParameter);
+            } else {
+                canonicalParams = requestBuilder.numRawQueryParameters() == 0
+                                  ? Collections.emptySortedMap()
+                                  : getCanonicalQueryParams(requestBuilder::forEachRawQueryParameter);
+            }
         }
         return canonicalParams;
     }
 
     private List<Pair<String, List<String>>> canonicalHeaders() {
         if (canonicalHeaders == null) {
-            canonicalHeaders = getCanonicalHeaders(request);
+            canonicalHeaders = getCanonicalHeaders(headers());
         }
         return canonicalHeaders;
     }
 
     private String canonicalUri() {
         if (canonicalUri == null) {
-            canonicalUri = getCanonicalUri(request, options);
+            canonicalUri = getCanonicalUri();
         }
         return canonicalUri;
     }
@@ -122,13 +227,6 @@ public final class V4CanonicalRequest {
         return canonicalQueryString;
     }
 
-    private String canonicalHeadersString() {
-        if (canonicalHeadersString == null) {
-            canonicalHeadersString = getCanonicalHeadersString(canonicalHeaders());
-        }
-        return canonicalHeadersString;
-    }
-
     /**
      * Get the list of headers that are to be signed.
      * <p>
@@ -136,12 +234,16 @@ public final class V4CanonicalRequest {
      * as doing so creates a redundant copy.
      */
     public static List<Pair<String, List<String>>> getCanonicalHeaders(SdkHttpRequest request) {
-        List<Pair<String, List<String>>> result = new ArrayList<>(request.numHeaders());
+        return getCanonicalHeaders((SdkHttpHeaders) request);
+    }
+
+    private static List<Pair<String, List<String>>> getCanonicalHeaders(SdkHttpHeaders headers) {
+        List<Pair<String, List<String>>> result = new ArrayList<>(headers.numHeaders());
 
         // headers retrieved from the request are already sorted case-insensitively
-        request.forEachHeader((key, value) -> {
-            String lowerCaseHeader = lowerCase(key);
-            if (!HEADERS_TO_IGNORE_IN_LOWER_CASE.contains(lowerCaseHeader)) {
+        headers.forEachHeader((key, value) -> {
+            String lowerCaseHeader = canonicalHeaderName(key);
+            if (lowerCaseHeader != null) {
                 result.add(Pair.of(lowerCaseHeader, value));
             }
         });
@@ -152,14 +254,48 @@ public final class V4CanonicalRequest {
     }
 
     /**
+     * Adds the signed headers to the scratch header list, lowercased and sorted by name. This orders and filters headers
+     * exactly as {@link #getCanonicalHeaders(SdkHttpRequest)} does.
+     */
+    private static void collectCanonicalHeaders(SdkHttpHeaders headers, SigningScratch scratch) {
+        scratch.clearHeaders();
+        headers.forEachHeader((key, value) -> {
+            String lowerCaseHeader = canonicalHeaderName(key);
+            if (lowerCaseHeader != null) {
+                scratch.addHeader(lowerCaseHeader, value);
+            }
+        });
+        scratch.sortHeaders();
+    }
+
+    private static String signedHeadersString(SigningScratch scratch) {
+        StringBuilder headersString = scratch.text();
+        for (int i = 0; i < scratch.headerCount(); i++) {
+            if (i > 0) {
+                headersString.append(';');
+            }
+            headersString.append(scratch.headerName(i));
+        }
+        return headersString.toString();
+    }
+
+    /**
+     * Returns the lowercase name of a header that is signed, or null for a header that signing ignores.
+     */
+    private static String canonicalHeaderName(String headerName) {
+        String lowerCaseHeader = lowerCase(headerName);
+        return HEADERS_TO_IGNORE_IN_LOWER_CASE.contains(lowerCaseHeader) ? null : lowerCaseHeader;
+    }
+
+    /**
      * Get the list of headers that are to be signed. The supplied map of headers is expected to be sorted case-insensitively.
      */
     public static List<Pair<String, List<String>>> getCanonicalHeaders(Map<String, List<String>> headers) {
         List<Pair<String, List<String>>> result = new ArrayList<>(headers.size());
 
         headers.forEach((key, value) -> {
-            String lowerCaseHeader = lowerCase(key);
-            if (!HEADERS_TO_IGNORE_IN_LOWER_CASE.contains(lowerCaseHeader)) {
+            String lowerCaseHeader = canonicalHeaderName(key);
+            if (lowerCaseHeader != null) {
                 result.add(Pair.of(lowerCaseHeader, value));
             }
         });
@@ -181,30 +317,59 @@ public final class V4CanonicalRequest {
      * Each header-value pair is separated by a newline.
      */
     public static String getCanonicalHeadersString(List<Pair<String, List<String>>> canonicalHeaders) {
-        // 2048 chosen experimentally to avoid always needing to resize the string builder's internal byte array.
-        // The minimal DynamoDB get-item request at the time of testing used ~1100 bytes. 2048 was chosen as the
-        // next-highest power-of-two.
-        StringBuilder result = new StringBuilder(2048);
-        canonicalHeaders.forEach(header -> {
+        StringBuilder result = new StringBuilder(canonicalHeadersMaxLength(canonicalHeaders));
+        appendCanonicalHeaders(result, canonicalHeaders);
+        return result.toString();
+    }
+
+    private static void appendCanonicalHeaders(StringBuilder result, List<Pair<String, List<String>>> canonicalHeaders) {
+        for (int i = 0; i < canonicalHeaders.size(); i++) {
+            Pair<String, List<String>> header = canonicalHeaders.get(i);
             result.append(header.left());
-            result.append(":");
-            for (String headerValue : header.right()) {
-                addAndTrim(result, headerValue);
-                result.append(",");
+            result.append(':');
+            List<String> values = header.right();
+            for (int j = 0; j < values.size(); j++) {
+                addAndTrim(result, values.get(j));
+                result.append(',');
             }
             result.setLength(result.length() - 1);
-            result.append("\n");
-        });
-        return result.toString();
+            result.append('\n');
+        }
+    }
+
+    /**
+     * Returns the length of the canonical headers string before whitespace is trimmed from the values, which is an upper
+     * bound on its actual length.
+     */
+    private static int canonicalHeadersMaxLength(List<Pair<String, List<String>>> canonicalHeaders) {
+        int length = 0;
+        for (int i = 0; i < canonicalHeaders.size(); i++) {
+            Pair<String, List<String>> header = canonicalHeaders.get(i);
+            // The name and ':', then each value and the ',' or '\n' after it
+            length += header.left().length() + 1;
+            List<String> values = header.right();
+            for (int j = 0; j < values.size(); j++) {
+                String value = values.get(j);
+                length += (value == null ? 0 : value.length()) + 1;
+            }
+            if (values.isEmpty()) {
+                length++;
+            }
+        }
+        return length;
     }
 
     /**
      * Get the string representing which headers are part of the signing process. Header names are separated by a semicolon.
      */
     public static String getSignedHeadersString(List<Pair<String, List<String>>> canonicalHeaders) {
-        StringBuilder headersString = new StringBuilder(512);
-        for (Pair<String, List<String>> header : canonicalHeaders) {
-            headersString.append(header.left()).append(';');
+        int length = 0;
+        for (int i = 0; i < canonicalHeaders.size(); i++) {
+            length += canonicalHeaders.get(i).left().length() + 1;
+        }
+        StringBuilder headersString = new StringBuilder(length);
+        for (int i = 0; i < canonicalHeaders.size(); i++) {
+            headersString.append(canonicalHeaders.get(i).left()).append(';');
         }
 
         if (headersString.length() > 0) {
@@ -212,22 +377,6 @@ public final class V4CanonicalRequest {
         }
 
         return headersString.toString();
-    }
-
-    /**
-     * Get the canonical request string.
-     * <p>
-     * Each {@link String} parameter is separated by a newline character.
-     */
-    private static String getCanonicalRequestString(String httpMethod, String canonicalUri, String canonicalParamsString,
-                                                    String canonicalHeadersString, String signedHeadersString,
-                                                    String contentHash) {
-        return httpMethod + SignerConstant.LINE_SEPARATOR +
-               canonicalUri + SignerConstant.LINE_SEPARATOR +
-               canonicalParamsString + SignerConstant.LINE_SEPARATOR +
-               canonicalHeadersString + SignerConstant.LINE_SEPARATOR +
-               signedHeadersString + SignerConstant.LINE_SEPARATOR +
-               contentHash;
     }
 
     /**
@@ -290,14 +439,14 @@ public final class V4CanonicalRequest {
      * <p>
      * If the path is empty, a single-forward slash ('/') is returned.
      */
-    private static String getCanonicalUri(SdkHttpRequest request, Options options) {
-        String path = request.encodedPath();
+    private String getCanonicalUri() {
+        String path = encodedPath();
         if (StringUtils.isEmpty(path) || "/".equals(path)) {
             return "/";
         }
 
         if (options.normalizePath) {
-            path = request.getUri().normalize().getRawPath();
+            path = uri().normalize().getRawPath();
         }
 
 
@@ -315,7 +464,7 @@ public final class V4CanonicalRequest {
         // Remove the trailing slash if the input path doesn't end with one.
         boolean trimTrailingSlash = options.normalizePath &&
                                     path.length() > 1 &&
-                                    !request.getUri().getPath().endsWith("/") &&
+                                    !uri().getPath().endsWith("/") &&
                                     path.charAt(path.length() - 1) == '/';
 
         if (trimTrailingSlash) {
@@ -327,16 +476,13 @@ public final class V4CanonicalRequest {
     /**
      * Get the sorted map of query parameters that are to be signed.
      */
-    private static SortedMap<String, List<String>> getCanonicalQueryParams(SdkHttpRequest request) {
-        if (request.numRawQueryParameters() == 0) {
-            return Collections.emptySortedMap();
-        }
-
+    private static SortedMap<String, List<String>> getCanonicalQueryParams(
+        Consumer<BiConsumer<? super String, ? super List<String>>> forEachRawQueryParameter) {
         SortedMap<String, List<String>> sorted = new TreeMap<>();
 
         // Signing protocol expects the param values also to be sorted after url
         // encoding in addition to sorted parameter names.
-        request.forEachRawQueryParameter((key, values) -> {
+        forEachRawQueryParameter.accept((key, values) -> {
             if (StringUtils.isEmpty(key)) {
                 // Do not sign empty keys.
                 return;

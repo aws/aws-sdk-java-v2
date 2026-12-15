@@ -48,6 +48,7 @@ import software.amazon.awssdk.core.signer.NoOpSigner;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.auth.aws.signer.SignerConstant;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.CreateSessionRequest;
 import software.amazon.awssdk.services.s3.model.CreateSessionResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -56,6 +57,7 @@ import software.amazon.awssdk.services.s3.model.SessionCredentials;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedDeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetPartRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedHeadBucketRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedHeadObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
@@ -234,6 +236,168 @@ public class S3PresignerTest {
             assertThat(expires).containsOnlyDigits();
             assertThat(Integer.parseInt(expires)).isEqualTo(1234);
         });
+    }
+
+    @Test
+    public void getPart_SignatureIsUrlCompatible() {
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)));
+        assertThat(presigned.isBrowserExecutable()).isTrue();
+        assertThat(presigned.signedHeaders().keySet()).containsExactly("host");
+        assertThat(presigned.signedPayload()).isEmpty();
+    }
+
+    @Test
+    public void getPart_RequesterPaysIsNotUrlCompatible() {
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)
+                                                                   .requestPayer(RequestPayer.REQUESTER)));
+        assertThat(presigned.isBrowserExecutable()).isFalse();
+        assertThat(presigned.signedHeaders().keySet()).containsExactlyInAnyOrder("host", "x-amz-request-payer");
+        assertThat(presigned.signedPayload()).isEmpty();
+    }
+
+    @Test
+    public void getPart_EndpointOverrideIsIncludedInPresignedUrl() {
+        S3Presigner presigner = presignerBuilder().endpointOverride(URI.create("http://foo.com")).build();
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)));
+
+        assertThat(presigned.url().toString()).startsWith("http://foo34343434.foo.com/bar?");
+        assertThat(presigned.isBrowserExecutable()).isTrue();
+        assertThat(presigned.signedHeaders().get("host")).containsExactly("foo34343434.foo.com");
+        assertThat(presigned.signedPayload()).isEmpty();
+    }
+
+    @Test
+    public void getPart_CredentialsCanBeOverriddenAtTheRequestLevel() {
+        AwsCredentials clientCredentials = AwsBasicCredentials.create("a", "a");
+        AwsCredentials requestCredentials = AwsBasicCredentials.create("b", "b");
+
+        S3Presigner presigner = presignerBuilder().credentialsProvider(() -> clientCredentials).build();
+
+        AwsRequestOverrideConfiguration overrideConfiguration =
+            AwsRequestOverrideConfiguration.builder()
+                                           .credentialsProvider(() -> requestCredentials)
+                                           .build();
+
+        PresignedGetPartRequest presignedWithClientCredentials =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)));
+
+        PresignedGetPartRequest presignedWithRequestCredentials =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)
+                                                                   .overrideConfiguration(overrideConfiguration)));
+
+        assertThat(presignedWithClientCredentials.httpRequest().rawQueryParameters().get("X-Amz-Credential").get(0))
+            .startsWith("a");
+        assertThat(presignedWithRequestCredentials.httpRequest().rawQueryParameters().get("X-Amz-Credential").get(0))
+            .startsWith("b");
+    }
+
+    @Test
+    public void getPart_AdditionalHeadersAndQueryStringsCanBeAdded() {
+        AwsRequestOverrideConfiguration override =
+            AwsRequestOverrideConfiguration.builder()
+                                           .putHeader("X-Amz-AdditionalHeader", "foo1")
+                                           .putRawQueryParameter("additionalQueryParam", "foo2")
+                                           .build();
+
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)
+                                                                   .overrideConfiguration(override)));
+
+        assertThat(presigned.isBrowserExecutable()).isFalse();
+        assertThat(presigned.signedHeaders()).containsOnlyKeys("host", "x-amz-additionalheader");
+        assertThat(presigned.signedHeaders().get("x-amz-additionalheader")).containsExactly("foo1");
+        assertThat(presigned.httpRequest().headers()).containsKeys("x-amz-additionalheader");
+        assertThat(presigned.httpRequest().rawQueryParameters().get("additionalQueryParam").get(0)).isEqualTo("foo2");
+    }
+
+    @Test
+    public void getPart_NonSigV4SignersRaisesException() {
+        AwsRequestOverrideConfiguration override =
+            AwsRequestOverrideConfiguration.builder()
+                                           .signer(new NoOpSigner())
+                                           .build();
+
+        assertThatThrownBy(() -> presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                                                .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                                        .key("bar")
+                                                                                        .uploadId("upload-id")
+                                                                                        .partNumber(1)
+                                                                                        .overrideConfiguration(override))))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("Only SigV4 signers are supported at this time");
+    }
+
+    @Test
+    public void getPart_Sigv4PresignerHonorsSignatureDuration() {
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofSeconds(1234))
+                                           .getPartRequest(gp -> gp.bucket("a")
+                                                                   .key("b")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)));
+
+        assertThat(presigned.httpRequest().rawQueryParameters().get("X-Amz-Expires").get(0)).satisfies(expires -> {
+            assertThat(expires).containsOnlyDigits();
+            assertThat(Integer.parseInt(expires)).isEqualTo(1234);
+        });
+    }
+
+    @Test
+    public void getPart_UploadIdAndPartNumberAreInSignedQueryString() {
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("my-upload-id")
+                                                                   .partNumber(7)));
+
+        assertThat(presigned.httpRequest().rawQueryParameters().get("partNumber")).containsExactly("7");
+        assertThat(presigned.httpRequest().rawQueryParameters().get("uploadId")).containsExactly("my-upload-id");
+        assertThat(presigned.httpRequest().rawQueryParameters()).containsKey("part");
+        assertThat(presigned.url().toString()).contains("partNumber=7")
+                                              .contains("uploadId=my-upload-id");
+        assertThat(presigned.isBrowserExecutable()).isTrue();
+    }
+
+    @Test
+    public void getPart_ChecksumModeEnabledIsNotUrlCompatible() {
+        PresignedGetPartRequest presigned =
+            presigner.presignGetPart(r -> r.signatureDuration(Duration.ofMinutes(5))
+                                           .getPartRequest(gp -> gp.bucket("foo34343434")
+                                                                   .key("bar")
+                                                                   .uploadId("upload-id")
+                                                                   .partNumber(1)
+                                                                   .checksumMode(ChecksumMode.ENABLED)));
+        assertThat(presigned.isBrowserExecutable()).isFalse();
+        assertThat(presigned.signedHeaders().keySet()).contains("x-amz-checksum-mode");
+        assertThat(presigned.signedPayload()).isEmpty();
     }
 
     @Test

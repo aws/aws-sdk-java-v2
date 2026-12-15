@@ -171,6 +171,21 @@ public class CrtAsyncRequestExecutorTest {
         assertThatThrownBy(executeFuture::join).hasCauseInstanceOf(IOException.class).hasRootCause(exception);
     }
 
+    @Test
+    public void execute_acquireStreamFailsWithMaxFdsExceeded_wrapsWithIOException() {
+        HttpException exception = new HttpException(CrtUtils.CRT_MAX_FDS_EXCEEDED);
+        CrtAsyncRequestContext context = crtAsyncRequestContext();
+        CompletableFuture<HttpStreamBase> completableFuture = CompletableFutureUtils.failedFuture(exception);
+
+        Mockito.when(streamManager.acquireStream(Mockito.any(HttpRequestBase.class), Mockito.any(HttpStreamBaseResponseHandler.class)))
+               .thenReturn(completableFuture);
+
+        CompletableFuture<Void> executeFuture = requestExecutor.execute(context);
+
+        Mockito.verify(responseHandler).onError(Mockito.any(IOException.class));
+        assertThatThrownBy(executeFuture::join).hasCauseInstanceOf(IOException.class).hasRootCause(exception);
+    }
+
     @ParameterizedTest
     @MethodSource("mappedExceptions")
     public void execute_httpException_mapsToCorrectException(Entry<Integer, Class<? extends Throwable>> entry) {
