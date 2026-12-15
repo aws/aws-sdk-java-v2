@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS IAM CODA",
+    "contributor": "",
+    "description": "Introducing AWS IAM CODA, a multi-account access service that lets service providers operate across customer accounts and AWS Organizations through customer-approved delegations."
+}
