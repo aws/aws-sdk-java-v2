@@ -25,6 +25,7 @@ import software.amazon.awssdk.codegen.model.intermediate.OperationModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.naming.NamingStrategy;
+import software.amazon.smithy.aws.traits.protocols.AwsQueryCompatibleTrait;
 import software.amazon.smithy.aws.traits.protocols.AwsQueryErrorTrait;
 import software.amazon.smithy.aws.traits.protocols.AwsQueryTrait;
 import software.amazon.smithy.aws.traits.protocols.Ec2QueryTrait;
@@ -101,6 +102,7 @@ final class AddSmithyExceptionShapes extends AddSmithyShapes implements Intermed
                                                        : Collections.emptyMap());
         shapeModel.setType(ShapeType.Exception.getValue());
         shapeModel.setErrorCode(resolveErrorCode(errorShape));
+        shapeModel.setQueryCompatibleErrorCode(queryCompatibleErrorCode(errorShape));
         errorShape.getTrait(HttpErrorTrait.class)
                   .ifPresent(t -> shapeModel.setHttpStatusCode(t.getCode()));
         return shapeModel;
@@ -120,6 +122,20 @@ final class AddSmithyExceptionShapes extends AddSmithyShapes implements Intermed
             }
         }
         return errorShape.getId().getName();
+    }
+
+    /**
+     * An awsQueryCompatible service sends the {@link AwsQueryErrorTrait} code in the x-amzn-query-error response
+     * header, so return it even for protocols that ignore it in {@link #resolveErrorCode(StructureShape)}.
+     */
+    private String queryCompatibleErrorCode(StructureShape errorShape) {
+        if (!getService().hasTrait(AwsQueryCompatibleTrait.class)) {
+            return null;
+        }
+        return errorShape.getTrait(AwsQueryErrorTrait.class)
+                         .map(AwsQueryErrorTrait::getCode)
+                         .filter(code -> !code.isEmpty())
+                         .orElse(null);
     }
 
     private boolean protocolSupportsErrorCodeOverride() {
