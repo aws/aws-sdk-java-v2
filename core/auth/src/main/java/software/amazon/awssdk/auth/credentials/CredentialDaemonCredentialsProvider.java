@@ -15,10 +15,18 @@
 
 package software.amazon.awssdk.auth.credentials;
 
+import static software.amazon.awssdk.utils.cache.CachedSupplier.StaleValueBehavior.ALLOW;
+
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
@@ -27,19 +35,21 @@ import software.amazon.awssdk.auth.credentials.internal.daemon.CredentialDaemonR
 import software.amazon.awssdk.auth.credentials.internal.daemon.CredentialDaemonResponse;
 import software.amazon.awssdk.auth.credentials.internal.daemon.CredentialDaemonUtils;
 import software.amazon.awssdk.core.useragent.BusinessMetricFeatureId;
+import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.ToString;
 import software.amazon.awssdk.utils.Validate;
 import software.amazon.awssdk.utils.builder.CopyableBuilder;
 import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
+import software.amazon.awssdk.utils.cache.CacheRefreshUtils;
 import software.amazon.awssdk.utils.cache.CachedSupplier;
 import software.amazon.awssdk.utils.cache.NonBlocking;
 import software.amazon.awssdk.utils.cache.RefreshResult;
 
 /**
  * Loads short-lived credentials from a local credential daemon over a Unix domain socket. This is used to support the
- * {@code credential_daemon} setting in the shared config file.
+ * {@code credential_daemon} profile setting.
  *
  * <p>
  * Each fetch opens a new connection to the daemon and sends one JSON-RPC 2.0 {@code credential/get} request. The socket is
@@ -86,9 +96,21 @@ import software.amazon.awssdk.utils.cache.RefreshResult;
  * where {@code my-daemon-profile} is the profile that sets {@code credential_daemon}.
  *
  * <p>
+ * The provider caches the credentials and refreshes them before they expire, as the other credential providers do. If a
+ * refresh fails with a recoverable error, such as {@link CredentialDaemonException#NOT_RUNNING}, the provider keeps
+ * returning the cached credentials, even after they expire, and tries again after a backoff. The errors that need the
+ * customer to act ({@link CredentialDaemonException#REAUTH_REQUIRED}, {@link CredentialDaemonException#CREDENTIAL_NOT_FOUND},
+ * {@link CredentialDaemonException#UNSUPPORTED_MATERIAL}, {@link CredentialDaemonException#INVALID_CONFIG} and
+ * {@link CredentialDaemonException#UNSUPPORTED_PLATFORM}) are raised at once, and are cached for 1 to 5 seconds. After a
+ * service rejects the credentials ({@link #invalidate(AwsCredentialsIdentity)}), the next refresh calls the daemon. If the
+ * daemon returns the same access key ID, that refresh counts as failed: the provider returns the cached credentials and
+ * calls the daemon again after the backoff.
+ *
+ * <p>
  * Failures are raised as {@link CredentialDaemonException}, whose {@link CredentialDaemonException#errorCode()} identifies
- * the failure. If the calling thread is interrupted during the call to the daemon, the provider raises
- * {@link software.amazon.awssdk.core.exception.AbortedException} instead, and the thread's interrupt status stays set.
+ * the failure. If the calling thread is interrupted during the call to the daemon, the thread's interrupt status stays set.
+ * When no credentials are cached, the provider raises {@link software.amazon.awssdk.core.exception.AbortedException}; when
+ * credentials are cached, the interrupt counts as a recoverable refresh failure and the cached credentials are returned.
  *
  * <p>
  * This class can be created with {@link #builder()}.
@@ -103,8 +125,13 @@ public final class CredentialDaemonCredentialsProvider
     private static final String PROVIDER_NAME = BusinessMetricFeatureId.CREDENTIAL_DAEMON.value();
     private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(1);
     private static final Duration DEFAULT_CALL_TIMEOUT = Duration.ofSeconds(5);
-    private static final Duration STALE_TIME = Duration.ofMinutes(1);
-    private static final Duration PREFETCH_TIME = Duration.ofMinutes(5);
+    private static final Duration DEFAULT_STALE_TIME = Duration.ofMinutes(1);
+    private static final Set<String> NON_RECOVERABLE_ERROR_CODES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        CredentialDaemonException.REAUTH_REQUIRED,
+        CredentialDaemonException.CREDENTIAL_NOT_FOUND,
+        CredentialDaemonException.UNSUPPORTED_MATERIAL,
+        CredentialDaemonException.INVALID_CONFIG,
+        CredentialDaemonException.UNSUPPORTED_PLATFORM)));
 
     private final String credentialName;
     private final String accountId;
@@ -112,6 +139,8 @@ public final class CredentialDaemonCredentialsProvider
     private final Path socketPath;
     private final Duration connectTimeout;
     private final Duration callTimeout;
+    private final Duration staleTime;
+    private final Duration prefetchTime;
     private final Boolean asyncCredentialUpdateEnabled;
     private final String sourceChain;
     private final CredentialDaemonRequest request;
@@ -134,6 +163,13 @@ public final class CredentialDaemonCredentialsProvider
         this.socketPath = builder.socketPath;
         this.connectTimeout = Validate.isPositive(builder.connectTimeout, "connectTimeout");
         this.callTimeout = Validate.isPositive(builder.callTimeout, "callTimeout");
+        this.staleTime = Optional.ofNullable(builder.staleTime).orElse(DEFAULT_STALE_TIME);
+        Validate.isTrue(!staleTime.isNegative(), "staleTime (%s) must not be negative.", staleTime);
+        this.prefetchTime = builder.prefetchTime;
+        if (prefetchTime != null) {
+            Validate.isTrue(staleTime.compareTo(prefetchTime) <= 0,
+                            "staleTime (%s) must be less than or equal to prefetchTime (%s).", staleTime, prefetchTime);
+        }
         this.asyncCredentialUpdateEnabled = builder.asyncCredentialUpdateEnabled;
         this.sourceChain = builder.sourceChain;
         String providerName = StringUtils.isEmpty(sourceChain) ? PROVIDER_NAME : sourceChain + "," + PROVIDER_NAME;
@@ -141,9 +177,13 @@ public final class CredentialDaemonCredentialsProvider
         this.client = CredentialDaemonClient.create(socketPath, connectTimeout, callTimeout, providerName);
         this.clock = builder.clock;
 
-        CachedSupplier.Builder<AwsCredentials> cacheBuilder = CachedSupplier.builder(this::refresh)
-                                                                            .cachedValueName(toString())
-                                                                            .clock(clock);
+        CachedSupplier.Builder<AwsCredentials> cacheBuilder =
+            CachedSupplier.builder(this::refresh)
+                          .cachedValueName(toString())
+                          .clock(clock)
+                          .staleValueBehavior(ALLOW)
+                          .prefetchJitterEnabled(false)
+                          .nonRecoverableErrorPredicate(CredentialDaemonCredentialsProvider::isNonRecoverableError);
         if (Boolean.TRUE.equals(asyncCredentialUpdateEnabled)) {
             cacheBuilder.prefetchStrategy(new NonBlocking("sdk-credential-daemon-provider"));
         }
@@ -162,13 +202,32 @@ public final class CredentialDaemonCredentialsProvider
         return credentialCache.get();
     }
 
+    /**
+     * Marks the given credentials as rejected by a service. If they are the cached credentials, the next call to
+     * {@link #resolveCredentials()} calls the daemon instead of returning them. If the daemon returns the same access key ID,
+     * the provider returns the cached credentials and calls the daemon again after the refresh backoff.
+     */
+    @Override
+    public CompletableFuture<Void> invalidate(AwsCredentialsIdentity identity) {
+        String rejectedAccessKeyId = identity.accessKeyId();
+        credentialCache.invalidate(cachedCreds -> rejectedAccessKeyId.equals(cachedCreds.accessKeyId()));
+        return CompletableFuture.completedFuture(null);
+    }
+
     private RefreshResult<AwsCredentials> refresh() {
         CredentialDaemonResponse fetched = client.fetch(request);
         Instant expiresAt = fetched.expiresAt();
+        Duration advisoryWindow = CacheRefreshUtils.computePrefetchWindow(expiresAt, prefetchTime, clock.instant());
         return RefreshResult.builder(fetched.credentials())
-                            .staleTime(expiresAt.minus(STALE_TIME))
-                            .prefetchTime(expiresAt.minus(PREFETCH_TIME))
+                            .staleTime(expiresAt.minus(staleTime))
+                            .prefetchTime(expiresAt.minus(advisoryWindow))
+                            .expiration(expiresAt)
                             .build();
+    }
+
+    private static boolean isNonRecoverableError(RuntimeException e) {
+        return e instanceof CredentialDaemonException
+               && NON_RECOVERABLE_ERROR_CODES.contains(((CredentialDaemonException) e).errorCode());
     }
 
     @Override
@@ -236,13 +295,36 @@ public final class CredentialDaemonCredentialsProvider
         Builder callTimeout(Duration callTimeout);
 
         /**
-         * Sets whether the provider fetches credentials in the background before they expire. If this is true, threads
-         * are less likely to block when credentials are loaded, but additional resources are used to maintain the provider.
+         * Sets whether the provider fetches credentials in the background during the advisory refresh window (see
+         * {@link #prefetchTime(Duration)}). If this is true, threads are less likely to block when credentials are loaded,
+         * but a thread is used to maintain the provider. Callers still block once the credentials enter the mandatory
+         * refresh window (see {@link #staleTime(Duration)}).
          *
          * <p>
          * Default: false.
          */
         Builder asyncCredentialUpdateEnabled(Boolean asyncCredentialUpdateEnabled);
+
+        /**
+         * Sets the mandatory refresh window: how long before the credentials expire the provider blocks callers until a
+         * refresh attempt completes. If that attempt fails with a recoverable error, the provider returns the cached
+         * credentials and tries again after a backoff. It must be less than or equal to {@link #prefetchTime(Duration)}.
+         *
+         * <p>
+         * Default: 1 minute.
+         */
+        Builder staleTime(Duration staleTime);
+
+        /**
+         * Sets the advisory refresh window: how long before the credentials expire the provider starts refreshing them. If
+         * that refresh fails with a recoverable error, the provider returns the cached credentials and tries again after a
+         * backoff. It must be greater than or equal to {@link #staleTime(Duration)}.
+         *
+         * <p>
+         * Default: computed from the credentials' remaining lifetime on each refresh: 5 minutes for 20 minutes or less,
+         * 15 minutes for less than 90 minutes, and 60 minutes for 90 minutes or more.
+         */
+        Builder prefetchTime(Duration prefetchTime);
 
         /**
          * Sets an optional string denoting previous credentials providers that are chained with this one.
@@ -271,6 +353,8 @@ public final class CredentialDaemonCredentialsProvider
         private Path socketPath;
         private Duration connectTimeout = DEFAULT_CONNECT_TIMEOUT;
         private Duration callTimeout = DEFAULT_CALL_TIMEOUT;
+        private Duration staleTime;
+        private Duration prefetchTime;
         private Boolean asyncCredentialUpdateEnabled = false;
         private String sourceChain;
         private Clock clock = Clock.systemUTC();
@@ -285,6 +369,8 @@ public final class CredentialDaemonCredentialsProvider
             this.socketPath = provider.socketPath;
             this.connectTimeout = provider.connectTimeout;
             this.callTimeout = provider.callTimeout;
+            this.staleTime = provider.staleTime;
+            this.prefetchTime = provider.prefetchTime;
             this.asyncCredentialUpdateEnabled = provider.asyncCredentialUpdateEnabled;
             this.sourceChain = provider.sourceChain;
             this.clock = provider.clock;
@@ -334,6 +420,18 @@ public final class CredentialDaemonCredentialsProvider
         @Override
         public Builder asyncCredentialUpdateEnabled(Boolean asyncCredentialUpdateEnabled) {
             this.asyncCredentialUpdateEnabled = asyncCredentialUpdateEnabled;
+            return this;
+        }
+
+        @Override
+        public Builder staleTime(Duration staleTime) {
+            this.staleTime = staleTime;
+            return this;
+        }
+
+        @Override
+        public Builder prefetchTime(Duration prefetchTime) {
+            this.prefetchTime = prefetchTime;
             return this;
         }
 
