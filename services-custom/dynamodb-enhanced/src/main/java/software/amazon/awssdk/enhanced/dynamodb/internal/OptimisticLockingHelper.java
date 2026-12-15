@@ -31,7 +31,8 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  * Utility class for adding optimistic locking to DynamoDB delete operations.
  * <p>
  * Optimistic locking prevents concurrent modifications by checking that an item's version hasn't changed since it was last read.
- * If the version has changed, the delete operation fails with a {@code ConditionalCheckFailedException}.
+ * If the version has changed, or the item is absent when a version condition is applied, the delete operation fails with a
+ * {@code ConditionalCheckFailedException}.
  */
 @SdkInternalApi
 public final class OptimisticLockingHelper {
@@ -77,6 +78,24 @@ public final class OptimisticLockingHelper {
     }
 
     /**
+     * Returns whether the table schema opts into delete-time optimistic locking.
+     * <p>
+     * Used by delete call paths to preserve the legacy {@code deleteItem(Key)} delegation when the flag is unset or
+     * {@code false}, and to apply version conditions only when it is {@code true}.
+     *
+     * @param tableSchema the table schema
+     * @return {@code true} when a version attribute is present and {@code useVersionOnDelete} is {@code true}
+     */
+    public static boolean isOptimisticLockingOnDeleteEnabled(TableSchema<?> tableSchema) {
+        if (!getVersionAttributeName(tableSchema).isPresent()) {
+            return false;
+        }
+        return tableSchema.tableMetadata()
+                          .customMetadataObject(USE_VERSION_ON_DELETE_METADATA_KEY, Boolean.class)
+                          .orElse(false);
+    }
+
+    /**
      * Conditionally applies optimistic locking based on annotation setting.
      *
      * @param <T>            the type of the item
@@ -89,40 +108,76 @@ public final class OptimisticLockingHelper {
     public static <T> DeleteItemEnhancedRequest conditionallyApplyOptimisticLocking(
         DeleteItemEnhancedRequest.Builder requestBuilder, T keyItem, TableSchema<T> tableSchema) {
 
-        return getVersionAttributeName(tableSchema)
-            .map(versionAttributeName -> {
-                Boolean useVersionOnDelete = tableSchema.tableMetadata()
-                                                        .customMetadataObject(USE_VERSION_ON_DELETE_METADATA_KEY, Boolean.class)
-                                                        .orElse(false);
+        return resolveVersionForDelete(keyItem, tableSchema)
+            .map(version -> optimisticLocking(requestBuilder, version.value, version.attributeName))
+            .orElseGet(requestBuilder::build);
+    }
 
-                if (!useVersionOnDelete) {
-                    return requestBuilder.build();
-                }
+    /**
+     * Conditionally applies optimistic locking based on annotation setting for a transactional delete.
+     *
+     * @param <T>            the type of the item
+     * @param requestBuilder the transactional delete request builder
+     * @param keyItem        the item containing version information
+     * @param tableSchema    the table schema
+     * @return delete request with optimistic locking if annotation enables it and version exists, otherwise original request
+     * @throws IllegalStateException if optimistic locking is enabled but the version attribute is null
+     */
+    public static <T> TransactDeleteItemEnhancedRequest conditionallyApplyOptimisticLocking(
+        TransactDeleteItemEnhancedRequest.Builder requestBuilder, T keyItem, TableSchema<T> tableSchema) {
 
-                AttributeValue version = tableSchema.attributeValue(keyItem, versionAttributeName);
-                if (version == null) {
-                    throw new IllegalStateException(
-                        "Optimistic locking is enabled for delete, but version attribute is null: " + versionAttributeName);
-                }
-                return optimisticLocking(requestBuilder, version, versionAttributeName);
+        return resolveVersionForDelete(keyItem, tableSchema)
+            .map(version -> optimisticLocking(requestBuilder, version.value, version.attributeName))
+            .orElseGet(requestBuilder::build);
+    }
 
-            }).orElseGet(requestBuilder::build);
+    private static <T> Optional<VersionForDelete> resolveVersionForDelete(T keyItem, TableSchema<T> tableSchema) {
+        if (!isOptimisticLockingOnDeleteEnabled(tableSchema)) {
+            return Optional.empty();
+        }
+
+        String versionAttributeName = getVersionAttributeName(tableSchema)
+            .orElseThrow(() -> new IllegalStateException("Version attribute metadata is missing."));
+        AttributeValue version = tableSchema.attributeValue(keyItem, versionAttributeName);
+        if (version == null) {
+            throw new IllegalStateException(
+                "Optimistic locking is enabled for delete, but version attribute is null: " + versionAttributeName);
+        }
+        return Optional.of(new VersionForDelete(version, versionAttributeName));
+    }
+
+    private static final class VersionForDelete {
+        private final AttributeValue value;
+        private final String attributeName;
+
+        private VersionForDelete(AttributeValue value, String attributeName) {
+            this.value = value;
+            this.attributeName = attributeName;
+        }
     }
 
     /**
      * Creates a version condition expression.
      *
-     * @param versionValue         the expected version value
+     * @param versionValue         the expected numeric version value
      * @param versionAttributeName the version attribute name
      * @return version check condition expression
-     * @throws IllegalArgumentException if {@code versionAttributeName} or {@code versionValue} are null or empty
+     * @throws IllegalArgumentException if {@code versionAttributeName} is null or empty, {@code versionValue} is null or empty,
+     *                                  or {@code versionValue} is not a number
      */
     public static Expression createVersionCondition(AttributeValue versionValue, String versionAttributeName) {
         if (versionAttributeName == null || versionAttributeName.trim().isEmpty()) {
             throw new IllegalArgumentException("Version attribute name must not be null or empty.");
         }
 
-        if (versionValue == null || versionValue.n() == null || versionValue.n().trim().isEmpty()) {
+        if (versionValue == null) {
+            throw new IllegalArgumentException("Version value must not be null or empty.");
+        }
+        AttributeValue.Type type = versionValue.type();
+        if (type != AttributeValue.Type.N && type != AttributeValue.Type.UNKNOWN_TO_SDK_VERSION) {
+            throw new IllegalArgumentException("Version value must be a number.");
+        }
+        if (versionValue.n() == null || versionValue.n().trim().isEmpty()) {
             throw new IllegalArgumentException("Version value must not be null or empty.");
         }
 

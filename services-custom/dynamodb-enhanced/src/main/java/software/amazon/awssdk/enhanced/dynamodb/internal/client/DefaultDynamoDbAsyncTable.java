@@ -17,6 +17,7 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.client;
 
 import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUtils.createKeyFromItem;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.conditionallyApplyOptimisticLocking;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.isOptimisticLockingOnDeleteEnabled;
 
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
@@ -59,6 +60,7 @@ import software.amazon.awssdk.enhanced.dynamodb.model.UpdateItemEnhancedResponse
 import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient;
 import software.amazon.awssdk.services.dynamodb.model.DescribeTableRequest;
 import software.amazon.awssdk.services.dynamodb.model.DescribeTableResponse;
+import software.amazon.awssdk.utils.CompletableFutureUtils;
 
 @SdkInternalApi
 public final class DefaultDynamoDbAsyncTable<T> implements DynamoDbAsyncTable<T> {
@@ -186,12 +188,21 @@ public final class DefaultDynamoDbAsyncTable<T> implements DynamoDbAsyncTable<T>
      * <p>
      * <b>Optimistic Locking:</b> If the item has a version attribute annotated with
      * {@link DynamoDbVersionAttribute} and {@code useVersionOnDelete = true}, optimistic locking will be automatically applied.
+     * When the flag is unset or {@code false}, delegates to {@link #deleteItem(Key)} to preserve the legacy call path.
+     * A null version with the flag enabled fails asynchronously through the returned {@link CompletableFuture}.
      */
     @Override
     public CompletableFuture<T> deleteItem(T keyItem) {
-        DeleteItemEnhancedRequest.Builder builder = DeleteItemEnhancedRequest.builder().key(keyFrom(keyItem));
-        DeleteItemEnhancedRequest request = conditionallyApplyOptimisticLocking(builder, keyItem, tableSchema);
-        return deleteItem(request);
+        if (!isOptimisticLockingOnDeleteEnabled(tableSchema)) {
+            return deleteItem(keyFrom(keyItem));
+        }
+        try {
+            DeleteItemEnhancedRequest.Builder builder = DeleteItemEnhancedRequest.builder().key(keyFrom(keyItem));
+            DeleteItemEnhancedRequest request = conditionallyApplyOptimisticLocking(builder, keyItem, tableSchema);
+            return deleteItem(request);
+        } catch (RuntimeException e) {
+            return CompletableFutureUtils.failedFuture(e);
+        }
     }
 
     @Override

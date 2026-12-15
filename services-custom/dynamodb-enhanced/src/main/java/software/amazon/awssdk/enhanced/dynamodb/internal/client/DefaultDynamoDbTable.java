@@ -17,6 +17,7 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.client;
 
 import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUtils.createKeyFromItem;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.conditionallyApplyOptimisticLocking;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.isOptimisticLockingOnDeleteEnabled;
 
 import java.util.ArrayList;
 import java.util.function.Consumer;
@@ -183,9 +184,15 @@ public class DefaultDynamoDbTable<T> implements DynamoDbTable<T> {
 
     /**
      * Supports optimistic locking based on annotation configuration via {@link OptimisticLockingHelper}.
+     * <p>
+     * When {@code useVersionOnDelete} is unset or {@code false}, delegates to {@link #deleteItem(Key)} to preserve the
+     * legacy call path. When the flag is {@code true}, builds a version-conditioned request.
      */
     @Override
     public T deleteItem(T keyItem) {
+        if (!isOptimisticLockingOnDeleteEnabled(tableSchema)) {
+            return deleteItem(keyFrom(keyItem));
+        }
         DeleteItemEnhancedRequest.Builder builder = DeleteItemEnhancedRequest.builder().key(keyFrom(keyItem));
         DeleteItemEnhancedRequest request = conditionallyApplyOptimisticLocking(builder, keyItem, tableSchema);
         return deleteItem(request);

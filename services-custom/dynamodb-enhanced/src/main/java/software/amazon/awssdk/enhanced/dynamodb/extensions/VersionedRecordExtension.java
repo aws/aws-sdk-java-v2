@@ -100,11 +100,12 @@ public final class VersionedRecordExtension implements DynamoDbEnhancedClientExt
         }
 
         /**
-         * Creates a version attribute tag, optionally enabling optimistic locking on {@code deleteItem(T)}.
+         * Creates a version attribute tag, optionally enabling optimistic locking on {@code deleteItem(T)} and transactional
+         * {@code addDeleteItem(table, item)}.
          *
          * @param startAt              starting value for version comparison; may be null to use the extension default
          * @param incrementBy          amount to increment on each write; may be null to use the extension default
-         * @param useVersionOnDelete   whether {@code deleteItem(T)} applies a version condition
+         * @param useVersionOnDelete   whether item-based deletes apply a version condition
          * @return the version attribute tag
          */
         public static StaticAttributeTag versionAttribute(Long startAt, Long incrementBy, boolean useVersionOnDelete) {

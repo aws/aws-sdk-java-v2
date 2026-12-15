@@ -40,6 +40,12 @@ import software.amazon.awssdk.services.dynamodb.model.ReturnValuesOnConditionChe
  * {@link DynamoDbAsyncTable#deleteItem(DeleteItemEnhancedRequest)}).
  * <p>
  * A valid request object must contain a primary {@link Key} to reference the item to delete.
+ * <p>
+ * {@link #equals(Object)} and {@link #hashCode()} compare the caller condition and version condition as separate fields
+ * so {@link #toBuilder()} can round-trip them independently. Two requests that produce the same merged
+ * {@link #conditionExpression()} are not necessarily equal if one set the version half through
+ * {@link Builder#optimisticLocking(AttributeValue, String)} and the other put the merged expression into
+ * {@link Builder#conditionExpression(Expression)}.
  */
 @SdkPublicApi
 @ThreadSafe
@@ -48,6 +54,7 @@ public final class DeleteItemEnhancedRequest {
     private final Key key;
     private final Expression callerCondition;
     private final Expression versionCondition;
+    private final Expression conditionExpression;
     private final String returnConsumedCapacity;
     private final String returnItemCollectionMetrics;
     private final String returnValuesOnConditionCheckFailure;
@@ -56,8 +63,8 @@ public final class DeleteItemEnhancedRequest {
         this.key = builder.key;
         this.callerCondition = builder.conditionExpression;
         this.versionCondition = builder.versionCondition;
-        // Validate the merge at build time so conflicting name/value tokens fail fast.
-        mergeConditions(builder.conditionExpression, builder.versionCondition);
+        // Merge once at build time so conflicting tokens fail fast and getters stay cheap.
+        this.conditionExpression = mergeConditions(builder.conditionExpression, builder.versionCondition);
         this.returnConsumedCapacity = builder.returnConsumedCapacity;
         this.returnItemCollectionMetrics = builder.returnItemCollectionMetrics;
         this.returnValuesOnConditionCheckFailure = builder.returnValuesOnConditionCheckFailure;
@@ -98,10 +105,10 @@ public final class DeleteItemEnhancedRequest {
      * <p>
      * When both a caller {@link Builder#conditionExpression(Expression)} and
      * {@link Builder#optimisticLocking(AttributeValue, String)} are set, this returns the two expressions combined with
-     * {@code AND}.
+     * {@code AND}. The merge is computed once when the request is built.
      */
     public Expression conditionExpression() {
-        return mergeConditions(callerCondition, versionCondition);
+        return conditionExpression;
     }
 
     /**
@@ -320,7 +327,7 @@ public final class DeleteItemEnhancedRequest {
          * {@code conditionExpression} again replaces the caller condition and keeps the version condition. If the expressions use
          * conflicting name or value tokens, {@link Expression#join} throws {@link IllegalArgumentException}.
          *
-         * @param versionValue         the expected version value that must match for the deletion to succeed
+         * @param versionValue         the expected numeric version value that must match for the deletion to succeed
          * @param versionAttributeName the name of the version attribute in the DynamoDB table
          * @return a builder of this type
          */

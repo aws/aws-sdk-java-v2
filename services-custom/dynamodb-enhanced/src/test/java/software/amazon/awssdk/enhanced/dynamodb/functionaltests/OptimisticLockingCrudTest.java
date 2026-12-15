@@ -20,12 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
-import static software.amazon.awssdk.enhanced.dynamodb.extensions.VersionedRecordExtension.AttributeTags.versionAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.optimisticLocking;
-import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
-import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primarySortKey;
-import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.secondaryPartitionKey;
-import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.secondarySortKey;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -39,8 +34,6 @@ import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.VersionedRecord;
-import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.VersionedRecordWithDeleteOptimisticLocking;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.model.DeleteItemEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.Record;
 import software.amazon.awssdk.enhanced.dynamodb.model.TransactDeleteItemEnhancedRequest;
@@ -52,116 +45,11 @@ import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledExcepti
 
 public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
 
-    private static final TableSchema<Record> TABLE_SCHEMA =
-        StaticTableSchema.builder(Record.class)
-                         .newItemSupplier(Record::new)
-                         .addAttribute(String.class,
-                                       a -> a.name("id")
-                                             .getter(Record::getId)
-                                             .setter(Record::setId)
-                                             .tags(primaryPartitionKey(), secondaryPartitionKey("index1")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("sort")
-                                             .getter(Record::getSort)
-                                             .setter(Record::setSort)
-                                             .tags(primarySortKey(), secondarySortKey("index1")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("value")
-                                             .getter(Record::getValue)
-                                             .setter(Record::setValue))
-                         .addAttribute(String.class,
-                                       a -> a.name("gsi_id")
-                                             .getter(Record::getGsiId)
-                                             .setter(Record::setGsiId)
-                                             .tags(secondaryPartitionKey("gsi_keys_only")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("gsi_sort")
-                                             .getter(Record::getGsiSort)
-                                             .setter(Record::setGsiSort)
-                                             .tags(secondarySortKey("gsi_keys_only")))
-                         .addAttribute(String.class,
-                                       a -> a.name("stringAttribute")
-                                             .getter(Record::getStringAttribute)
-                                             .setter(Record::setStringAttribute))
-                         .build();
-
+    private static final TableSchema<Record> TABLE_SCHEMA = OptimisticLockingCrudSchemas.nonVersioned();
     private static final TableSchema<VersionedRecord> VERSIONED_RECORD_TABLE_SCHEMA =
-        StaticTableSchema.builder(VersionedRecord.class)
-                         .newItemSupplier(VersionedRecord::new)
-                         .addAttribute(String.class,
-                                       a -> a.name("id")
-                                             .getter(VersionedRecord::getId)
-                                             .setter(VersionedRecord::setId)
-                                             .tags(primaryPartitionKey(), secondaryPartitionKey("index1")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("sort")
-                                             .getter(VersionedRecord::getSort)
-                                             .setter(VersionedRecord::setSort)
-                                             .tags(primarySortKey(), secondarySortKey("index1")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("value")
-                                             .getter(VersionedRecord::getValue)
-                                             .setter(VersionedRecord::setValue))
-                         .addAttribute(String.class,
-                                       a -> a.name("gsi_id")
-                                             .getter(VersionedRecord::getGsiId)
-                                             .setter(VersionedRecord::setGsiId)
-                                             .tags(secondaryPartitionKey("gsi_keys_only")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("gsi_sort")
-                                             .getter(VersionedRecord::getGsiSort)
-                                             .setter(VersionedRecord::setGsiSort)
-                                             .tags(secondarySortKey("gsi_keys_only")))
-                         .addAttribute(String.class,
-                                       a -> a.name("stringAttribute")
-                                             .getter(VersionedRecord::getStringAttribute)
-                                             .setter(VersionedRecord::setStringAttribute))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("version")
-                                             .getter(VersionedRecord::getVersion)
-                                             .setter(VersionedRecord::setVersion)
-                                             .tags(versionAttribute()))
-                         .build();
-
-    private static final TableSchema<VersionedRecordWithDeleteOptimisticLocking>
-        VERSIONED_RECORD_WITH_DELETE_LOCKING_TABLE_SCHEMA =
-        StaticTableSchema.builder(VersionedRecordWithDeleteOptimisticLocking.class)
-                         .newItemSupplier(VersionedRecordWithDeleteOptimisticLocking::new)
-                         .addAttribute(String.class,
-                                       a -> a.name("id")
-                                             .getter(VersionedRecordWithDeleteOptimisticLocking::getId)
-                                             .setter(VersionedRecordWithDeleteOptimisticLocking::setId)
-                                             .tags(primaryPartitionKey(), secondaryPartitionKey("index1")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("sort")
-                                             .getter(VersionedRecordWithDeleteOptimisticLocking::getSort)
-                                             .setter(VersionedRecordWithDeleteOptimisticLocking::setSort)
-                                             .tags(primarySortKey(), secondarySortKey("index1")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("value")
-                                             .getter(VersionedRecordWithDeleteOptimisticLocking::getValue)
-                                             .setter(VersionedRecordWithDeleteOptimisticLocking::setValue))
-                         .addAttribute(String.class,
-                                       a -> a.name("gsi_id")
-                                             .getter(VersionedRecordWithDeleteOptimisticLocking::getGsiId)
-                                             .setter(VersionedRecordWithDeleteOptimisticLocking::setGsiId)
-                                             .tags(secondaryPartitionKey("gsi_keys_only")))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("gsi_sort")
-                                             .getter(VersionedRecordWithDeleteOptimisticLocking::getGsiSort)
-                                             .setter(VersionedRecordWithDeleteOptimisticLocking::setGsiSort)
-                                             .tags(secondarySortKey("gsi_keys_only")))
-                         .addAttribute(String.class,
-                                       a -> a.name("stringAttribute")
-                                             .getter(VersionedRecordWithDeleteOptimisticLocking::getStringAttribute)
-                                             .setter(VersionedRecordWithDeleteOptimisticLocking::setStringAttribute))
-                         .addAttribute(Integer.class,
-                                       a -> a.name("version")
-                                             .getter(VersionedRecordWithDeleteOptimisticLocking::getVersion)
-                                             .setter(VersionedRecordWithDeleteOptimisticLocking::setVersion)
-                                             .tags(versionAttribute(null, null, true)))
-                         .build();
-
+        OptimisticLockingCrudSchemas.versioned(false);
+    private static final TableSchema<VersionedRecord> VERSIONED_RECORD_WITH_DELETE_LOCKING_TABLE_SCHEMA =
+        OptimisticLockingCrudSchemas.versioned(true);
 
     private final DynamoDbEnhancedClient enhancedClient = DynamoDbEnhancedClient.builder()
                                                                                 .dynamoDbClient(getDynamoDbClient())
@@ -171,7 +59,7 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
         enhancedClient.table(getConcreteTableName("table-name"), TABLE_SCHEMA);
     private final DynamoDbTable<VersionedRecord> versionedRecordTable =
         enhancedClient.table(getConcreteTableName("versioned-table-name"), VERSIONED_RECORD_TABLE_SCHEMA);
-    private final DynamoDbTable<VersionedRecordWithDeleteOptimisticLocking> versionedRecordWithDeleteLockingTable =
+    private final DynamoDbTable<VersionedRecord> versionedRecordWithDeleteLockingTable =
         enhancedClient.table(getConcreteTableName("versioned-delete-locking-table-name"),
                              VERSIONED_RECORD_WITH_DELETE_LOCKING_TABLE_SCHEMA);
 
@@ -276,16 +164,16 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
     // -> Optimistic Locking is applied -> deletes the record
     @Test
     public void deleteItem_onVersionedRecord_optimisticLockingAndVersionsMatch_deletesTheRecord() {
-        VersionedRecordWithDeleteOptimisticLocking item =
-            new VersionedRecordWithDeleteOptimisticLocking().setId("123").setSort(10).setStringAttribute("test");
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
         Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
 
         versionedRecordWithDeleteLockingTable.putItem(item);
-        VersionedRecordWithDeleteOptimisticLocking savedItem =
+        VersionedRecord savedItem =
             versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
         versionedRecordWithDeleteLockingTable.deleteItem(savedItem);
 
-        VersionedRecordWithDeleteOptimisticLocking deletedItem =
+        VersionedRecord deletedItem =
             versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
         assertThat(deletedItem).isNull();
     }
@@ -294,12 +182,12 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
     // -> Optimistic Locking applied -> does NOT delete the record
     @Test
     public void deleteItem_onVersionedRecord_optimisticLockingAndVersionsMismatch_doesNotDeleteTheRecord() {
-        VersionedRecordWithDeleteOptimisticLocking item =
-            new VersionedRecordWithDeleteOptimisticLocking().setId("123").setSort(10).setStringAttribute("test");
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
         Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
 
         versionedRecordWithDeleteLockingTable.putItem(item);
-        VersionedRecordWithDeleteOptimisticLocking savedItem =
+        VersionedRecord savedItem =
             versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
 
         // Update the item to change its version (new version = 2)
@@ -307,7 +195,7 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
         versionedRecordWithDeleteLockingTable.updateItem(savedItem);
 
         // Try to delete with old version (version = 1) - should fail
-        VersionedRecordWithDeleteOptimisticLocking oldVersionItem = new VersionedRecordWithDeleteOptimisticLocking().setId("123"
+        VersionedRecord oldVersionItem = new VersionedRecord().setId("123"
         ).setSort(10).setVersion(1);
 
         assertThatThrownBy(() -> versionedRecordWithDeleteLockingTable.deleteItem(oldVersionItem))
@@ -319,13 +207,13 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
     // -> Optimistic Locking applied -> does NOT delete the record
     @Test
     public void deleteItem_onVersionedRecord_optimisticLockingAndNullVersion_throwsException() {
-        VersionedRecordWithDeleteOptimisticLocking item =
-            new VersionedRecordWithDeleteOptimisticLocking().setId("123").setSort(10).setStringAttribute("test");
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
         Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
 
         versionedRecordWithDeleteLockingTable.putItem(item);
 
-        VersionedRecordWithDeleteOptimisticLocking savedItem =
+        VersionedRecord savedItem =
             versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
         savedItem.setVersion(null);
 
@@ -336,17 +224,37 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
     }
 
     // 8. deleteItem(T item) on Versioned record with useVersionOnDelete=true, but item not found in DB
-    // -> Optimistic Locking is applied -> does NOT delete the record
+    // -> Optimistic Locking is applied -> ConditionalCheckFailedException (unlike unconditional delete)
     @Test
     public void deleteItem_onVersionedRecord_optimisticLockingButItemNotFoundInDb_doesNotDeleteTheRecord() {
-        VersionedRecordWithDeleteOptimisticLocking item =
-            new VersionedRecordWithDeleteOptimisticLocking().setId("123").setSort(10).setStringAttribute("test");
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
         versionedRecordWithDeleteLockingTable.putItem(item);
 
-        VersionedRecordWithDeleteOptimisticLocking nonExistingItem = new VersionedRecordWithDeleteOptimisticLocking().setId(
+        VersionedRecord nonExistingItem = new VersionedRecord().setId(
             "123").setSort(20).setStringAttribute("test").setVersion(1);
 
         assertThatThrownBy(() -> versionedRecordWithDeleteLockingTable.deleteItem(nonExistingItem))
+            .isInstanceOf(ConditionalCheckFailedException.class)
+            .satisfies(e -> assertThat(e.getMessage()).contains("The conditional request failed"));
+    }
+
+    // 8b. deleteItem(T item) with useVersionOnDelete=true after the item was already deleted
+    // -> ConditionalCheckFailedException (master/unconditional delete would succeed with null)
+    @Test
+    public void deleteItem_onVersionedRecord_optimisticLockingAfterItemAlreadyDeleted_throwsConditionalCheckFailed() {
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
+        Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
+
+        versionedRecordWithDeleteLockingTable.putItem(item);
+        VersionedRecord savedItem =
+            versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
+
+        versionedRecordWithDeleteLockingTable.deleteItem(savedItem);
+        assertThat(versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey))).isNull();
+
+        assertThatThrownBy(() -> versionedRecordWithDeleteLockingTable.deleteItem(savedItem))
             .isInstanceOf(ConditionalCheckFailedException.class)
             .satisfies(e -> assertThat(e.getMessage()).contains("The conditional request failed"));
     }
@@ -754,8 +662,8 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
         assertThat(deletedItem).isNull();
     }
 
-    // 22. TransactWriteItems.deleteItem(T item) - on Versioned record and versions match
-    // -> Optimistic Locking is NOT applied (does NOT support Optimistic Locking) -> deletes the record
+    // 22. TransactWriteItems.deleteItem(T item) - on Versioned record with useVersionOnDelete=false and versions match
+    // -> Optimistic Locking is NOT applied -> deletes the record
     @Test
     public void transactDeleteItem_onVersionedRecord_whenVersionsMatch_skipsOptimisticLockingAndDeletesTheRecord() {
         VersionedRecord item = new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
@@ -773,8 +681,8 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
         assertThat(deletedItem).isNull();
     }
 
-    // 23. TransactWriteItems.deleteItem(T item) - on Versioned record and versions do NOT match
-    // -> Optimistic Locking is NOT applied (does NOT support Optimistic Locking) -> deletes the record
+    // 23. TransactWriteItems.deleteItem(T item) - on Versioned record with useVersionOnDelete=false and versions do NOT match
+    // -> Optimistic Locking is NOT applied -> deletes the record
     @Test
     public void transactDeleteItem_onVersionedRecord_whenVersionsMismatch_skipsOptimisticLockingAndDeletesTheRecord() {
         VersionedRecord item = new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
@@ -792,6 +700,83 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
 
         VersionedRecord deletedItem = versionedRecordTable.getItem(r -> r.key(recordKey));
         assertThat(deletedItem).isNull();
+    }
+
+    // 23b. TransactWriteItems.addDeleteItem(table, item) with useVersionOnDelete=true and matching version
+    // -> Optimistic Locking is applied -> deletes the record
+    @Test
+    public void transactDeleteItem_onVersionedRecordWithDeleteLocking_whenVersionsMatch_deletesTheRecord() {
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
+        Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
+
+        versionedRecordWithDeleteLockingTable.putItem(item);
+        VersionedRecord savedItem =
+            versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
+
+        enhancedClient.transactWriteItems(
+            TransactWriteItemsEnhancedRequest.builder()
+                                             .addDeleteItem(versionedRecordWithDeleteLockingTable, savedItem)
+                                             .build());
+
+        VersionedRecord deletedItem =
+            versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
+        assertThat(deletedItem).isNull();
+    }
+
+    // 23c. TransactWriteItems.addDeleteItem(table, item) with useVersionOnDelete=true and mismatched version
+    // -> Optimistic Locking is applied -> does NOT delete the record
+    @Test
+    public void transactDeleteItem_onVersionedRecordWithDeleteLocking_whenVersionsMismatch_doesNotDeleteTheRecord() {
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
+        Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
+
+        versionedRecordWithDeleteLockingTable.putItem(item);
+        VersionedRecord savedItem =
+            versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
+        savedItem.setVersion(2);
+
+        TransactionCanceledException ex =
+            assertThrows(TransactionCanceledException.class,
+                         () -> enhancedClient.transactWriteItems(
+                             TransactWriteItemsEnhancedRequest.builder()
+                                                              .addDeleteItem(versionedRecordWithDeleteLockingTable, savedItem)
+                                                              .build()));
+
+        assertTrue(ex.hasCancellationReasons());
+        assertEquals(1, ex.cancellationReasons().size());
+        assertEquals("ConditionalCheckFailed", ex.cancellationReasons().get(0).code());
+
+        VersionedRecord remainingItem =
+            versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
+        assertThat(remainingItem).isNotNull();
+        assertThat(remainingItem.getVersion()).isEqualTo(1);
+    }
+
+    // 23d. TransactWriteItems.addDeleteItem(table, item) with useVersionOnDelete=true and null version
+    // -> fails fast with IllegalStateException
+    @Test
+    public void transactDeleteItem_onVersionedRecordWithDeleteLocking_whenVersionNull_throwsException() {
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
+        Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
+
+        versionedRecordWithDeleteLockingTable.putItem(item);
+        VersionedRecord savedItem =
+            versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
+        savedItem.setVersion(null);
+
+        assertThatThrownBy(() -> TransactWriteItemsEnhancedRequest.builder()
+                                                                  .addDeleteItem(versionedRecordWithDeleteLockingTable,
+                                                                                 savedItem)
+                                                                  .build())
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("Optimistic locking is enabled for delete, but version attribute is null: version");
+
+        VersionedRecord remainingItem =
+            versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
+        assertThat(remainingItem).isNotNull();
     }
 
     // 24. TransactWriteItems with builder method on Versioned record and versions match
@@ -1039,12 +1024,12 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
     // -> deletes the record
     @Test
     public void deleteItemWithRequest_whenOptimisticLockingHelperMergesConditionAndCustomConditionRespected_deletesTheRecord() {
-        VersionedRecordWithDeleteOptimisticLocking item =
-            new VersionedRecordWithDeleteOptimisticLocking().setId("123").setSort(10).setStringAttribute("test");
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
         Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
 
         versionedRecordWithDeleteLockingTable.putItem(item);
-        VersionedRecordWithDeleteOptimisticLocking savedItem =
+        VersionedRecord savedItem =
             versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
 
         Map<String, String> expressionNames = new HashMap<>();
@@ -1072,7 +1057,7 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
 
         versionedRecordWithDeleteLockingTable.deleteItem(requestWithMergedConditions);
 
-        VersionedRecordWithDeleteOptimisticLocking deletedItem =
+        VersionedRecord deletedItem =
             versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
         assertThat(deletedItem).isNull();
     }
@@ -1081,12 +1066,12 @@ public class OptimisticLockingCrudTest extends LocalDynamoDbSyncTestBase {
     // -> does NOT delete the record
     @Test
     public void deleteItemWithRequest_whenOptimisticLockingHelperMergesConditionAndCustomConditionFails_doesNotDeleteTheRecord() {
-        VersionedRecordWithDeleteOptimisticLocking item =
-            new VersionedRecordWithDeleteOptimisticLocking().setId("123").setSort(10).setStringAttribute("test");
+        VersionedRecord item =
+            new VersionedRecord().setId("123").setSort(10).setStringAttribute("test");
         Key recordKey = Key.builder().partitionValue(item.getId()).sortValue(item.getSort()).build();
 
         versionedRecordWithDeleteLockingTable.putItem(item);
-        VersionedRecordWithDeleteOptimisticLocking savedItem =
+        VersionedRecord savedItem =
             versionedRecordWithDeleteLockingTable.getItem(r -> r.key(recordKey));
 
         Map<String, String> expressionNames = new HashMap<>();

@@ -54,18 +54,27 @@ public @interface DynamoDbVersionAttribute {
     long incrementBy() default 1;
 
     /**
-     * Whether to apply optimistic locking when deleting through {@code deleteItem(T)}.
+     * Whether to apply optimistic locking when deleting through {@code deleteItem(T)} or transactional
+     * {@code addDeleteItem(table, item)}.
      * <p>
-     * When {@code true}, {@link software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable#deleteItem(Object)} and
-     * {@link software.amazon.awssdk.enhanced.dynamodb.DynamoDbAsyncTable#deleteItem(Object)} add a version condition from the
-     * item. A null version attribute then fails with {@link IllegalStateException}. Default is {@code false} for backwards
-     * compatibility.
+     * When {@code true}, {@link software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable#deleteItem(Object)},
+     * {@link software.amazon.awssdk.enhanced.dynamodb.DynamoDbAsyncTable#deleteItem(Object)}, and
+     * {@link software.amazon.awssdk.enhanced.dynamodb.model.TransactWriteItemsEnhancedRequest.Builder#addDeleteItem(
+     * software.amazon.awssdk.enhanced.dynamodb.MappedTableResource, Object)} add a version condition from the item. A null
+     * version attribute then fails with {@link IllegalStateException} (synchronously for sync deletes and request builders;
+     * through the returned {@link java.util.concurrent.CompletableFuture} for async {@code deleteItem(T)}). If the item is
+     * absent or the version does not match, DynamoDB fails with
+     * {@link software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException}. Default is {@code false} for
+     * backwards compatibility.
      * <p>
      * This flag is not applied by {@code deleteItem(Key)}, batch {@code addDeleteItem}, or transactional
-     * {@code addDeleteItem(table, item)} / {@code addDeleteItem(table, key)}. Those paths stay unconditional unless the caller
-     * sets {@code optimisticLocking} on a delete request (batch writes cannot carry a condition).
+     * {@code addDeleteItem(table, key)}. Those paths stay unconditional unless the caller sets {@code optimisticLocking} on a
+     * delete request (batch writes cannot carry a condition).
+     * <p>
+     * The flag is honored only by SDK versions that include this member. An application compiled against a newer SDK but run
+     * with an older jar silently ignores {@code useVersionOnDelete} and deletes without a version check.
      *
-     * @return true if version checking should be used on {@code deleteItem(T)}
+     * @return true if version checking should be used on item-based deletes that carry a version attribute
      */
     boolean useVersionOnDelete() default false;
 

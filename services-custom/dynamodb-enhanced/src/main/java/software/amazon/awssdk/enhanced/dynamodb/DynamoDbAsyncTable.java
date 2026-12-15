@@ -248,7 +248,11 @@ public interface DynamoDbAsyncTable<T> extends MappedTableResource<T> {
      * <b>Optimistic locking:</b> If the item has a version attribute with
      * {@link software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbVersionAttribute#useVersionOnDelete()}
      * set to {@code true}, a version condition is applied automatically. The delete succeeds only when the item's version
-     * matches the persisted value. A null version attribute fails with {@link IllegalStateException}.
+     * matches the persisted value. If the item is absent or the version does not match, the returned {@link CompletableFuture}
+     * fails with {@link software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException}. A null version attribute
+     * fails the future with {@link IllegalStateException} (including through {@code exceptionally} / {@code handle}). The same
+     * flag also applies to transactional {@code addDeleteItem(table, item)}. When the flag is unset or {@code false}, this method
+     * delegates to {@link #deleteItem(Key)} so the legacy call path is preserved.
      * {@link #deleteItem(Key)} and request builders without {@code optimisticLocking} do not use this annotation flag.
      * <p>
      * Example:

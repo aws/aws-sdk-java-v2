@@ -341,17 +341,24 @@ number tag a numeric attribute in the TableSchema:
     public void setVersion(Integer version) {...};
 ```
 
-To enable optimistic locking on `deleteItem(T)`, set `useVersionOnDelete = true`:
+To enable optimistic locking on `deleteItem(T)` and transactional `addDeleteItem(table, item)`, set
+`useVersionOnDelete = true`:
 ```java
     @DynamoDbVersionAttribute(useVersionOnDelete = true)
     public Integer getVersion() {...};
     public void setVersion(Integer version) {...};
 ```
 
-That flag applies only to `deleteItem(T)` / `deleteItem(T)` async. `deleteItem(Key)`, batch
-`addDeleteItem`, and transactional `addDeleteItem(table, item)` / `addDeleteItem(table, key)` stay
-unconditional unless you set `optimisticLocking` on the delete request (batch writes cannot carry a
-condition).
+That flag applies to `DynamoDbTable#deleteItem(T)`, `DynamoDbAsyncTable#deleteItem(T)`, and
+transactional `addDeleteItem(table, item)`. It requires an SDK version that includes
+`useVersionOnDelete`; older runtimes ignore the flag and delete unconditionally. When the flag is
+unset or `false`, `deleteItem(T)` delegates to `deleteItem(Key)` so the previous call path is
+unchanged. A null version with the flag enabled fails with `IllegalStateException` (through the
+returned `CompletableFuture` for async `deleteItem(T)`). If the item is absent or the version does
+not match, the delete fails with `ConditionalCheckFailedException` (unlike unconditional deletes,
+which succeed when the item is already gone). `deleteItem(Key)`, batch `addDeleteItem`, and
+transactional `addDeleteItem(table, key)` stay unconditional unless you set `optimisticLocking` on
+the delete request (batch writes cannot carry a condition).
 
 Or using a StaticTableSchema:
 ```java

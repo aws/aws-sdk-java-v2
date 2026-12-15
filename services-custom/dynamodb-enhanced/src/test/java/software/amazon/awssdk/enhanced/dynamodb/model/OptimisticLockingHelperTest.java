@@ -18,23 +18,25 @@ package software.amazon.awssdk.enhanced.dynamodb.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.BDDAssertions.entry;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 import static software.amazon.awssdk.enhanced.dynamodb.extensions.VersionedRecordExtension.AttributeTags.versionAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.numberValue;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.conditionallyApplyOptimisticLocking;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.createVersionCondition;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.getVersionAttributeName;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.isOptimisticLockingOnDeleteEnabled;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.mergeConditions;
-import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.optimisticLocking;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
@@ -60,39 +62,18 @@ public class OptimisticLockingHelperTest {
                                              .addTag(versionAttribute(null, null, true)))
                          .build();
 
-    @Test
-    public void optimisticLocking_onDelete_addsConditionExpression() {
-        Key key = Key.builder().partitionValue("id").build();
-        AttributeValue versionValue = AttributeValue.builder().n("1").build();
-        String versionAttributeName = "version";
-
-        DeleteItemEnhancedRequest.Builder originalRequestBuilder =
-            DeleteItemEnhancedRequest.builder()
-                                     .key(key);
-
-        DeleteItemEnhancedRequest result = optimisticLocking(originalRequestBuilder, versionValue, versionAttributeName);
-
-        assertThat(result).isNotNull();
-        assertThat(result.conditionExpression()).isNotNull();
-        assertThat(result.conditionExpression().expression()).isEqualTo(
-            "#AMZN_MAPPED_version = :AMZN_MAPPED_version");
-        assertThat(result.conditionExpression().expressionNames()).containsExactly(
-            entry("#AMZN_MAPPED_version", "version"));
-        assertThat(result.conditionExpression().expressionValues()).containsExactly(
-            entry(":AMZN_MAPPED_version", versionValue));
+    private static Stream<Arguments> kindAndVersionAttributeName() {
+        return Stream.of(DeleteRequestKind.values())
+                     .flatMap(kind -> Stream.of("version", "recordVersion").map(name -> Arguments.of(kind, name)));
     }
 
-    @Test
-    public void optimisticLocking_onTransactDelete_addsConditionExpression() {
+    @ParameterizedTest
+    @EnumSource(DeleteRequestKind.class)
+    public void optimisticLocking_addsConditionExpression(DeleteRequestKind kind) {
         Key key = Key.builder().partitionValue("id").build();
         AttributeValue versionValue = AttributeValue.builder().n("1").build();
-        String versionAttributeName = "version";
 
-        TransactDeleteItemEnhancedRequest.Builder originalRequestBuilder =
-            TransactDeleteItemEnhancedRequest.builder()
-                                             .key(key);
-
-        TransactDeleteItemEnhancedRequest result = optimisticLocking(originalRequestBuilder, versionValue, versionAttributeName);
+        DeleteRequestKind.RequestView result = kind.builder().key(key).applyOptimisticLocking(versionValue, "version");
 
         assertThat(result).isNotNull();
         assertThat(result.conditionExpression()).isNotNull();
@@ -170,13 +151,23 @@ public class OptimisticLockingHelperTest {
     }
 
     @Test
+    public void createVersionCondition_nonNumericVersionValue_throwsIllegalArgumentException() {
+        AttributeValue versionValue = AttributeValue.builder().s("1").build();
+        String versionAttributeName = "version";
+
+        assertThatThrownBy(() -> createVersionCondition(versionValue, versionAttributeName))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Version value must be a number.");
+    }
+
+    @Test
     public void getVersionAttributeName_forVersionedRecord_returnsTheCorrectVersionValueFromTheTableSchema() {
         // versioned record
         TableSchema<RecordWithUpdateBehaviors> tableSchema = TableSchema.fromClass(RecordWithUpdateBehaviors.class);
         Optional<String> versionAttributeNameOpt = getVersionAttributeName(tableSchema);
 
-        assertNotNull(versionAttributeNameOpt);
-        assertTrue(versionAttributeNameOpt.isPresent());
+        assertThat(versionAttributeNameOpt).isNotNull();
+        assertThat(versionAttributeNameOpt.isPresent()).isTrue();
         assertThat(versionAttributeNameOpt.get()).isEqualTo("version");
     }
 
@@ -186,30 +177,28 @@ public class OptimisticLockingHelperTest {
         TableSchema<RecordForUpdateExpressions> tableSchema = TableSchema.fromClass(RecordForUpdateExpressions.class);
         Optional<String> versionAttributeNameOpt = getVersionAttributeName(tableSchema);
 
-        assertNotNull(versionAttributeNameOpt);
-        assertFalse(versionAttributeNameOpt.isPresent());
+        assertThat(versionAttributeNameOpt).isNotNull();
+        assertThat(versionAttributeNameOpt.isPresent()).isFalse();
     }
 
-    @Test
-    public void buildDeleteItemEnhancedRequest_withOptimisticLocking_addsOptimisticLockingCondition() {
+    @ParameterizedTest
+    @MethodSource("kindAndVersionAttributeName")
+    public void buildRequest_withOptimisticLocking_addsOptimisticLockingCondition(DeleteRequestKind kind,
+                                                                                  String versionAttributeName) {
         Key key = Key.builder().partitionValue("id").build();
         AttributeValue versionValue = AttributeValue.builder().n("1").build();
-        String versionAttributeName = "version";
 
-        DeleteItemEnhancedRequest result =
-            DeleteItemEnhancedRequest.builder()
-                                     .key(key)
-                                     .optimisticLocking(versionValue, versionAttributeName)
-                                     .build();
+        DeleteRequestKind.RequestView result =
+            kind.builder().key(key).optimisticLocking(versionValue, versionAttributeName).build();
 
         assertThat(result.key()).isEqualTo(key);
         assertThat(result.conditionExpression()).isNotNull();
         assertThat(result.conditionExpression().expression()).isEqualTo(
-            "#AMZN_MAPPED_version = :AMZN_MAPPED_version");
+            "#AMZN_MAPPED_" + versionAttributeName + " = :AMZN_MAPPED_" + versionAttributeName);
         assertThat(result.conditionExpression().expressionNames()).containsExactly(
-            entry("#AMZN_MAPPED_version", "version"));
+            entry("#AMZN_MAPPED_" + versionAttributeName, versionAttributeName));
         assertThat(result.conditionExpression().expressionValues()).containsExactly(
-            entry(":AMZN_MAPPED_version", versionValue));
+            entry(":AMZN_MAPPED_" + versionAttributeName, versionValue));
     }
 
     @Test
@@ -330,25 +319,20 @@ public class OptimisticLockingHelperTest {
     }
 
     @Test
-    public void buildTransactDeleteItemEnhancedRequest_addsCorrectExpressionOnRequest() {
-        Key key = Key.builder().partitionValue("id").build();
-        AttributeValue versionValue = AttributeValue.builder().n("1").build();
-        String versionAttributeName = "recordVersion";
+    public void isOptimisticLockingOnDeleteEnabled_whenFlagTrue_returnsTrue() {
+        assertThat(isOptimisticLockingOnDeleteEnabled(OPTIMISTIC_LOCKING_SCHEMA)).isTrue();
+    }
 
-        TransactDeleteItemEnhancedRequest result =
-            TransactDeleteItemEnhancedRequest.builder()
-                                             .key(key)
-                                             .optimisticLocking(versionValue, versionAttributeName)
-                                             .build();
+    @Test
+    public void isOptimisticLockingOnDeleteEnabled_whenFlagFalse_returnsFalse() {
+        TableSchema<RecordWithUpdateBehaviors> tableSchema = TableSchema.fromClass(RecordWithUpdateBehaviors.class);
+        assertThat(isOptimisticLockingOnDeleteEnabled(tableSchema)).isFalse();
+    }
 
-        assertThat(result.key()).isEqualTo(key);
-        assertThat(result.conditionExpression()).isNotNull();
-        assertThat(result.conditionExpression().expression()).isEqualTo(
-            "#AMZN_MAPPED_recordVersion = :AMZN_MAPPED_recordVersion");
-        assertThat(result.conditionExpression().expressionNames()).containsExactly(
-            entry("#AMZN_MAPPED_recordVersion", "recordVersion"));
-        assertThat(result.conditionExpression().expressionValues()).containsExactly(
-            entry(":AMZN_MAPPED_recordVersion", versionValue));
+    @Test
+    public void isOptimisticLockingOnDeleteEnabled_withoutVersionAttribute_returnsFalse() {
+        TableSchema<RecordForUpdateExpressions> tableSchema = TableSchema.fromClass(RecordForUpdateExpressions.class);
+        assertThat(isOptimisticLockingOnDeleteEnabled(tableSchema)).isFalse();
     }
 
     @Test
@@ -364,43 +348,46 @@ public class OptimisticLockingHelperTest {
         assertThat(result.conditionExpression()).isNull();
     }
 
-    @Test
-    public void conditionallyApplyOptimisticLocking_useVersionOnDeleteFalse_returnsOriginalRequest() {
+    @ParameterizedTest
+    @EnumSource(DeleteRequestKind.class)
+    public void conditionallyApplyOptimisticLocking_useVersionOnDeleteFalse_returnsOriginalRequest(DeleteRequestKind kind) {
         Key key = Key.builder().partitionValue("id").build();
         RecordWithUpdateBehaviors keyItem = new RecordWithUpdateBehaviors();
         keyItem.setVersion(1L);
         TableSchema<RecordWithUpdateBehaviors> tableSchema = TableSchema.fromClass(RecordWithUpdateBehaviors.class);
 
-        DeleteItemEnhancedRequest.Builder requestBuilder = DeleteItemEnhancedRequest.builder().key(key);
-        DeleteItemEnhancedRequest result = conditionallyApplyOptimisticLocking(requestBuilder, keyItem, tableSchema);
+        DeleteRequestKind.RequestBuilder requestBuilder = kind.builder().key(key);
+        DeleteRequestKind.RequestView result = requestBuilder.conditionallyApplyOptimisticLocking(keyItem, tableSchema);
 
         assertThat(result).isEqualTo(requestBuilder.build());
         assertThat(result.conditionExpression()).isNull();
     }
 
-    @Test
-    public void conditionallyApplyOptimisticLocking_useVersionOnDeleteTrueAndNullVersion_throwsException() {
+    @ParameterizedTest
+    @EnumSource(DeleteRequestKind.class)
+    public void conditionallyApplyOptimisticLocking_useVersionOnDeleteTrueAndNullVersion_throwsException(DeleteRequestKind kind) {
         Key key = Key.builder().partitionValue("id").build();
         OptimisticLockingTestItem keyItem = new OptimisticLockingTestItem();
         keyItem.setId("id");
 
-        DeleteItemEnhancedRequest.Builder requestBuilder = DeleteItemEnhancedRequest.builder().key(key);
+        DeleteRequestKind.RequestBuilder requestBuilder = kind.builder().key(key);
 
-        assertThatThrownBy(() -> conditionallyApplyOptimisticLocking(requestBuilder, keyItem, OPTIMISTIC_LOCKING_SCHEMA))
+        assertThatThrownBy(() -> requestBuilder.conditionallyApplyOptimisticLocking(keyItem, OPTIMISTIC_LOCKING_SCHEMA))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("Optimistic locking is enabled for delete, but version attribute is null: version");
     }
 
-    @Test
-    public void conditionallyApplyOptimisticLocking_useVersionOnDeleteTrueAndVersionPresent_appliesCondition() {
+    @ParameterizedTest
+    @EnumSource(DeleteRequestKind.class)
+    public void conditionallyApplyOptimisticLocking_useVersionOnDeleteTrueAndVersionPresent_appliesCondition(
+        DeleteRequestKind kind) {
         Key key = Key.builder().partitionValue("id").build();
         OptimisticLockingTestItem keyItem = new OptimisticLockingTestItem();
         keyItem.setId("id");
         keyItem.setVersion(1L);
 
-        DeleteItemEnhancedRequest.Builder requestBuilder = DeleteItemEnhancedRequest.builder().key(key);
-        DeleteItemEnhancedRequest result = conditionallyApplyOptimisticLocking(requestBuilder, keyItem,
-                                                                               OPTIMISTIC_LOCKING_SCHEMA);
+        DeleteRequestKind.RequestView result =
+            kind.builder().key(key).conditionallyApplyOptimisticLocking(keyItem, OPTIMISTIC_LOCKING_SCHEMA);
 
         assertThat(result.conditionExpression()).isNotNull();
         assertThat(result.conditionExpression().expression()).isEqualTo(
@@ -463,8 +450,9 @@ public class OptimisticLockingHelperTest {
             .containsExactly(entry(":AMZN_MAPPED_version", AttributeValue.builder().n("4").build()));
     }
 
-    @Test
-    public void optimisticLocking_whenCalledBeforeConditionExpression_andMergesBoth() {
+    @ParameterizedTest
+    @EnumSource(DeleteRequestKind.class)
+    public void optimisticLocking_whenCalledBeforeConditionExpression_andMergesBoth(DeleteRequestKind kind) {
         AttributeValue versionValue = AttributeValue.builder().n("1").build();
         AttributeValue keep = AttributeValue.builder().s("keep").build();
         Expression callerCondition = Expression.builder()
@@ -473,39 +461,18 @@ public class OptimisticLockingHelperTest {
                                                .expressionValues(Collections.singletonMap(":note", keep))
                                                .build();
 
-        DeleteItemEnhancedRequest request =
-            DeleteItemEnhancedRequest.builder()
-                                     .key(Key.builder().partitionValue("id").build())
-                                     .optimisticLocking(versionValue, "version")
-                                     .conditionExpression(callerCondition)
-                                     .build();
+        DeleteRequestKind.RequestView request =
+            kind.builder()
+                .key(Key.builder().partitionValue("id").build())
+                .optimisticLocking(versionValue, "version")
+                .conditionExpression(callerCondition)
+                .build();
 
         assertThat(request.conditionExpression().expression())
             .isEqualTo("(#note = :note) AND (#AMZN_MAPPED_version = :AMZN_MAPPED_version)");
         assertThat(request.conditionExpression().expressionNames())
             .containsEntry("#note", "note")
             .containsEntry("#AMZN_MAPPED_version", "version");
-    }
-
-    @Test
-    public void optimisticLocking_whenCalledBeforeConditionExpressionOnTransactDelete_andMergesBoth() {
-        AttributeValue versionValue = AttributeValue.builder().n("2").build();
-        AttributeValue keep = AttributeValue.builder().s("keep").build();
-        Expression callerCondition = Expression.builder()
-                                               .expression("#note = :note")
-                                               .expressionNames(Collections.singletonMap("#note", "note"))
-                                               .expressionValues(Collections.singletonMap(":note", keep))
-                                               .build();
-
-        TransactDeleteItemEnhancedRequest request =
-            TransactDeleteItemEnhancedRequest.builder()
-                                             .key(Key.builder().partitionValue("id").build())
-                                             .optimisticLocking(versionValue, "version")
-                                             .conditionExpression(callerCondition)
-                                             .build();
-
-        assertThat(request.conditionExpression().expression())
-            .isEqualTo("(#note = :note) AND (#AMZN_MAPPED_version = :AMZN_MAPPED_version)");
     }
 
     @Test
@@ -533,11 +500,26 @@ public class OptimisticLockingHelperTest {
     }
 
     @Test
-    public void optimisticLocking_whenVersionNumberIsNull_throwsIllegalArgumentException() {
+    public void optimisticLocking_whenVersionValueIsNotANumber_throwsIllegalArgumentException() {
         AttributeValue stringVersion = AttributeValue.builder().s("1").build();
 
         assertThatThrownBy(() -> DeleteItemEnhancedRequest.builder()
                                                           .optimisticLocking(stringVersion, "version")
+                                                          .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Version value must be a number.");
+
+        assertThatThrownBy(() -> TransactDeleteItemEnhancedRequest.builder()
+                                                                  .optimisticLocking(stringVersion, "version")
+                                                                  .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Version value must be a number.");
+    }
+
+    @Test
+    public void optimisticLocking_whenVersionNumberIsBlank_throwsIllegalArgumentException() {
+        assertThatThrownBy(() -> DeleteItemEnhancedRequest.builder()
+                                                          .optimisticLocking(AttributeValue.builder().n("  ").build(), "version")
                                                           .build())
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Version value must not be null or empty.");
@@ -567,8 +549,9 @@ public class OptimisticLockingHelperTest {
             .hasMessageContaining("conflicting");
     }
 
-    @Test
-    public void toBuilder_whenConditionExpressionReplaced_keepsVersionCondition() {
+    @ParameterizedTest
+    @EnumSource(DeleteRequestKind.class)
+    public void toBuilder_whenConditionExpressionReplaced_keepsVersionCondition(DeleteRequestKind kind) {
         AttributeValue versionValue = AttributeValue.builder().n("1").build();
         Expression originalCaller = Expression.builder()
                                               .expression("#note = :note")
@@ -583,16 +566,16 @@ public class OptimisticLockingHelperTest {
                                                                                          AttributeValue.builder().s("active").build()))
                                               .build();
 
-        DeleteItemEnhancedRequest original =
-            DeleteItemEnhancedRequest.builder()
-                                     .key(Key.builder().partitionValue("id").build())
-                                     .conditionExpression(originalCaller)
-                                     .optimisticLocking(versionValue, "version")
-                                     .build();
+        DeleteRequestKind.RequestView original =
+            kind.builder()
+                .key(Key.builder().partitionValue("id").build())
+                .conditionExpression(originalCaller)
+                .optimisticLocking(versionValue, "version")
+                .build();
 
-        DeleteItemEnhancedRequest rebuilt = original.toBuilder()
-                                                    .conditionExpression(replacedCaller)
-                                                    .build();
+        DeleteRequestKind.RequestView rebuilt = original.toBuilder()
+                                                        .conditionExpression(replacedCaller)
+                                                        .build();
 
         assertThat(rebuilt.conditionExpression().expression())
             .isEqualTo("(#status = :status) AND (#AMZN_MAPPED_version = :AMZN_MAPPED_version)");
@@ -602,8 +585,9 @@ public class OptimisticLockingHelperTest {
             .doesNotContainKey(":note");
     }
 
-    @Test
-    public void toBuilder_whenOptimisticLockingCalledAgain_replacesVersionConditionOnly() {
+    @ParameterizedTest
+    @EnumSource(DeleteRequestKind.class)
+    public void toBuilder_whenOptimisticLockingCalledAgain_replacesVersionConditionOnly(DeleteRequestKind kind) {
         AttributeValue firstVersion = AttributeValue.builder().n("1").build();
         AttributeValue secondVersion = AttributeValue.builder().n("4").build();
         Expression callerCondition = Expression.builder()
@@ -613,79 +597,16 @@ public class OptimisticLockingHelperTest {
                                                                                           AttributeValue.builder().s("keep").build()))
                                                .build();
 
-        DeleteItemEnhancedRequest original =
-            DeleteItemEnhancedRequest.builder()
-                                     .key(Key.builder().partitionValue("id").build())
-                                     .conditionExpression(callerCondition)
-                                     .optimisticLocking(firstVersion, "version")
-                                     .build();
+        DeleteRequestKind.RequestView original =
+            kind.builder()
+                .key(Key.builder().partitionValue("id").build())
+                .conditionExpression(callerCondition)
+                .optimisticLocking(firstVersion, "version")
+                .build();
 
-        DeleteItemEnhancedRequest rebuilt = original.toBuilder()
-                                                    .optimisticLocking(secondVersion, "version")
-                                                    .build();
-
-        assertThat(rebuilt.conditionExpression().expression())
-            .isEqualTo("(#note = :note) AND (#AMZN_MAPPED_version = :AMZN_MAPPED_version)");
-        assertThat(rebuilt.conditionExpression().expressionValues())
-            .containsOnly(entry(":note", AttributeValue.builder().s("keep").build()),
-                          entry(":AMZN_MAPPED_version", secondVersion));
-    }
-
-    @Test
-    public void toBuilder_whenConditionExpressionReplacedOnTransactDelete_keepsVersionCondition() {
-        AttributeValue versionValue = AttributeValue.builder().n("2").build();
-        Expression originalCaller = Expression.builder()
-                                              .expression("#note = :note")
-                                              .expressionNames(Collections.singletonMap("#note", "note"))
-                                              .expressionValues(Collections.singletonMap(":note",
-                                                                                         AttributeValue.builder().s("old").build()))
-                                              .build();
-        Expression replacedCaller = Expression.builder()
-                                              .expression("#status = :status")
-                                              .expressionNames(Collections.singletonMap("#status", "status"))
-                                              .expressionValues(Collections.singletonMap(":status",
-                                                                                         AttributeValue.builder().s("active").build()))
-                                              .build();
-
-        TransactDeleteItemEnhancedRequest original =
-            TransactDeleteItemEnhancedRequest.builder()
-                                             .key(Key.builder().partitionValue("id").build())
-                                             .conditionExpression(originalCaller)
-                                             .optimisticLocking(versionValue, "version")
-                                             .build();
-
-        TransactDeleteItemEnhancedRequest rebuilt = original.toBuilder()
-                                                            .conditionExpression(replacedCaller)
-                                                            .build();
-
-        assertThat(rebuilt.conditionExpression().expression())
-            .isEqualTo("(#status = :status) AND (#AMZN_MAPPED_version = :AMZN_MAPPED_version)");
-        assertThat(rebuilt.conditionExpression().expressionValues())
-            .containsEntry(":AMZN_MAPPED_version", versionValue)
-            .doesNotContainKey(":note");
-    }
-
-    @Test
-    public void toBuilder_whenOptimisticLockingCalledAgainOnTransactDelete_replacesVersionConditionOnly() {
-        AttributeValue firstVersion = AttributeValue.builder().n("1").build();
-        AttributeValue secondVersion = AttributeValue.builder().n("7").build();
-        Expression callerCondition = Expression.builder()
-                                               .expression("#note = :note")
-                                               .expressionNames(Collections.singletonMap("#note", "note"))
-                                               .expressionValues(Collections.singletonMap(":note",
-                                                                                          AttributeValue.builder().s("keep").build()))
-                                               .build();
-
-        TransactDeleteItemEnhancedRequest original =
-            TransactDeleteItemEnhancedRequest.builder()
-                                             .key(Key.builder().partitionValue("id").build())
-                                             .conditionExpression(callerCondition)
-                                             .optimisticLocking(firstVersion, "version")
-                                             .build();
-
-        TransactDeleteItemEnhancedRequest rebuilt = original.toBuilder()
-                                                            .optimisticLocking(secondVersion, "version")
-                                                            .build();
+        DeleteRequestKind.RequestView rebuilt = original.toBuilder()
+                                                        .optimisticLocking(secondVersion, "version")
+                                                        .build();
 
         assertThat(rebuilt.conditionExpression().expression())
             .isEqualTo("(#note = :note) AND (#AMZN_MAPPED_version = :AMZN_MAPPED_version)");
@@ -695,10 +616,10 @@ public class OptimisticLockingHelperTest {
     }
 
     /**
-     * Documents the useVersionOnDelete API contract: schema opt-in is applied only through
-     * {@link software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper#conditionallyApplyOptimisticLocking},
-     * which {@code deleteItem(T)} uses. Key-only / bare request builders (as used by {@code deleteItem(Key)}, batch, and
-     * transactional keyItem deletes) stay unconditional even when the schema opts in.
+     * Documents the useVersionOnDelete API contract: schema opt-in is applied through
+     * {@link software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper#conditionallyApplyOptimisticLocking}
+     * for both single-item and transactional delete builders. Key-only request builders (as used by {@code deleteItem(Key)},
+     * batch, and transactional {@code addDeleteItem(table, key)}) stay unconditional even when the schema opts in.
      */
     @Test
     public void useVersionOnDelete_appliesOnlyThroughConditionallyApplyOptimisticLocking() {
@@ -718,6 +639,13 @@ public class OptimisticLockingHelperTest {
             conditionallyApplyOptimisticLocking(DeleteItemEnhancedRequest.builder().key(key), item, OPTIMISTIC_LOCKING_SCHEMA);
         assertThat(schemaDriven.conditionExpression()).isNotNull();
         assertThat(schemaDriven.conditionExpression().expressionValues())
+            .containsEntry(":AMZN_MAPPED_version", AttributeValue.builder().n("3").build());
+
+        TransactDeleteItemEnhancedRequest schemaDrivenTransact =
+            conditionallyApplyOptimisticLocking(TransactDeleteItemEnhancedRequest.builder().key(key), item,
+                                                OPTIMISTIC_LOCKING_SCHEMA);
+        assertThat(schemaDrivenTransact.conditionExpression()).isNotNull();
+        assertThat(schemaDrivenTransact.conditionExpression().expressionValues())
             .containsEntry(":AMZN_MAPPED_version", AttributeValue.builder().n("3").build());
     }
 

@@ -236,5 +236,4 @@ public class TransactDeleteItemEnhancedRequestTest {
 
         assertThat(builtObject.returnValuesOnConditionCheckFailureAsString(), is(returnValues));
     }
-
 }
