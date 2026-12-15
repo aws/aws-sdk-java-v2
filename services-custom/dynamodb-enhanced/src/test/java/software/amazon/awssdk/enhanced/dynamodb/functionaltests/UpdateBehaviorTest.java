@@ -1121,7 +1121,7 @@ public class UpdateBehaviorTest extends LocalDynamoDbSyncTestBase {
             return false;
         }
 
-        // converterForAttribute intentionally NOT overridden — throws UnsupportedOperationException by default
+        // converterForAttribute intentionally NOT overridden - throws UnsupportedOperationException by default
     }
 
     /**
