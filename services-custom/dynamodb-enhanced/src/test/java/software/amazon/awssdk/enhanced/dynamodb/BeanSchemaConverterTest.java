@@ -3,6 +3,7 @@ package software.amazon.awssdk.enhanced.dynamodb;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -21,6 +22,7 @@ import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.Map
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.SetAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchemaParams;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbConvertedBy;
@@ -53,6 +55,13 @@ public class BeanSchemaConverterTest {
         }
     }
 
+    private static <T> TableSchema<T> beanSchema(Class<T> beanClass) {
+        BeanTableSchemaParams<T> params = BeanTableSchemaParams.builder(beanClass)
+                                          .lookup(MethodHandles.lookup())
+                                          .build();
+        return TableSchema.fromBean(params);
+    }
+
     @Test
     @DisplayName("A nonnull string property selects StringAttributeConverter and round-trips")
     void fromBean_whenNonnullString_selectsStringConverterAndRoundTrips() {
@@ -74,7 +83,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("A string list with a duplicate is stored as L and read as an ArrayList")
     void fromBean_whenStringListWithDuplicate_preservesOrderAndDuplicateAsArrayList() {
-        TableSchema<StringListBean> schema = TableSchema.fromBean(StringListBean.class);
+        TableSchema<StringListBean> schema = beanSchema(StringListBean.class);
         StringListBean model = new StringListBean();
         model.setId("id-1");
         List<String> input = new ArrayList<>();
@@ -96,7 +105,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("A nested bean property selects DocumentAttributeConverter and is reconstructed")
     void fromBean_whenNestedBean_selectsDocumentConverterAndReconstructsNestedValue() {
-        TableSchema<NestedOuterBean> schema = TableSchema.fromBean(NestedOuterBean.class);
+        TableSchema<NestedOuterBean> schema = beanSchema(NestedOuterBean.class);
         NestedInnerBean nested = new NestedInnerBean();
         nested.setNestedValue("inner");
         NestedOuterBean model = new NestedOuterBean();
@@ -139,7 +148,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("mapToItem skips the setter for a DynamoDB NULL string property")
     void mapToItem_whenNulString_doesNotCallSetterAndLeavesValueNull() {
-        TableSchema<NullReadBean> schema = TableSchema.fromBean(NullReadBean.class);
+        TableSchema<NullReadBean> schema = beanSchema(NullReadBean.class);
         Map<String, AttributeValue> map = new HashMap<>();
         map.put("id", AttributeValue.fromS("id-1"));
         map.put("value", AttributeValue.fromNul(true));
@@ -179,7 +188,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("ConvertedBy intercepts Object and does not consult the schema provider for that type")
     void fromBean_whenObjectConvertedBy_selectsObjectStringConverterAndSkipsProvider() {
-        TableSchema<ConvertedObjectBean> schema = TableSchema.fromBean(ConvertedObjectBean.class);
+        TableSchema<ConvertedObjectBean> schema = beanSchema(ConvertedObjectBean.class);
         ConvertedObjectBean model = new ConvertedObjectBean();
         model.setValue(new Object());
 
@@ -196,7 +205,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("ConvertedBy intercepts UnsupportedType with UnsupportedStringConverter")
     void fromBean_whenUnsupportedConvertedBy_selectsUnsupportedStringConverterAndRoundTrips() {
-        TableSchema<ConvertedUnsupportedBean> schema = TableSchema.fromBean(ConvertedUnsupportedBean.class);
+        TableSchema<ConvertedUnsupportedBean> schema = beanSchema(ConvertedUnsupportedBean.class);
         ConvertedUnsupportedBean model = new ConvertedUnsupportedBean();
         UnsupportedType input = new UnsupportedType();
         model.setValue(input);
@@ -213,7 +222,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("ConvertedBy intercepts ArrayList and the setter receives an ArrayList")
     void fromBean_whenArrayListConvertedBy_selectsArrayListConverterAndSetterReceivesArrayList() {
-        TableSchema<ConvertedArrayListBean> schema = TableSchema.fromBean(ConvertedArrayListBean.class);
+        TableSchema<ConvertedArrayListBean> schema = beanSchema(ConvertedArrayListBean.class);
         ConvertedArrayListBean model = new ConvertedArrayListBean();
         ArrayList<String> input = new ArrayList<>();
         input.add("a");
@@ -234,7 +243,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("An empty provider list fails with NPE when no attribute converter is present")
     void fromBean_whenEmptyProvidersWithoutConvertedBy_throwsNullPointerException() {
-        assertThatThrownBy(() -> TableSchema.fromBean(EmptyProvidersBean.class))
+        assertThatThrownBy(() -> beanSchema(EmptyProvidersBean.class))
             .isInstanceOf(NullPointerException.class)
             .satisfies(ex -> assertThat(ex.getMessage() == null || ex.getMessage().contains("null")).isTrue());
     }
@@ -243,7 +252,7 @@ public class BeanSchemaConverterTest {
     @DisplayName("ConvertedBy still works when the bean declares an empty provider list")
     void fromBean_whenEmptyProvidersWithConvertedBy_usesCustomStringConverter() {
         TableSchema<EmptyProvidersConvertedBean> schema =
-            TableSchema.fromBean(EmptyProvidersConvertedBean.class);
+            beanSchema(EmptyProvidersConvertedBean.class);
         EmptyProvidersConvertedBean model = new EmptyProvidersConvertedBean();
         model.setValue("text");
 
@@ -261,7 +270,7 @@ public class BeanSchemaConverterTest {
     @DisplayName("A custom provider is not consulted for list members during default fallback")
     void fromBean_whenUnsupportedListWithCustomMemberProvider_throwsForMemberType() {
 
-        assertThatThrownBy(() -> TableSchema.fromBean(UnsupportedListBean.class))
+        assertThatThrownBy(() -> beanSchema(UnsupportedListBean.class))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
         assertThat(UnsupportedTypeOnlyProvider.current().requestedTypes()).hasSize(1);
@@ -273,7 +282,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("A Collection of String is stored as SS and read as a LinkedHashSet")
     void fromBean_whenStringCollection_selectsSetConverterAndReadsLinkedHashSet() {
-        TableSchema<StringCollectionBean> schema = TableSchema.fromBean(StringCollectionBean.class);
+        TableSchema<StringCollectionBean> schema = beanSchema(StringCollectionBean.class);
         StringCollectionBean model = new StringCollectionBean();
         Collection<String> input = new LinkedHashSet<>();
         input.add("a");
@@ -293,7 +302,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("A string set is stored as SS and read as a LinkedHashSet")
     void fromBean_whenStringSet_selectsSetConverterAndReadsLinkedHashSet() {
-        TableSchema<StringSetBean> schema = TableSchema.fromBean(StringSetBean.class);
+        TableSchema<StringSetBean> schema = beanSchema(StringSetBean.class);
         StringSetBean model = new StringSetBean();
         model.setId("id-1");
         Set<String> input = new LinkedHashSet<>();
@@ -314,7 +323,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("A string-to-integer map is stored as M and read as a LinkedHashMap")
     void fromBean_whenStringIntegerMap_selectsMapConverterAndReadsLinkedHashMap() {
-        TableSchema<StringIntegerMapBean> schema = TableSchema.fromBean(StringIntegerMapBean.class);
+        TableSchema<StringIntegerMapBean> schema = beanSchema(StringIntegerMapBean.class);
         StringIntegerMapBean model = new StringIntegerMapBean();
         model.setId("id-1");
         Map<String, Integer> input = new LinkedHashMap<>();
@@ -334,7 +343,7 @@ public class BeanSchemaConverterTest {
     @Test
     @DisplayName("An enum property selects EnumAttributeConverter and round-trips")
     void fromBean_whenEnumProperty_selectsEnumConverterAndRoundTrips() {
-        TableSchema<EnumBean> schema = TableSchema.fromBean(EnumBean.class);
+        TableSchema<EnumBean> schema = beanSchema(EnumBean.class);
         EnumBean model = new EnumBean();
         model.setId("id-1");
         model.setValue(TestEnum.OPEN);
@@ -373,7 +382,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class StringListBean {
+    static class StringListBean {
+        public StringListBean() {
+        }
+
         private String id;
         private List<String> value;
 
@@ -396,7 +408,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class NestedInnerBean {
+    static class NestedInnerBean {
+        public NestedInnerBean() {
+        }
+
         private String nestedValue;
 
         public String getNestedValue() {
@@ -409,7 +424,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class NestedOuterBean {
+    static class NestedOuterBean {
+        public NestedOuterBean() {
+        }
+
         private String id;
         private NestedInnerBean value;
 
@@ -432,7 +450,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class NullReadBean {
+    static class NullReadBean {
+        public NullReadBean() {
+        }
+
         private String id;
         private String value;
         public int valueSetterCalls;
@@ -460,7 +481,10 @@ public class BeanSchemaConverterTest {
         ObjectProvider.class,
         DefaultAttributeConverterProvider.class
     })
-    public static class ConvertedObjectBean {
+    static class ConvertedObjectBean {
+        public ConvertedObjectBean() {
+        }
+
         private Object value;
 
         @DynamoDbConvertedBy(ObjectStringConverter.class)
@@ -474,7 +498,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class ConvertedUnsupportedBean {
+    static class ConvertedUnsupportedBean {
+        public ConvertedUnsupportedBean() {
+        }
+
         private UnsupportedType value;
 
         @DynamoDbConvertedBy(UnsupportedStringConverter.class)
@@ -488,7 +515,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class ConvertedArrayListBean {
+    static class ConvertedArrayListBean {
+        public ConvertedArrayListBean() {
+        }
+
         private ArrayList<String> value;
 
         @DynamoDbConvertedBy(ArrayListConverter.class)
@@ -502,7 +532,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean(converterProviders = {})
-    public static class EmptyProvidersBean {
+    static class EmptyProvidersBean {
+        public EmptyProvidersBean() {
+        }
+
         private String value;
 
         public String getValue() {
@@ -515,7 +548,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean(converterProviders = {})
-    public static class EmptyProvidersConvertedBean {
+    static class EmptyProvidersConvertedBean {
+        public EmptyProvidersConvertedBean() {
+        }
+
         private String value;
 
         @DynamoDbConvertedBy(CustomStringConverter.class)
@@ -532,7 +568,10 @@ public class BeanSchemaConverterTest {
         UnsupportedTypeOnlyProvider.class,
         DefaultAttributeConverterProvider.class
     })
-    public static class UnsupportedListBean {
+    static class UnsupportedListBean {
+        public UnsupportedListBean() {
+        }
+
         private List<UnsupportedType> value;
 
         public List<UnsupportedType> getValue() {
@@ -545,7 +584,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class StringCollectionBean {
+    static class StringCollectionBean {
+        public StringCollectionBean() {
+        }
+
         private Collection<String> value;
 
         public Collection<String> getValue() {
@@ -558,7 +600,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class StringSetBean {
+    static class StringSetBean {
+        public StringSetBean() {
+        }
+
         private String id;
         private Set<String> value;
 
@@ -581,7 +626,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class StringIntegerMapBean {
+    static class StringIntegerMapBean {
+        public StringIntegerMapBean() {
+        }
+
         private String id;
         private Map<String, Integer> value;
 
@@ -604,7 +652,10 @@ public class BeanSchemaConverterTest {
     }
 
     @DynamoDbBean
-    public static class EnumBean {
+    static class EnumBean {
+        public EnumBean() {
+        }
+
         private String id;
         private TestEnum value;
 
@@ -626,12 +677,12 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public enum TestEnum {
+    enum TestEnum {
         OPEN,
         CLOSED
     }
 
-    public static final class UnsupportedType {
+    static final class UnsupportedType {
         @Override
         public boolean equals(Object o) {
             return o instanceof UnsupportedType;
@@ -643,7 +694,7 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public static class CustomStringConverter implements AttributeConverter<String> {
+    static class CustomStringConverter implements AttributeConverter<String> {
         public CustomStringConverter() {
         }
 
@@ -672,7 +723,7 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public static class ObjectStringConverter implements AttributeConverter<Object> {
+    static class ObjectStringConverter implements AttributeConverter<Object> {
         public ObjectStringConverter() {
         }
 
@@ -697,7 +748,7 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public static class UnsupportedStringConverter implements AttributeConverter<UnsupportedType> {
+    static class UnsupportedStringConverter implements AttributeConverter<UnsupportedType> {
         public UnsupportedStringConverter() {
         }
 
@@ -722,7 +773,7 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public static class ArrayListConverter implements AttributeConverter<ArrayList<String>> {
+    static class ArrayListConverter implements AttributeConverter<ArrayList<String>> {
         public ArrayListConverter() {
         }
 
@@ -756,7 +807,7 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public static class ObjectProvider implements AttributeConverterProvider {
+    static class ObjectProvider implements AttributeConverterProvider {
         private static final ThreadLocal<ObjectProvider> CURRENT = new ThreadLocal<>();
         private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
 
@@ -787,7 +838,7 @@ public class BeanSchemaConverterTest {
         }
     }
 
-    public static class UnsupportedTypeOnlyProvider implements AttributeConverterProvider {
+    static class UnsupportedTypeOnlyProvider implements AttributeConverterProvider {
         private static final ThreadLocal<UnsupportedTypeOnlyProvider> CURRENT =
             new ThreadLocal<>();
         private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();

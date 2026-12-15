@@ -3,6 +3,7 @@ package software.amazon.awssdk.enhanced.dynamodb;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -24,6 +25,7 @@ import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.Set
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchemaParams;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbConvertedBy;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbImmutable;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
@@ -56,10 +58,17 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
+    private static <T> TableSchema<T> immutableSchema(Class<T> immutableClass) {
+        ImmutableTableSchemaParams<T> params = ImmutableTableSchemaParams.builder(immutableClass)
+                                               .lookup(MethodHandles.lookup())
+                                               .build();
+        return TableSchema.fromImmutableClass(params);
+    }
+
     @Test
     @DisplayName("A nonnull integer property selects IntegerAttributeConverter and round-trips")
     void fromImmutableClass_whenNonnullInteger_selectsIntegerConverterAndRoundTrips() {
-        TableSchema<IntegerModel> schema = TableSchema.fromImmutableClass(IntegerModel.class);
+        TableSchema<IntegerModel> schema = immutableSchema(IntegerModel.class);
         IntegerModel model = IntegerModel.builder().id("id-1").value(42).build();
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
@@ -75,7 +84,7 @@ public class ImmutableSchemaConverterTest {
     @Test
     @DisplayName("A string set is stored as SS and rebuilt as a LinkedHashSet")
     void fromImmutableClass_whenStringSet_selectsSetConverterAndRebuildsLinkedHashSet() {
-        TableSchema<StringSetModel> schema = TableSchema.fromImmutableClass(StringSetModel.class);
+        TableSchema<StringSetModel> schema = immutableSchema(StringSetModel.class);
         Set<String> input = new LinkedHashSet<>();
         input.add("a");
         input.add("b");
@@ -94,7 +103,7 @@ public class ImmutableSchemaConverterTest {
     @Test
     @DisplayName("A nested immutable property selects DocumentAttributeConverter and is rebuilt")
     void fromImmutableClass_whenNestedImmutable_selectsDocumentConverterAndRebuildsNestedValue() {
-        TableSchema<NestedOuterModel> schema = TableSchema.fromImmutableClass(NestedOuterModel.class);
+        TableSchema<NestedOuterModel> schema = immutableSchema(NestedOuterModel.class);
         NestedInnerModel nested = NestedInnerModel.builder().nestedValue("inner").build();
         NestedOuterModel model = NestedOuterModel.builder().id("id-1").value(nested).build();
 
@@ -132,7 +141,7 @@ public class ImmutableSchemaConverterTest {
     @Test
     @DisplayName("mapToItem skips the builder method for a DynamoDB NULL string property")
     void mapToItem_whenNulString_doesNotCallBuilderValueAndLeavesValueNull() {
-        TableSchema<NullReadModel> schema = TableSchema.fromImmutableClass(NullReadModel.class);
+        TableSchema<NullReadModel> schema = immutableSchema(NullReadModel.class);
         Map<String, AttributeValue> map = new HashMap<>();
         map.put("id", AttributeValue.fromS("id-1"));
         map.put("value", AttributeValue.fromNul(true));
@@ -172,7 +181,7 @@ public class ImmutableSchemaConverterTest {
     @DisplayName("ConvertedBy intercepts Object and does not consult the schema provider for that type")
     void fromImmutableClass_whenObjectConvertedBy_selectsObjectStringConverterAndSkipsProvider() {
         TableSchema<ConvertedObjectModel> schema =
-            TableSchema.fromImmutableClass(ConvertedObjectModel.class);
+            immutableSchema(ConvertedObjectModel.class);
         ConvertedObjectModel model = ConvertedObjectModel.builder().value(new Object()).build();
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
@@ -189,7 +198,7 @@ public class ImmutableSchemaConverterTest {
     @DisplayName("ConvertedBy intercepts UnsupportedType with UnsupportedStringConverter")
     void fromImmutableClass_whenUnsupportedConvertedBy_selectsUnsupportedStringConverterAndRoundTrips() {
         TableSchema<ConvertedUnsupportedModel> schema =
-            TableSchema.fromImmutableClass(ConvertedUnsupportedModel.class);
+            immutableSchema(ConvertedUnsupportedModel.class);
         UnsupportedType input = new UnsupportedType();
         ConvertedUnsupportedModel model = ConvertedUnsupportedModel.builder().value(input).build();
 
@@ -206,7 +215,7 @@ public class ImmutableSchemaConverterTest {
     @DisplayName("ConvertedBy intercepts HashSet and the builder receives a HashSet")
     void fromImmutableClass_whenHashSetConvertedBy_selectsHashSetConverterAndBuilderReceivesHashSet() {
         TableSchema<ConvertedHashSetModel> schema =
-            TableSchema.fromImmutableClass(ConvertedHashSetModel.class);
+            immutableSchema(ConvertedHashSetModel.class);
         HashSet<String> input = new HashSet<>();
         input.add("a");
         input.add("b");
@@ -225,7 +234,7 @@ public class ImmutableSchemaConverterTest {
     @Test
     @DisplayName("An empty provider list fails with NPE when no attribute converter is present")
     void fromImmutableClass_whenEmptyProvidersWithoutConvertedBy_throwsNullPointerException() {
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(EmptyProvidersModel.class))
+        assertThatThrownBy(() -> immutableSchema(EmptyProvidersModel.class))
             .isInstanceOf(NullPointerException.class)
             .satisfies(ex -> assertThat(ex.getMessage() == null || ex.getMessage().contains("null")).isTrue());
     }
@@ -234,7 +243,7 @@ public class ImmutableSchemaConverterTest {
     @DisplayName("ConvertedBy still works when the immutable type declares an empty provider list")
     void fromImmutableClass_whenEmptyProvidersWithConvertedBy_usesCustomStringConverter() {
         TableSchema<EmptyProvidersConvertedModel> schema =
-            TableSchema.fromImmutableClass(EmptyProvidersConvertedModel.class);
+            immutableSchema(EmptyProvidersConvertedModel.class);
         EmptyProvidersConvertedModel model = EmptyProvidersConvertedModel.builder().value("text").build();
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
@@ -251,7 +260,7 @@ public class ImmutableSchemaConverterTest {
     @DisplayName("A custom provider is not consulted for set members during default fallback")
     void fromImmutableClass_whenUnsupportedSetWithCustomMemberProvider_throwsForMemberType() {
 
-        assertThatThrownBy(() -> TableSchema.fromImmutableClass(UnsupportedSetModel.class))
+        assertThatThrownBy(() -> immutableSchema(UnsupportedSetModel.class))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
         assertThat(UnsupportedTypeOnlyProvider.current().requestedTypes()).hasSize(1);
@@ -263,7 +272,7 @@ public class ImmutableSchemaConverterTest {
     @Test
     @DisplayName("A Collection of String is stored as SS and rebuilt as a LinkedHashSet")
     void fromImmutableClass_whenStringCollection_selectsSetConverterAndRebuildsLinkedHashSet() {
-        TableSchema<StringCollectionModel> schema = TableSchema.fromImmutableClass(StringCollectionModel.class);
+        TableSchema<StringCollectionModel> schema = immutableSchema(StringCollectionModel.class);
         Collection<String> input = new LinkedHashSet<>();
         input.add("a");
         input.add("b");
@@ -282,7 +291,7 @@ public class ImmutableSchemaConverterTest {
     @Test
     @DisplayName("A string list with a duplicate is stored as L and rebuilt as an ArrayList")
     void fromImmutableClass_whenStringListWithDuplicate_preservesOrderAndDuplicateAsArrayList() {
-        TableSchema<StringListModel> schema = TableSchema.fromImmutableClass(StringListModel.class);
+        TableSchema<StringListModel> schema = immutableSchema(StringListModel.class);
         List<String> input = new ArrayList<>();
         input.add("a");
         input.add("b");
@@ -303,7 +312,7 @@ public class ImmutableSchemaConverterTest {
     @DisplayName("A string-to-integer map is stored as M and rebuilt as a LinkedHashMap")
     void fromImmutableClass_whenStringIntegerMap_selectsMapConverterAndRebuildsLinkedHashMap() {
         TableSchema<StringIntegerMapModel> schema =
-            TableSchema.fromImmutableClass(StringIntegerMapModel.class);
+            immutableSchema(StringIntegerMapModel.class);
         Map<String, Integer> input = new LinkedHashMap<>();
         input.put("a", 1);
         input.put("b", 2);
@@ -321,7 +330,7 @@ public class ImmutableSchemaConverterTest {
     @Test
     @DisplayName("An enum property selects EnumAttributeConverter and round-trips")
     void fromImmutableClass_whenEnumProperty_selectsEnumConverterAndRoundTrips() {
-        TableSchema<EnumModel> schema = TableSchema.fromImmutableClass(EnumModel.class);
+        TableSchema<EnumModel> schema = immutableSchema(EnumModel.class);
         EnumModel model = EnumModel.builder().id("id-1").value(TestEnum.OPEN).build();
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
@@ -335,7 +344,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = IntegerModel.Builder.class)
-    public static final class IntegerModel {
+    static final class IntegerModel {
         private final String id;
         private final Integer value;
 
@@ -357,7 +366,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String id;
             private Integer value;
 
@@ -378,7 +387,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = StringSetModel.Builder.class)
-    public static final class StringSetModel {
+    static final class StringSetModel {
         private final String id;
         private final Set<String> value;
 
@@ -400,7 +409,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String id;
             private Set<String> value;
 
@@ -421,7 +430,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = NestedInnerModel.Builder.class)
-    public static final class NestedInnerModel {
+    static final class NestedInnerModel {
         private final String nestedValue;
 
         private NestedInnerModel(Builder b) {
@@ -436,7 +445,7 @@ public class ImmutableSchemaConverterTest {
             return nestedValue;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String nestedValue;
 
             public Builder nestedValue(String nestedValue) {
@@ -451,7 +460,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = NestedOuterModel.Builder.class)
-    public static final class NestedOuterModel {
+    static final class NestedOuterModel {
         private final String id;
         private final NestedInnerModel value;
 
@@ -473,7 +482,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String id;
             private NestedInnerModel value;
 
@@ -537,7 +546,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = NullReadModel.Builder.class)
-    public static final class NullReadModel {
+    static final class NullReadModel {
         private final String id;
         private final String value;
 
@@ -559,7 +568,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private static final ThreadLocal<Integer> VALUE_CALLS = ThreadLocal.withInitial(() -> 0);
             private String id;
             private String value;
@@ -593,7 +602,7 @@ public class ImmutableSchemaConverterTest {
         ObjectProvider.class,
         DefaultAttributeConverterProvider.class
     })
-    public static final class ConvertedObjectModel {
+    static final class ConvertedObjectModel {
         private final Object value;
 
         private ConvertedObjectModel(Builder b) {
@@ -609,7 +618,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private Object value;
 
             public Builder value(Object value) {
@@ -624,7 +633,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = ConvertedUnsupportedModel.Builder.class)
-    public static final class ConvertedUnsupportedModel {
+    static final class ConvertedUnsupportedModel {
         private final UnsupportedType value;
 
         private ConvertedUnsupportedModel(Builder b) {
@@ -640,7 +649,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private UnsupportedType value;
 
             public Builder value(UnsupportedType value) {
@@ -655,7 +664,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = ConvertedHashSetModel.Builder.class)
-    public static final class ConvertedHashSetModel {
+    static final class ConvertedHashSetModel {
         private final HashSet<String> value;
 
         private ConvertedHashSetModel(Builder b) {
@@ -671,7 +680,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private HashSet<String> value;
 
             public Builder value(HashSet<String> value) {
@@ -686,7 +695,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = EmptyProvidersModel.Builder.class, converterProviders = {})
-    public static final class EmptyProvidersModel {
+    static final class EmptyProvidersModel {
         private final String value;
 
         private EmptyProvidersModel(Builder b) {
@@ -701,7 +710,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String value;
 
             public Builder value(String value) {
@@ -716,7 +725,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = EmptyProvidersConvertedModel.Builder.class, converterProviders = {})
-    public static final class EmptyProvidersConvertedModel {
+    static final class EmptyProvidersConvertedModel {
         private final String value;
 
         private EmptyProvidersConvertedModel(Builder b) {
@@ -732,7 +741,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String value;
 
             public Builder value(String value) {
@@ -750,7 +759,7 @@ public class ImmutableSchemaConverterTest {
         UnsupportedTypeOnlyProvider.class,
         DefaultAttributeConverterProvider.class
     })
-    public static final class UnsupportedSetModel {
+    static final class UnsupportedSetModel {
         private final Set<UnsupportedType> value;
 
         private UnsupportedSetModel(Builder b) {
@@ -765,7 +774,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private Set<UnsupportedType> value;
 
             public Builder value(Set<UnsupportedType> value) {
@@ -780,7 +789,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = StringCollectionModel.Builder.class)
-    public static final class StringCollectionModel {
+    static final class StringCollectionModel {
         private final Collection<String> value;
 
         private StringCollectionModel(Builder b) {
@@ -795,7 +804,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private Collection<String> value;
 
             public Builder value(Collection<String> value) {
@@ -810,7 +819,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = StringListModel.Builder.class)
-    public static final class StringListModel {
+    static final class StringListModel {
         private final String id;
         private final List<String> value;
 
@@ -832,7 +841,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String id;
             private List<String> value;
 
@@ -853,7 +862,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = StringIntegerMapModel.Builder.class)
-    public static final class StringIntegerMapModel {
+    static final class StringIntegerMapModel {
         private final String id;
         private final Map<String, Integer> value;
 
@@ -875,7 +884,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String id;
             private Map<String, Integer> value;
 
@@ -896,7 +905,7 @@ public class ImmutableSchemaConverterTest {
     }
 
     @DynamoDbImmutable(builder = EnumModel.Builder.class)
-    public static final class EnumModel {
+    static final class EnumModel {
         private final String id;
         private final TestEnum value;
 
@@ -918,7 +927,7 @@ public class ImmutableSchemaConverterTest {
             return value;
         }
 
-        public static final class Builder {
+        static final class Builder {
             private String id;
             private TestEnum value;
 
@@ -938,12 +947,12 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public enum TestEnum {
+    enum TestEnum {
         OPEN,
         CLOSED
     }
 
-    public static final class UnsupportedType {
+    static final class UnsupportedType {
         @Override
         public boolean equals(Object o) {
             return o instanceof UnsupportedType;
@@ -955,7 +964,7 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public static class CustomStringConverter implements AttributeConverter<String> {
+    static class CustomStringConverter implements AttributeConverter<String> {
         public CustomStringConverter() {
         }
 
@@ -984,7 +993,7 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public static class ObjectStringConverter implements AttributeConverter<Object> {
+    static class ObjectStringConverter implements AttributeConverter<Object> {
         public ObjectStringConverter() {
         }
 
@@ -1009,7 +1018,7 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public static class UnsupportedStringConverter implements AttributeConverter<UnsupportedType> {
+    static class UnsupportedStringConverter implements AttributeConverter<UnsupportedType> {
         public UnsupportedStringConverter() {
         }
 
@@ -1034,7 +1043,7 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public static class HashSetConverter implements AttributeConverter<HashSet<String>> {
+    static class HashSetConverter implements AttributeConverter<HashSet<String>> {
         public HashSetConverter() {
         }
 
@@ -1060,7 +1069,7 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public static class ObjectProvider implements AttributeConverterProvider {
+    static class ObjectProvider implements AttributeConverterProvider {
         private static final ThreadLocal<ObjectProvider> CURRENT = new ThreadLocal<>();
         private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
 
@@ -1091,7 +1100,7 @@ public class ImmutableSchemaConverterTest {
         }
     }
 
-    public static class UnsupportedTypeOnlyProvider implements AttributeConverterProvider {
+    static class UnsupportedTypeOnlyProvider implements AttributeConverterProvider {
         private static final ThreadLocal<UnsupportedTypeOnlyProvider> CURRENT =
             new ThreadLocal<>();
         private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
