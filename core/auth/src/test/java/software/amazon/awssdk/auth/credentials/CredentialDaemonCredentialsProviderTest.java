@@ -376,6 +376,37 @@ class CredentialDaemonCredentialsProviderTest {
     }
 
     @Test
+    void resolveCredentials_withSocketAtTheLinkLocation_dialsIt() throws Exception {
+        Path location = linkLocation();
+        FakeCredentialDaemon atHome = FakeCredentialDaemon.replyingAt(
+            location, FakeCredentialDaemon.successReply("ASIAHOME", inMinutes(15)));
+        closeables.add(atHome);
+
+        assertThat(provider().resolveCredentials().accessKeyId()).isEqualTo("ASIAHOME");
+        assertThat(atHome.requests()).hasSize(1);
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void resolveCredentials_withEnvironmentVariableNamingARegularFile_raisesNotRunningWithoutTryingTheLink()
+            throws Exception {
+        Files.createSymbolicLink(linkLocation(), daemon.socketPath());
+        Path directory = FakeCredentialDaemon.newSocketDirectory();
+        Path file = Files.createFile(directory.resolve("env-file.sock"));
+        closeables.add(() -> {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(directory);
+        });
+        env.set("AWS_CREDENTIAL_DAEMON_SOCKET", file.toString());
+
+        CredentialDaemonException e = failure();
+
+        assertThat(e.errorCode()).isEqualTo(CredentialDaemonException.NOT_RUNNING);
+        assertThat(e.getMessage()).contains(file.toString());
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
     void resolveCredentials_noLink_raisesNotRunningWithInstallHint() throws Exception {
         Path link = linkLocation();
 
@@ -443,9 +474,7 @@ class CredentialDaemonCredentialsProviderTest {
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
             assertThat(daemon.requests()).hasSize(1);
         } finally {
-            interrupter.interrupt();
-            interrupter.join();
-            Thread.interrupted();
+            FakeCredentialDaemon.stopAndJoin(interrupter);
         }
     }
 

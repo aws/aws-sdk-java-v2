@@ -143,8 +143,7 @@ class CredentialDaemonClientJunixsocketTest {
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {
-            interrupter.interrupt();
-            interrupter.join();
+            FakeCredentialDaemon.stopAndJoin(interrupter);
         }
     }
 }

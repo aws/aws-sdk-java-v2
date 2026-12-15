@@ -96,6 +96,29 @@ class ProfileTokenProviderTest {
     }
 
     @Test
+    void resolveToken_whenDaemonKeyIsOnlyInCredentialsFile_raisesBearerTokenError() {
+        ProfileFile credentials = ProfileFile.builder()
+                                             .content(new StringInputStream("[dev]\ncredential_daemon = dev\n"))
+                                             .type(ProfileFile.Type.CREDENTIALS)
+                                             .build();
+        ProfileFile config = profileFile("[profile dev]\n"
+                                         + "sso_session = s\n"
+                                         + "sso_account_id = 123456789012\n"
+                                         + "sso_role_name = Admin\n"
+                                         + "[sso-session s]\n"
+                                         + "sso_region = us-east-1\n"
+                                         + "sso_start_url = https://example.awsapps.com/start\n");
+        ProfileFile merged = ProfileFile.aggregator().addFile(credentials).addFile(config).build();
+
+        ProfileTokenProvider provider =
+            ProfileTokenProvider.builder().profileFile(() -> merged).profileName("dev").build();
+
+        assertThatThrownBy(provider::resolveToken)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("its SSO session is held in the credential daemon");
+    }
+
+    @Test
     void resolveToken_profileFileSupplier_suppliesObjectPerCall() {
         ProfileFile file1 = profileFile("[profile sso]\n"
                                        + "aws_access_key_id = defaultAccessKey\n"

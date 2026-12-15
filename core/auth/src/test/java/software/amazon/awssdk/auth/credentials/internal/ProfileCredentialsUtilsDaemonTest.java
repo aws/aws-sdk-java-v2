@@ -17,6 +17,7 @@ package software.amazon.awssdk.auth.credentials.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Files;
@@ -243,6 +244,59 @@ class ProfileCredentialsUtilsDaemonTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Profile property 'sso_account_id' was not configured for 'dev'.");
         assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void credentialsProvider_withSsoProfileNeitherKeyAndRoleArn_resolvesAsIfDaemonAbsent() {
+        String withoutDaemon = "[profile dev]\n"
+                               + "sso_session = corp\n"
+                               + "role_arn = arn:aws:iam::123456789012:role/Admin\n"
+                               + "source_profile = base\n"
+                               + "[profile base]\n"
+                               + "aws_access_key_id = AKIDBASE\n"
+                               + "aws_secret_access_key = s\n"
+                               + "[sso-session corp]\n"
+                               + "sso_start_url = https://corp.awsapps.com/start\n"
+                               + "sso_region = us-east-1\n";
+        String withDaemon = withoutDaemon.replace("[profile dev]\n", "[profile dev]\ncredential_daemon = corp\n");
+
+        Throwable expected = catchThrowable(() -> provider(withoutDaemon, "dev"));
+        Throwable actual = catchThrowable(() -> provider(withDaemon, "dev"));
+
+        assertThat(expected).isNotNull();
+        assertThat(actual).isNotInstanceOf(CredentialDaemonException.class)
+                          .isExactlyInstanceOf(expected.getClass())
+                          .hasMessage(expected.getMessage());
+        assertThat(daemon.requests()).isEmpty();
+    }
+
+    @Test
+    void credentialsProvider_withSourceProfileAlone_usesDaemon() {
+        String content = "[profile dev]\n"
+                         + "credential_daemon = dev\n"
+                         + "source_profile = other\n"
+                         + "[profile other]\n"
+                         + "aws_access_key_id = AKIDOTHER\n"
+                         + "aws_secret_access_key = s\n";
+
+        AwsCredentials credentials = provider(content, "dev").get().resolveCredentials();
+
+        assertThat(credentials.accessKeyId()).isEqualTo("ASIADAEMON");
+        assertThat(daemon.requests()).hasSize(1);
+        assertThat(daemon.requests().get(0)).contains("\"params\":{\"credential\":\"dev\"}");
+    }
+
+    @Test
+    void credentialsProvider_withCredentialSourceAlone_usesDaemon() {
+        String content = "[profile dev]\n"
+                         + "credential_daemon = dev\n"
+                         + "credential_source = Ec2InstanceMetadata\n";
+
+        AwsCredentials credentials = provider(content, "dev").get().resolveCredentials();
+
+        assertThat(credentials.accessKeyId()).isEqualTo("ASIADAEMON");
+        assertThat(daemon.requests()).hasSize(1);
+        assertThat(daemon.requests().get(0)).contains("\"params\":{\"credential\":\"dev\"}");
     }
 
     @Test

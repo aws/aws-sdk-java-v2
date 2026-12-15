@@ -66,8 +66,13 @@ public final class FakeCredentialDaemon implements AutoCloseable {
     private volatile boolean closeBeforeReading;
 
     private FakeCredentialDaemon(Function<String, byte[]> responder, boolean accept, int backlog) throws IOException {
-        this.directory = newSocketDirectory();
-        this.socketPath = directory.resolve("d.sock");
+        this(newSocketDirectory().resolve("d.sock"), responder, accept, backlog);
+    }
+
+    private FakeCredentialDaemon(Path socketPath, Function<String, byte[]> responder, boolean accept, int backlog)
+            throws IOException {
+        this.directory = socketPath.getParent();
+        this.socketPath = socketPath;
         this.responder = responder;
         this.server = openServer();
         server.bind(address(socketPath), backlog);
@@ -119,6 +124,14 @@ public final class FakeCredentialDaemon implements AutoCloseable {
     }
 
     /**
+     * Starts a daemon bound at the given path, whose folder must exist, that answers every request with the given reply line.
+     * Closing it deletes the socket and, if empty, its folder.
+     */
+    public static FakeCredentialDaemon replyingAt(Path socketPath, String replyLine) throws IOException {
+        return new FakeCredentialDaemon(socketPath, r -> line(replyLine), true, 50);
+    }
+
+    /**
      * Binds a socket with a backlog of 1 that never accepts, and fills the backlog, so the next blocking connect waits and the next non-blocking connect fails.
      */
     public static FakeCredentialDaemon withFullBacklog() throws IOException {
@@ -145,6 +158,23 @@ public final class FakeCredentialDaemon implements AutoCloseable {
         ServerSocketChannel channel = openServer();
         channel.bind(address(path));
         return channel;
+    }
+
+    /**
+     * Stops the thread and waits for it with this thread's interrupt status cleared, so the join is not interrupted.
+     */
+    public static void stopAndJoin(Thread thread) {
+        thread.interrupt();
+        while (true) {
+            Thread.interrupted();
+            try {
+                thread.join();
+                Thread.interrupted();
+                return;
+            } catch (InterruptedException e) {
+                // The thread interrupted us before it stopped; clear the status and wait again.
+            }
+        }
     }
 
     public static Path newSocketDirectory() throws IOException {
