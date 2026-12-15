@@ -478,6 +478,8 @@
         <module>context</module>
         <module>partnercentralanalytics</module>
         <module>startups</module>
+        <module>codaaccess</module>
+        <module>coda</module>
     </modules>
     <description>The AWS Java SDK services</description>
     <url>https://aws.amazon.com/sdkforjava</url>
