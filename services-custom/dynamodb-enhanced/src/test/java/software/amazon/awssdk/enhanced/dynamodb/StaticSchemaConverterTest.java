@@ -18,6 +18,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.CustomStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.HashMapConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ReturningNullProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedMemberProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.MapAttributeConverter;
@@ -761,18 +769,6 @@ public class StaticSchemaConverterTest {
         CLOSED
     }
 
-    static final class UnsupportedType {
-        @Override
-        public boolean equals(Object o) {
-            return o instanceof UnsupportedType;
-        }
-
-        @Override
-        public int hashCode() {
-            return 1;
-        }
-    }
-
     static final class DocumentType {
         private String name;
 
@@ -782,56 +778,6 @@ public class StaticSchemaConverterTest {
 
         public void setName(String name) {
             this.name = name;
-        }
-    }
-
-    public static final class ReturningNullProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<ReturningNullProvider> CURRENT = new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public ReturningNullProvider() {
-            CURRENT.set(this);
-        }
-
-        public static ReturningNullProvider current() {
-            return CURRENT.get();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            return null;
-        }
-    }
-
-    public static final class ObjectProvider implements AttributeConverterProvider {
-        private static final ThreadLocal<ObjectProvider> CURRENT = new ThreadLocal<>();
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        public ObjectProvider() {
-            CURRENT.set(this);
-        }
-
-        public static ObjectProvider current() {
-            return CURRENT.get();
-        }
-
-        public List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(Object.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) new ObjectStringConverter();
-            }
-            return null;
         }
     }
 
@@ -863,133 +809,6 @@ public class StaticSchemaConverterTest {
                 return (AttributeConverter<T>) converter;
             }
             return null;
-        }
-    }
-
-    static final class UnsupportedMemberProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(UnsupportedType.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) new UnsupportedStringConverter();
-            }
-            return null;
-        }
-    }
-
-    public static final class CustomStringConverter implements AttributeConverter<String> {
-
-        @Override
-        public AttributeValue transformFrom(String input) {
-            return AttributeValue.fromS("custom:" + input);
-        }
-
-        @Override
-        public String transformTo(AttributeValue input) {
-            String stored = input.s();
-            return stored.startsWith("custom:") ? stored.substring("custom:".length()) : stored;
-        }
-
-        @Override
-        public EnhancedType<String> type() {
-            return EnhancedType.of(String.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
-        }
-    }
-
-    public static final class ObjectStringConverter implements AttributeConverter<Object> {
-        public ObjectStringConverter() {
-        }
-
-        @Override
-        public AttributeValue transformFrom(Object input) {
-            return AttributeValue.fromS("custom");
-        }
-
-        @Override
-        public Object transformTo(AttributeValue input) {
-            return input.s();
-        }
-
-        @Override
-        public EnhancedType<Object> type() {
-            return EnhancedType.of(Object.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
-        }
-    }
-
-    public static final class UnsupportedStringConverter implements AttributeConverter<UnsupportedType> {
-
-        @Override
-        public AttributeValue transformFrom(UnsupportedType input) {
-            return AttributeValue.fromS("custom");
-        }
-
-        @Override
-        public UnsupportedType transformTo(AttributeValue input) {
-            return new UnsupportedType();
-        }
-
-        @Override
-        public EnhancedType<UnsupportedType> type() {
-            return EnhancedType.of(UnsupportedType.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
-        }
-    }
-
-    public static final class HashMapConverter implements AttributeConverter<HashMap<String, Integer>> {
-        private static final EnhancedType<HashMap<String, Integer>> TYPE =
-            new EnhancedType<HashMap<String, Integer>>() {
-            };
-
-        public HashMapConverter() {
-        }
-
-        @Override
-        public AttributeValue transformFrom(HashMap<String, Integer> input) {
-            Map<String, AttributeValue> values = new LinkedHashMap<>();
-            for (Map.Entry<String, Integer> entry : input.entrySet()) {
-                values.put(entry.getKey(), AttributeValue.fromN(Integer.toString(entry.getValue())));
-            }
-            return AttributeValue.fromM(values);
-        }
-
-        @Override
-        public HashMap<String, Integer> transformTo(AttributeValue input) {
-            HashMap<String, Integer> result = new HashMap<>();
-            for (Map.Entry<String, AttributeValue> entry : input.m().entrySet()) {
-                result.put(entry.getKey(), Integer.valueOf(entry.getValue().n()));
-            }
-            return result;
-        }
-
-        @Override
-        public EnhancedType<HashMap<String, Integer>> type() {
-            return TYPE;
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.M;
         }
     }
 }

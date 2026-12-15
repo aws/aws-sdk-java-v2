@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectProvider;
 import software.amazon.awssdk.enhanced.dynamodb.document.DocumentTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.document.EnhancedDocument;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
@@ -251,45 +252,6 @@ public class DocumentTableSchemaConverterTest {
 
         public void setName(String name) {
             this.name = name;
-        }
-    }
-
-    static final class ObjectStringConverter implements AttributeConverter<Object> {
-        @Override
-        public AttributeValue transformFrom(Object input) {
-            return AttributeValue.fromS("custom");
-        }
-
-        @Override
-        public Object transformTo(AttributeValue input) {
-            return "custom";
-        }
-
-        @Override
-        public EnhancedType<Object> type() {
-            return EnhancedType.of(Object.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
-        }
-    }
-
-    static final class ObjectProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(Object.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) new ObjectStringConverter();
-            }
-            return null;
-        }
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
         }
     }
 

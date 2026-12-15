@@ -22,6 +22,8 @@ import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ReturningNullProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ThrowingProvider;
 import software.amazon.awssdk.enhanced.dynamodb.document.EnhancedDocument;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
@@ -694,20 +696,6 @@ public class EnhancedDocumentConverterTest {
         }
     }
 
-    static final class ReturningNullProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            return null;
-        }
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-    }
-
     static final class NonCollectionIterable implements Iterable<String> {
         @Override
         public Iterator<String> iterator() {
@@ -799,13 +787,6 @@ public class EnhancedDocumentConverterTest {
                 return (AttributeConverter<T>) converter;
             }
             return null;
-        }
-    }
-
-    static final class ThrowingProvider implements AttributeConverterProvider {
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            throw new IllegalArgumentException("Attribute converter provider failed while looking up " + enhancedType);
         }
     }
 

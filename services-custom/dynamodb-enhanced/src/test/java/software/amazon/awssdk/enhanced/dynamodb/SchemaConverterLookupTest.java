@@ -13,6 +13,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ReturningNullProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ThrowingProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
 import software.amazon.awssdk.enhanced.dynamodb.document.DocumentTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.document.EnhancedDocument;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
@@ -286,7 +291,7 @@ public class SchemaConverterLookupTest {
             AttributeConverter<?> nullProviderThenDefault() {
                 return staticSchema(StaticStringItem.class, StaticStringItem::new, EnhancedType.of(String.class),
                                      StaticStringItem::getValue, StaticStringItem::setValue,
-                                     new NullProvider(), DefaultAttributeConverterProvider.create())
+                                     new ReturningNullProvider(), DefaultAttributeConverterProvider.create())
                     .converterForAttribute("value");
             }
 
@@ -359,7 +364,7 @@ public class SchemaConverterLookupTest {
                                        ImmutableStringItem.Builder::new, ImmutableStringItem.Builder::build,
                                        EnhancedType.of(String.class),
                                        ImmutableStringItem::value, ImmutableStringItem.Builder::value,
-                                       new NullProvider(), DefaultAttributeConverterProvider.create())
+                                       new ReturningNullProvider(), DefaultAttributeConverterProvider.create())
                     .converterForAttribute("value");
             }
 
@@ -432,7 +437,7 @@ public class SchemaConverterLookupTest {
             AttributeConverter<?> nullProviderThenDefault() {
                 convertDocument(EnhancedType.of(String.class),
                                 "text",
-                                new NullProvider(),
+                                new ReturningNullProvider(),
                                 AttributeConverterProvider.defaultProvider());
                 return AttributeConverterProvider.defaultProvider().converterFor(EnhancedType.of(String.class));
             }
@@ -794,7 +799,7 @@ public class SchemaConverterLookupTest {
     }
 
     @DynamoDbBean(converterProviders = {
-        NullProvider.class,
+        ReturningNullProvider.class,
         DefaultAttributeConverterProvider.class
     })
     public static class NullThenDefaultBean {
@@ -965,7 +970,7 @@ public class SchemaConverterLookupTest {
     }
 
     @DynamoDbImmutable(builder = NullThenDefaultModel.Builder.class, converterProviders = {
-        NullProvider.class,
+        ReturningNullProvider.class,
         DefaultAttributeConverterProvider.class
     })
     public static final class NullThenDefaultModel {
@@ -1132,9 +1137,6 @@ public class SchemaConverterLookupTest {
         }
     }
 
-    public static final class UnsupportedType {
-    }
-
     public static final class CustomType {
     }
 
@@ -1160,28 +1162,6 @@ public class SchemaConverterLookupTest {
         }
     }
 
-    public static final class ObjectStringConverter implements AttributeConverter<Object> {
-        @Override
-        public AttributeValue transformFrom(Object input) {
-            return AttributeValue.fromS("custom");
-        }
-
-        @Override
-        public Object transformTo(AttributeValue input) {
-            return "custom";
-        }
-
-        @Override
-        public EnhancedType<Object> type() {
-            return EnhancedType.of(Object.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
-        }
-    }
-
     public static class CustomTypeProvider implements AttributeConverterProvider {
         private final CustomTypeConverter converter = new CustomTypeConverter();
 
@@ -1195,38 +1175,6 @@ public class SchemaConverterLookupTest {
         }
 
         private CustomTypeConverter converter() {
-            return converter;
-        }
-    }
-
-    public static class NullProvider implements AttributeConverterProvider {
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            return null;
-        }
-    }
-
-    public static class ThrowingProvider implements AttributeConverterProvider {
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            throw new IllegalArgumentException(
-                "Attribute converter provider failed while looking up " + enhancedType);
-        }
-    }
-
-    public static class ObjectProvider implements AttributeConverterProvider {
-        private final ObjectStringConverter converter = new ObjectStringConverter();
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            if (EnhancedType.of(Object.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) converter;
-            }
-            return null;
-        }
-
-        private ObjectStringConverter converter() {
             return converter;
         }
     }

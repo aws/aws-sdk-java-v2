@@ -15,6 +15,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.SdkBytes;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ReturningNullProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.IntegerAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.SdkBytesAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
@@ -883,9 +885,6 @@ public class SecondaryIndexConverterTest {
     static final class CustomType {
     }
 
-    static final class UnsupportedType {
-    }
-
     static final class DocumentType {
     }
 
@@ -1001,20 +1000,6 @@ public class SecondaryIndexConverterTest {
             if (EnhancedType.of(Object.class).equals(enhancedType)) {
                 return (AttributeConverter<T>) converter;
             }
-            return null;
-        }
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
-        }
-    }
-
-    static final class ReturningNullProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-
-        @Override
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
             return null;
         }
 
