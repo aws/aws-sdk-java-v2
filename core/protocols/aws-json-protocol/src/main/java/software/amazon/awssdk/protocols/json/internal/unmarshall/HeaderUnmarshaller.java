@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.traits.JsonValueTrait;
 import software.amazon.awssdk.core.traits.TraitType;
@@ -40,6 +41,9 @@ final class HeaderUnmarshaller {
     public static final JsonUnmarshaller<Double> DOUBLE = new SimpleHeaderUnmarshaller<>(StringToValueConverter.TO_DOUBLE);
     public static final JsonUnmarshaller<Boolean> BOOLEAN = new SimpleHeaderUnmarshaller<>(StringToValueConverter.TO_BOOLEAN);
     public static final JsonUnmarshaller<Float> FLOAT = new SimpleHeaderUnmarshaller<>(StringToValueConverter.TO_FLOAT);
+    public static final JsonUnmarshaller<Byte> BYTE = new SimpleHeaderUnmarshaller<>(StringToValueConverter.TO_BYTE);
+    public static final JsonUnmarshaller<SdkBytes> SDK_BYTES =
+        new SimpleHeaderUnmarshaller<>(StringToValueConverter.TO_SDK_BYTES);
 
     // Only supports string value type
     public static final JsonUnmarshaller<List<?>> LIST =

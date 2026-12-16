@@ -40,10 +40,13 @@ import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.eventstream.HeaderValue;
 import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.eventstream.MessageDecoder;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
+import software.amazon.awssdk.utils.BinaryUtils;
+import software.amazon.awssdk.utils.DateUtils;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Validate;
 
@@ -270,6 +273,32 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
         return stringBuilder.toString();
     }
 
+    private static String headerValueAsString(HeaderValue value) {
+        switch (value.getType()) {
+            case STRING:
+                return value.getString();
+            case TRUE:
+            case FALSE:
+                return String.valueOf(value.getBoolean());
+            case BYTE:
+                return String.valueOf(value.getByte());
+            case SHORT:
+                return String.valueOf(value.getShort());
+            case INTEGER:
+                return String.valueOf(value.getInteger());
+            case LONG:
+                return String.valueOf(value.getLong());
+            case BYTE_ARRAY:
+                return BinaryUtils.toBase64(value.getByteArray());
+            case TIMESTAMP:
+                return DateUtils.formatRfc822Date(value.getTimestamp());
+            case UUID:
+                return value.getUuid().toString();
+            default:
+                throw new IllegalStateException("Unsupported event stream header type: " + value.getType());
+        }
+    }
+
     /**
      * Transforms an event stream message into a {@link SdkHttpFullResponse} so we can reuse our existing generated unmarshallers.
      *
@@ -280,7 +309,8 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
             message.getHeaders()
                    .entrySet()
                    .stream()
-                   .collect(HashMap::new, (m, e) -> m.put(e.getKey(), singletonList(e.getValue().getString())), Map::putAll);
+                   .collect(HashMap::new, (m, e) -> m.put(e.getKey(), singletonList(headerValueAsString(e.getValue()))),
+                            Map::putAll);
 
         if (requestId != null) {
             headers.put(X_AMZN_REQUEST_ID_HEADER, singletonList(requestId));

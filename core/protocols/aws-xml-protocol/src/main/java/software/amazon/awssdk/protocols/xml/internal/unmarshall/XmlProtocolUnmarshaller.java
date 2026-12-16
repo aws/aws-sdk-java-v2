@@ -225,6 +225,8 @@ public final class XmlProtocolUnmarshaller implements XmlErrorUnmarshaller {
             .headerUnmarshaller(MarshallingType.BOOLEAN, HeaderUnmarshaller.BOOLEAN)
             .headerUnmarshaller(MarshallingType.INSTANT, HeaderUnmarshaller.INSTANT)
             .headerUnmarshaller(MarshallingType.FLOAT, HeaderUnmarshaller.FLOAT)
+            .headerUnmarshaller(MarshallingType.BYTE, HeaderUnmarshaller.BYTE)
+            .headerUnmarshaller(MarshallingType.SDK_BYTES, HeaderUnmarshaller.SDK_BYTES)
             .headerUnmarshaller(MarshallingType.MAP, HeaderUnmarshaller.MAP)
             .headerUnmarshaller(MarshallingType.LIST, HeaderUnmarshaller.LIST)
 

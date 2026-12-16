@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.codegen.internal;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import software.amazon.awssdk.codegen.model.intermediate.Protocol;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeMarshaller;
 import software.amazon.awssdk.protocols.json.BaseAwsJsonProtocolFactory;
@@ -38,6 +40,16 @@ public enum ProtocolMetadataDefault {
                 attributes.put(BaseAwsJsonProtocolFactory.class,
                                BaseAwsJsonProtocolFactory.GENERATES_BODY,
                                Boolean.FALSE);
+            }
+
+            // https://smithy.io/2.0/additional-specs/protocols/smithy-rpc-v2-cbor.html#requests
+            if (Boolean.TRUE.equals(shapeMarshaller.getHasEventStreamOutput())) {
+                Map<String, String> headers = new LinkedHashMap<>();
+                headers.put("smithy-protocol", "rpc-v2-cbor");
+                headers.put("Accept", "application/vnd.amazon.eventstream");
+                attributes.put(BaseAwsJsonProtocolFactory.class,
+                               BaseAwsJsonProtocolFactory.HTTP_EXTRA_HEADERS,
+                               headers);
             }
             return attributes;
         }

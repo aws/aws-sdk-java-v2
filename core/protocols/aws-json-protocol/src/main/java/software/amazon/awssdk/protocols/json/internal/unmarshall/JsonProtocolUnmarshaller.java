@@ -133,6 +133,8 @@ public class JsonProtocolUnmarshaller {
             .headerUnmarshaller(MarshallingType.DOUBLE, HeaderUnmarshaller.DOUBLE)
             .headerUnmarshaller(MarshallingType.BOOLEAN, HeaderUnmarshaller.BOOLEAN)
             .headerUnmarshaller(MarshallingType.FLOAT, HeaderUnmarshaller.FLOAT)
+            .headerUnmarshaller(MarshallingType.BYTE, HeaderUnmarshaller.BYTE)
+            .headerUnmarshaller(MarshallingType.SDK_BYTES, HeaderUnmarshaller.SDK_BYTES)
             .headerUnmarshaller(MarshallingType.LIST, HeaderUnmarshaller.LIST)
 
             .payloadUnmarshaller(MarshallingType.STRING, new SimpleTypeJsonUnmarshaller<>(StringToValueConverter.TO_STRING))
@@ -433,6 +435,11 @@ public class JsonProtocolUnmarshaller {
      */
     public static Builder builder() {
         return new Builder();
+    }
+
+    public static JsonUnmarshaller<Instant> instantHeaderUnmarshaller(
+        StringToValueConverter.StringToValue<Instant> instantStringToValue) {
+        return HeaderUnmarshaller.createInstantHeaderUnmarshaller(instantStringToValue);
     }
 
     /**

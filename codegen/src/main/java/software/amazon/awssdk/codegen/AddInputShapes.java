@@ -16,6 +16,7 @@
 package software.amazon.awssdk.codegen;
 
 import static software.amazon.awssdk.codegen.internal.Utils.createInputShapeMarshaller;
+import static software.amazon.awssdk.codegen.internal.Utils.hasEventStreamOutput;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -79,6 +80,7 @@ final class AddInputShapes extends AddShapes implements IntermediateModelShapePr
         shapeModel.setType(ShapeType.Request.getValue());
         shapeModel.setMarshaller(
                 createInputShapeMarshaller(getServiceModel().getMetadata(), operation));
+        shapeModel.getMarshaller().setHasEventStreamOutput(hasEventStreamOutput(getServiceModel(), operation));
         shapeModel.setEndpointDiscovery(operation.getEndpointdiscovery());
 
         return shapeModel;

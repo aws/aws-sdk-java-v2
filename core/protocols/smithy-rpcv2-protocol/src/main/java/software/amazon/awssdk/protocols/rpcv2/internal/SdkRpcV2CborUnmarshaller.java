@@ -65,6 +65,14 @@ public final class SdkRpcV2CborUnmarshaller {
             new SimpleTypeInstantJsonUnmarshaller<>(instantStringToValue, instantNumberToValue);
 
         builder.payloadUnmarshaller(MarshallingType.INSTANT, payloadUnmarshaller);
+
+        // Event stream timestamp headers arrive as RFC 822 dates from EventStreamAsyncResponseTransformer.
+        Map<MarshallLocation, TimestampFormatTrait.Format> headerFormats = new EnumMap<>(MarshallLocation.class);
+        headerFormats.putAll(formats);
+        headerFormats.putIfAbsent(MarshallLocation.HEADER, TimestampFormatTrait.Format.RFC_822);
+        StringToValueConverter.StringToValue<Instant> headerInstantStringToValue = StringToInstant.create(headerFormats);
+        builder.headerUnmarshaller(MarshallingType.INSTANT,
+                                   JsonProtocolUnmarshaller.instantHeaderUnmarshaller(headerInstantStringToValue));
         return setPayloadOverrides(builder).build();
     }
 
