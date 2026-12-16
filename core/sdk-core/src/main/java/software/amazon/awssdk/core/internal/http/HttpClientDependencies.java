@@ -17,12 +17,21 @@ package software.amazon.awssdk.core.internal.http;
 
 import static software.amazon.awssdk.utils.Validate.paramNotNull;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipelineBuilder;
-import software.amazon.awssdk.core.internal.retry.ClockSkewAdjuster;
+import software.amazon.awssdk.core.internal.retry.ClockSkewCandidateCalculator;
+import software.amazon.awssdk.http.SdkHttpResponse;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 
 /**
@@ -35,13 +44,19 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
      * Time offset may be mutated by {@link RequestPipeline} implementations if a clock skew is detected.
      */
     private final SdkClientTime sdkClientTime;
-    private final ClockSkewAdjuster clockSkewAdjuster;
+    private final ClockSkewCandidateCalculator clockSkewCandidateCalculator;
     private final SdkClientConfiguration clientConfiguration;
+    private final Clock clock;
 
     private HttpClientDependencies(Builder builder) {
-        this.sdkClientTime = builder.sdkClientTime != null ? builder.sdkClientTime : new SdkClientTime();
-        this.clockSkewAdjuster = builder.clockSkewAdjuster != null ? builder.clockSkewAdjuster : new ClockSkewAdjuster();
         this.clientConfiguration = paramNotNull(builder.clientConfiguration, "ClientConfiguration");
+        Clock configuredClock = clientConfiguration.option(SdkInternalTestAdvancedClientOption.CLIENT_CLOCK);
+        this.clock = configuredClock == null ? Clock.systemUTC() : configuredClock;
+        this.sdkClientTime = builder.sdkClientTime != null ? builder.sdkClientTime : new SdkClientTime();
+        this.clockSkewCandidateCalculator =
+            builder.clockSkewCandidateCalculator != null
+            ? builder.clockSkewCandidateCalculator
+            : new ClockSkewCandidateCalculator();
     }
 
     public static Builder builder() {
@@ -53,24 +68,88 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
     }
 
     /**
-     * @return The adjuster used for adjusting the {@link #timeOffset} for this client.
+     * @return The calculator used to calculate clock-offset candidates.
      */
-    public ClockSkewAdjuster clockSkewAdjuster() {
-        return clockSkewAdjuster;
+    public ClockSkewCandidateCalculator clockSkewCandidateCalculator() {
+        return clockSkewCandidateCalculator;
     }
 
     /**
      * @return Current time offset. This is mutable and should not be cached.
      */
-    public int timeOffset() {
+    public Duration timeOffset() {
         return sdkClientTime.getTimeOffset();
     }
 
     /**
-     * Updates the time offset of the client as well as the global time offset.
+     * Returns the offset that should initialize a new operation.
      */
-    public void updateTimeOffset(int timeOffset) {
+    public Duration initialTimeOffset() {
+        return timeOffset();
+    }
+
+    /**
+     * Returns the unadjusted clock used by request signing and response timing.
+     */
+    public Clock clock() {
+        return clock;
+    }
+
+    /**
+     * Returns the operation offset, initializing it from existing operation or client state when necessary.
+     */
+    public Duration seedAttemptTimeOffset(ExecutionAttributes executionAttributes) {
+        Duration attemptTimeOffset =
+            executionAttributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET);
+        if (attemptTimeOffset == null) {
+            Integer legacyTimeOffset = executionAttributes.getAttribute(SdkExecutionAttribute.TIME_OFFSET);
+            attemptTimeOffset = legacyTimeOffset == null ? initialTimeOffset() : Duration.ofSeconds(legacyTimeOffset);
+            executionAttributes.putAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, attemptTimeOffset);
+        }
+        executionAttributes.putAttributeIfAbsent(SdkExecutionAttribute.TIME_OFFSET, legacyTimeOffset(attemptTimeOffset));
+        return attemptTimeOffset;
+    }
+
+    /**
+     * Updates the client offset.
+     */
+    public void updateTimeOffset(Duration timeOffset) {
         sdkClientTime.setTimeOffset(timeOffset);
+    }
+
+    /**
+     * Calculates and records the clock offset from an HTTP response.
+     */
+    public void updateClockSkew(SdkHttpResponse response,
+                                Instant requestSentTime,
+                                Instant responseReceivedTime,
+                                ExecutionAttributes executionAttributes) {
+        executionAttributes.putAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW, null);
+        Optional<Duration> clockSkewCandidate =
+            clockSkewCandidateCalculator.calculate(response, requestSentTime, responseReceivedTime);
+        if (!clockSkewCandidate.isPresent()) {
+            return;
+        }
+
+        Duration timeOffset = clockSkewCandidate.get();
+        executionAttributes.putAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW, timeOffset);
+        executionAttributes.putAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, timeOffset);
+        executionAttributes.putAttribute(SdkExecutionAttribute.TIME_OFFSET, legacyTimeOffset(timeOffset));
+        updateTimeOffset(timeOffset);
+    }
+
+    /**
+     * Converts a duration to the whole-second representation used by legacy signers.
+     */
+    public static int legacyTimeOffset(Duration timeOffset) {
+        long seconds = timeOffset.getSeconds();
+        if (seconds > Integer.MAX_VALUE) {
+            return Integer.MAX_VALUE;
+        }
+        if (seconds < Integer.MIN_VALUE) {
+            return Integer.MIN_VALUE;
+        }
+        return (int) seconds;
     }
 
     public Builder toBuilder() {
@@ -87,7 +166,7 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
      */
     public static class Builder {
         private SdkClientTime sdkClientTime;
-        private ClockSkewAdjuster clockSkewAdjuster;
+        private ClockSkewCandidateCalculator clockSkewCandidateCalculator;
         private SdkClientConfiguration clientConfiguration;
 
         private Builder() {
@@ -96,11 +175,11 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
         private Builder(HttpClientDependencies from) {
             this.sdkClientTime = from.sdkClientTime;
             this.clientConfiguration = from.clientConfiguration;
-            this.clockSkewAdjuster = from.clockSkewAdjuster;
+            this.clockSkewCandidateCalculator = from.clockSkewCandidateCalculator;
         }
 
-        public Builder clockSkewAdjuster(ClockSkewAdjuster clockSkewAdjuster) {
-            this.clockSkewAdjuster = clockSkewAdjuster;
+        public Builder clockSkewCandidateCalculator(ClockSkewCandidateCalculator clockSkewCandidateCalculator) {
+            this.clockSkewCandidateCalculator = clockSkewCandidateCalculator;
             return this;
         }
 

@@ -22,7 +22,6 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
-import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.InterruptMonitor;
@@ -87,7 +86,7 @@ public class SigningStage implements RequestToRequestPipeline {
     private <T extends Identity> SdkHttpFullRequest sraSignRequest(SdkHttpFullRequest request,
                                                                    RequestExecutionContext context,
                                                                    SelectedAuthScheme<T> selectedAuthScheme) {
-        adjustForClockSkew(context.executionAttributes());
+        seedAttemptTimeOffset(context.executionAttributes());
         CompletableFuture<? extends T> identityFuture = selectedAuthScheme.identity();
         T identity = CompletableFutureUtils.joinLikeSync(identityFuture);
 
@@ -96,7 +95,11 @@ public class SigningStage implements RequestToRequestPipeline {
             context.executionAttributes().getAttribute(SdkInternalExecutionAttribute.CHECKSUM_STORE);
 
         Pair<SdkHttpFullRequest, Duration> measuredSign = MetricUtils.measureDuration(
-            () -> doSraSign(request, selectedAuthScheme, identity, payloadChecksumStore));
+            () -> doSraSign(request,
+                            context.executionAttributes(),
+                            selectedAuthScheme,
+                            identity,
+                            payloadChecksumStore));
         context.attemptMetricCollector().reportMetric(CoreMetric.SIGNING_DURATION, measuredSign.right());
 
         SdkHttpFullRequest signedRequest = measuredSign.left();
@@ -105,12 +108,13 @@ public class SigningStage implements RequestToRequestPipeline {
     }
 
     private <T extends Identity> SdkHttpFullRequest doSraSign(SdkHttpFullRequest request,
+                                                              ExecutionAttributes executionAttributes,
                                                               SelectedAuthScheme<T> selectedAuthScheme,
                                                               T identity,
                                                               PayloadChecksumStore payloadChecksumStore) {
         SignRequest.Builder<T> signRequestBuilder = SignRequest
             .builder(identity)
-            .putProperty(HttpSigner.SIGNING_CLOCK, signingClock())
+            .putProperty(HttpSigner.SIGNING_CLOCK, signingClock(executionAttributes))
             .putProperty(SdkInternalHttpSignerProperty.CHECKSUM_STORE, payloadChecksumStore)
             .request(request)
             .payload(request.contentStreamProvider().orElse(null));
@@ -156,7 +160,7 @@ public class SigningStage implements RequestToRequestPipeline {
         Signer signer = context.signer();
         MetricCollector metricCollector = context.attemptMetricCollector();
 
-        adjustForClockSkew(context.executionAttributes());
+        seedAttemptTimeOffset(context.executionAttributes());
 
         Pair<SdkHttpFullRequest, Duration> measuredSign = MetricUtils.measureDuration(
             () -> signer.sign(request, context.executionAttributes()));
@@ -180,15 +184,12 @@ public class SigningStage implements RequestToRequestPipeline {
     /**
      * Returns the {@link Clock} used for signing that already accounts for clock skew when detected by the retryable stage.
      */
-    private Clock signingClock() {
-        int offsetInSeconds = dependencies.timeOffset();
-        return Clock.offset(Clock.systemUTC(), Duration.ofSeconds(-offsetInSeconds));
+    private Clock signingClock(ExecutionAttributes executionAttributes) {
+        Duration timeOffset = seedAttemptTimeOffset(executionAttributes);
+        return Clock.offset(dependencies.clock(), timeOffset.negated());
     }
 
-    /**
-     * Always use the client level timeOffset.
-     */
-    private void adjustForClockSkew(ExecutionAttributes attributes) {
-        attributes.putAttribute(SdkExecutionAttribute.TIME_OFFSET, dependencies.timeOffset());
+    private Duration seedAttemptTimeOffset(ExecutionAttributes executionAttributes) {
+        return dependencies.seedAttemptTimeOffset(executionAttributes);
     }
 }

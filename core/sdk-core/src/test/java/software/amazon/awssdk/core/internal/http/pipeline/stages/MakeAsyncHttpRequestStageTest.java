@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -37,6 +38,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,6 +48,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
+
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -60,6 +65,7 @@ import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.http.NoopTestRequest;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.http.TransformingAsyncResponseHandler;
@@ -69,12 +75,14 @@ import software.amazon.awssdk.http.Header;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
+import software.amazon.awssdk.http.SdkHttpResponse;
 import software.amazon.awssdk.http.async.AsyncExecuteRequest;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.async.SdkAsyncHttpResponseHandler;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
+import software.amazon.awssdk.utils.DateUtils;
 import software.amazon.awssdk.utils.ThreadFactoryBuilder;
 import utils.ValidSdkObjects;
 
@@ -426,6 +434,83 @@ public class MakeAsyncHttpRequestStageTest {
         verify(responseHandler).onError(bodyError);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    public void execute_whenLiveAttemptReceivesHeaders_updatesSkewBeforeDelegating() {
+        Instant requestSentTime = Instant.parse("2026-11-24T00:00:00Z");
+        Instant responseReceivedTime = requestSentTime.plus(Duration.ofMinutes(2));
+        Supplier<Instant> currentTime = mock(Supplier.class);
+        when(currentTime.get()).thenReturn(requestSentTime, responseReceivedTime);
+        HttpClientDependencies dependencies =
+            HttpClientDependencies.builder().clientConfiguration(clientConfiguration(null)).build();
+        RequestExecutionContext context = requestContext();
+        context.attemptMetricCollector(NoOpMetricCollector.create());
+        TransformingAsyncResponseHandler<Response<Object>> responseHandler = mockResponseHandler(new CompletableFuture<>());
+        doAnswer(invocation -> {
+            assertThat(context.executionAttributes()
+                              .getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW))
+                .isEqualTo(Duration.ofMinutes(5));
+            return null;
+        }).when(responseHandler).onHeaders(any());
+        stage = new MakeAsyncHttpRequestStage<>(responseHandler, dependencies, abortSignal, currentTime);
+
+        stage.execute(CompletableFuture.completedFuture(ValidSdkObjects.sdkHttpFullRequest().build()), context);
+        SdkAsyncHttpResponseHandler httpResponseHandler = capturedResponseHandler(1);
+        httpResponseHandler.onHeaders(responseWithDate(responseReceivedTime.minus(Duration.ofMinutes(5))));
+
+        assertThat(context.executionAttributes()
+                          .getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW))
+            .isEqualTo(Duration.ofMinutes(5));
+        verify(currentTime, times(2)).get();
+        verify(responseHandler).onHeaders(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void execute_whenEarlierAttemptReceivesLateHeaders_dropsHeadersWithoutSamplingClockOrChangingSkew() {
+        Instant firstRequestTime = Instant.parse("2026-11-24T00:00:00Z");
+        Instant secondRequestTime = firstRequestTime.plus(Duration.ofMinutes(10));
+        Instant secondResponseTime = secondRequestTime.plus(Duration.ofMinutes(2));
+        Supplier<Instant> currentTime = mock(Supplier.class);
+        when(currentTime.get()).thenReturn(firstRequestTime, secondRequestTime, secondResponseTime);
+        HttpClientDependencies dependencies =
+            HttpClientDependencies.builder().clientConfiguration(clientConfiguration(null)).build();
+        Duration initialClientOffset = dependencies.timeOffset();
+        RequestExecutionContext context = requestContext();
+        context.attemptMetricCollector(NoOpMetricCollector.create());
+        Duration previousCandidate = Duration.ofMinutes(1);
+        context.executionAttributes().putAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW,
+                                                   previousCandidate);
+        TransformingAsyncResponseHandler<Response<Object>> responseHandler = mock(TransformingAsyncResponseHandler.class);
+        when(responseHandler.prepare()).thenReturn(new CompletableFuture<>(), new CompletableFuture<>());
+        stage = new MakeAsyncHttpRequestStage<>(responseHandler, dependencies, abortSignal, currentTime);
+        CompletableFuture<SdkHttpFullRequest> request =
+            CompletableFuture.completedFuture(ValidSdkObjects.sdkHttpFullRequest().build());
+
+        stage.execute(request, context);
+        stage.execute(request, context);
+        ArgumentCaptor<AsyncExecuteRequest> requestCaptor = ArgumentCaptor.forClass(AsyncExecuteRequest.class);
+        verify(sdkAsyncHttpClient, times(2)).execute(requestCaptor.capture());
+        List<AsyncExecuteRequest> requests = requestCaptor.getAllValues();
+
+        requests.get(0).responseHandler().onHeaders(responseWithDate(firstRequestTime));
+
+        verify(currentTime, times(2)).get();
+        assertThat(context.executionAttributes()
+                          .getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW))
+            .isEqualTo(previousCandidate);
+        assertThat(dependencies.timeOffset()).isEqualTo(initialClientOffset);
+
+        requests.get(1).responseHandler()
+                .onHeaders(responseWithDate(secondResponseTime.minus(Duration.ofMinutes(5))));
+
+        verify(currentTime, times(3)).get();
+        assertThat(context.executionAttributes()
+                          .getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW))
+            .isEqualTo(Duration.ofMinutes(5));
+        assertThat(dependencies.timeOffset()).isEqualTo(Duration.ofMinutes(5));
+    }
+
     @SuppressWarnings("unchecked")
     private static TransformingAsyncResponseHandler<Response<Object>> mockResponseHandler(
         CompletableFuture<Response<Object>> preparedFuture) {
@@ -453,15 +538,17 @@ public class MakeAsyncHttpRequestStageTest {
     }
 
     private HttpClientDependencies clientDependencies(Duration timeout) {
-        SdkClientConfiguration configuration = SdkClientConfiguration.builder()
-                                                                     .option(SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR, Runnable::run)
-                                                                     .option(ASYNC_HTTP_CLIENT, sdkAsyncHttpClient)
-                                                                     .option(SCHEDULED_EXECUTOR_SERVICE, timeoutExecutor)
-                                                                     .option(API_CALL_ATTEMPT_TIMEOUT, timeout)
-                                                                     .build();
-
         return HttpClientDependencies.builder()
-                                     .clientConfiguration(configuration)
+                                     .clientConfiguration(clientConfiguration(timeout))
+                                     .build();
+    }
+
+    private SdkClientConfiguration clientConfiguration(Duration timeout) {
+        return SdkClientConfiguration.builder()
+                                     .option(SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR, Runnable::run)
+                                     .option(ASYNC_HTTP_CLIENT, sdkAsyncHttpClient)
+                                     .option(SCHEDULED_EXECUTOR_SERVICE, timeoutExecutor)
+                                     .option(API_CALL_ATTEMPT_TIMEOUT, timeout)
                                      .build();
     }
 
@@ -490,5 +577,11 @@ public class MakeAsyncHttpRequestStageTest {
         ArgumentCaptor<AsyncExecuteRequest> executeRequest = ArgumentCaptor.forClass(AsyncExecuteRequest.class);
         verify(sdkAsyncHttpClient).execute(executeRequest.capture());
         return executeRequest.getValue().responseHandler();
+    }
+
+    private static SdkHttpResponse responseWithDate(Instant date) {
+        return SdkHttpResponse.builder()
+                              .putHeader("Date", DateUtils.formatRfc822Date(date))
+                              .build();
     }
 }

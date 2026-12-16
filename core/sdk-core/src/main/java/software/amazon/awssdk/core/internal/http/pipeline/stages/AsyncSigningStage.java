@@ -27,7 +27,6 @@ import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
-import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
@@ -96,7 +95,7 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
         PayloadChecksumStore payloadChecksumStore =
             context.executionAttributes().getAttribute(SdkInternalExecutionAttribute.CHECKSUM_STORE);
 
-        adjustForClockSkew(context.executionAttributes());
+        seedAttemptTimeOffset(context.executionAttributes());
         CompletableFuture<? extends T> identityFuture = selectedAuthScheme.identity();
         return identityFuture.thenCompose(identity -> {
             CompletableFuture<SdkHttpFullRequest> signedRequestFuture = MetricUtils.reportDuration(
@@ -122,7 +121,7 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
         if (context.requestProvider() == null) {
             SignRequest.Builder<T> signRequestBuilder = SignRequest
                 .builder(identity)
-                .putProperty(HttpSigner.SIGNING_CLOCK, signingClock())
+                .putProperty(HttpSigner.SIGNING_CLOCK, signingClock(context.executionAttributes()))
                 .putProperty(SdkInternalHttpSignerProperty.CHECKSUM_STORE, payloadChecksumStore)
                 .request(request)
                 .payload(request.contentStreamProvider().orElse(null));
@@ -134,7 +133,7 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
 
         AsyncSignRequest.Builder<T> signRequestBuilder = AsyncSignRequest
             .builder(identity)
-            .putProperty(HttpSigner.SIGNING_CLOCK, signingClock())
+            .putProperty(HttpSigner.SIGNING_CLOCK, signingClock(context.executionAttributes()))
             .putProperty(SdkInternalHttpSignerProperty.CHECKSUM_STORE, payloadChecksumStore)
             .request(request)
             .payload(context.requestProvider());
@@ -215,7 +214,7 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
         Signer signer = context.signer();
         MetricCollector metricCollector = context.attemptMetricCollector();
 
-        adjustForClockSkew(context.executionAttributes());
+        seedAttemptTimeOffset(context.executionAttributes());
 
         AsyncSigner asyncSigner = asAsyncSigner(signer, context);
 
@@ -242,16 +241,13 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
     /**
      * Returns the {@link Clock} used for signing that already accounts for clock skew when detected by the retryable stage.
      */
-    private Clock signingClock() {
-        int offsetInSeconds = dependencies.timeOffset();
-        return Clock.offset(Clock.systemUTC(), Duration.ofSeconds(-offsetInSeconds));
+    private Clock signingClock(ExecutionAttributes executionAttributes) {
+        Duration timeOffset = seedAttemptTimeOffset(executionAttributes);
+        return Clock.offset(dependencies.clock(), timeOffset.negated());
     }
 
-    /**
-     * Always use the client level timeOffset.
-     */
-    private void adjustForClockSkew(ExecutionAttributes attributes) {
-        attributes.putAttribute(SdkExecutionAttribute.TIME_OFFSET, dependencies.timeOffset());
+    private Duration seedAttemptTimeOffset(ExecutionAttributes executionAttributes) {
+        return dependencies.seedAttemptTimeOffset(executionAttributes);
     }
 
     /**
@@ -270,7 +266,7 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
                 AsyncRequestBody transformedRequestProvider =
                         ((AsyncRequestBodySigner) signer)
                                 .signAsyncRequestBody(signedRequest, context.requestProvider(),
-                                        context.executionAttributes());
+                                        executionAttributes);
                 context.requestProvider(transformedRequestProvider);
             }
 

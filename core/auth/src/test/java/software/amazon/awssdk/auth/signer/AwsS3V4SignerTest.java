@@ -21,14 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 import software.amazon.awssdk.auth.signer.params.AwsS3V4SignerParams;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
@@ -87,6 +91,8 @@ class AwsS3V4SignerTest {
                                     AwsBasicCredentials.create("akid", "skid"))
                                .put(AwsSignerExecutionAttribute.SIGNING_REGION, Region.US_WEST_2)
                                .put(AwsSignerExecutionAttribute.SERVICE_SIGNING_NAME, "s3")
+                               .put(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, Duration.ofDays(1))
+                               .put(SdkExecutionAttribute.TIME_OFFSET, 86_400)
                                .put(AwsSignerExecutionAttribute.SIGNING_CLOCK, UTC_EPOCH_CLOCK)
                                .build();
 
@@ -97,6 +103,32 @@ class AwsS3V4SignerTest {
             .hasValue("AWS4-HMAC-SHA256 Credential=akid/19700101/us-west-2/s3/aws4_request, "
                       + "SignedHeaders=host;x-amz-content-sha256;x-amz-date, "
                       + "Signature=a3b97f9de337ab254f3b366c3d0b3c67016d2d8d8ba7e0e4ddab0ccebe84992a");
+    }
+
+    @Test
+    void signWithExecutionAttributes_attemptTimeOffsetOverridesLegacyTimeOffset() {
+        URI target = URI.create("https://test.com");
+        Duration attemptTimeOffset = Duration.ofHours(2);
+        ExecutionAttributes attributes =
+            ExecutionAttributes.builder()
+                               .put(AwsSignerExecutionAttribute.AWS_CREDENTIALS,
+                                    AwsBasicCredentials.create("akid", "skid"))
+                               .put(AwsSignerExecutionAttribute.SIGNING_REGION, Region.US_WEST_2)
+                               .put(AwsSignerExecutionAttribute.SERVICE_SIGNING_NAME, "s3")
+                               .put(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, attemptTimeOffset)
+                               .put(SdkExecutionAttribute.TIME_OFFSET, -43_200)
+                               .build();
+
+        Instant earliestExpectedSigningTime = Instant.now().minus(attemptTimeOffset).minusSeconds(1);
+        SdkHttpFullRequest signedRequest = AwsS3V4Signer.create().sign(
+            SdkHttpFullRequest.builder().method(SdkHttpMethod.GET).uri(target).build(), attributes);
+        Instant latestExpectedSigningTime = Instant.now().minus(attemptTimeOffset).plusSeconds(1);
+
+        Instant signingTime = Instant.from(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                                                            .withZone(ZoneOffset.UTC)
+                                                            .parse(signedRequest.firstMatchingHeader("X-Amz-Date")
+                                                                                .orElseThrow(AssertionError::new)));
+        assertThat(signingTime).isBetween(earliestExpectedSigningTime, latestExpectedSigningTime);
     }
 
     @Test

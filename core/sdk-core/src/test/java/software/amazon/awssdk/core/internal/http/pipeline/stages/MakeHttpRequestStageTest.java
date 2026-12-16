@@ -23,11 +23,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.SYNC_HTTP_CLIENT;
+import static software.amazon.awssdk.http.internal.SdkInternalHttpExecutionAttribute.RESPONSE_HEADERS_RECEIVED_CALLBACK;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,17 +45,23 @@ import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.http.timers.TimeoutTracker;
-import software.amazon.awssdk.utils.io.LengthAwareInputStream;
 import software.amazon.awssdk.http.ContentStreamProvider;
+import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
+import software.amazon.awssdk.http.HttpExecuteResponse;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
+import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.testutils.LogCaptor;
+import software.amazon.awssdk.utils.DateUtils;
+import software.amazon.awssdk.utils.io.LengthAwareInputStream;
 import utils.ValidSdkObjects;
 
 public class MakeHttpRequestStageTest {
@@ -101,6 +114,59 @@ public class MakeHttpRequestStageTest {
             verify(mockClient).prepareRequest(httpRequestCaptor.capture());
             assertThat(httpRequestCaptor.getValue().metricCollector()).contains(childCollector);
         }
+    }
+
+    @Test
+    void execute_whenHeaderCallbackRuns_usesHeaderReceiptTime() throws Exception {
+        Instant requestSentTime = Instant.parse("2026-01-02T03:04:00Z");
+        Instant responseHeadersReceivedTime = requestSentTime.plusSeconds(5);
+        Instant callCompletionTime = responseHeadersReceivedTime.plusSeconds(30);
+        MutableClock clock = new MutableClock(requestSentTime);
+        stage = stageWithClock(clock);
+
+        SdkHttpFullResponse response = responseWithDate(responseHeadersReceivedTime);
+        AtomicReference<Runnable> callback = new AtomicReference<>();
+        ExecutableHttpRequest executableRequest = mock(ExecutableHttpRequest.class);
+        when(mockClient.prepareRequest(any())).thenAnswer(invocation -> {
+            HttpExecuteRequest executeRequest = invocation.getArgument(0);
+            callback.set(executeRequest.httpExecutionAttributes().getAttribute(RESPONSE_HEADERS_RECEIVED_CALLBACK));
+            return executableRequest;
+        });
+        when(executableRequest.call()).thenAnswer(invocation -> {
+            clock.setInstant(responseHeadersReceivedTime);
+            callback.get().run();
+            clock.setInstant(callCompletionTime);
+            return HttpExecuteResponse.builder().response(response).build();
+        });
+        RequestExecutionContext context = timingContext();
+
+        stage.execute(validRequest(), context);
+
+        assertThat(callback.get()).isNotNull();
+        assertThat(context.executionAttributes().getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW))
+            .isEqualTo(Duration.ZERO);
+    }
+
+    @Test
+    void execute_whenHeaderCallbackDoesNotRun_usesCallCompletionTime() throws Exception {
+        Instant requestSentTime = Instant.parse("2026-01-02T03:04:00Z");
+        Instant callCompletionTime = requestSentTime.plusSeconds(30);
+        MutableClock clock = new MutableClock(requestSentTime);
+        stage = stageWithClock(clock);
+
+        ExecutableHttpRequest executableRequest = mock(ExecutableHttpRequest.class);
+        when(executableRequest.call())
+            .thenAnswer(invocation -> {
+                clock.setInstant(callCompletionTime);
+                return HttpExecuteResponse.builder().response(responseWithDate(callCompletionTime)).build();
+            });
+        when(mockClient.prepareRequest(any())).thenReturn(executableRequest);
+        RequestExecutionContext context = timingContext();
+
+        stage.execute(validRequest(), context);
+
+        assertThat(context.executionAttributes().getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW))
+            .isEqualTo(Duration.ZERO);
     }
 
     @ParameterizedTest
@@ -214,5 +280,68 @@ public class MakeHttpRequestStageTest {
         context.apiCallTimeoutTracker(mock(TimeoutTracker.class));
 
         return context;
+    }
+
+    private MakeHttpRequestStage stageWithClock(Clock clock) {
+        SdkClientConfiguration config =
+            SdkClientConfiguration.builder()
+                                  .option(SYNC_HTTP_CLIENT, mockClient)
+                                  .option(SdkInternalTestAdvancedClientOption.CLIENT_CLOCK, clock)
+                                  .build();
+        return new MakeHttpRequestStage(HttpClientDependencies.builder().clientConfiguration(config).build());
+    }
+
+    private static RequestExecutionContext timingContext() {
+        RequestExecutionContext context = createContext();
+        context.attemptMetricCollector(MetricCollector.create("test"));
+        return context;
+    }
+
+    private static SdkHttpFullRequest validRequest() {
+        return SdkHttpFullRequest.builder()
+                                 .method(SdkHttpMethod.GET)
+                                 .host("example.com")
+                                 .protocol("https")
+                                 .build();
+    }
+
+    private static SdkHttpFullResponse responseWithDate(Instant date) {
+        return SdkHttpFullResponse.builder()
+                                  .statusCode(200)
+                                  .putHeader("Date", DateUtils.formatRfc822Date(date))
+                                  .build();
+    }
+
+    private static final class MutableClock extends Clock {
+        private final AtomicReference<Instant> instant;
+        private final ZoneId zone;
+
+        private MutableClock(Instant instant) {
+            this(new AtomicReference<>(instant), ZoneId.of("UTC"));
+        }
+
+        private MutableClock(AtomicReference<Instant> instant, ZoneId zone) {
+            this.instant = instant;
+            this.zone = zone;
+        }
+
+        private void setInstant(Instant instant) {
+            this.instant.set(instant);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return zone;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return new MutableClock(instant, zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return instant.get();
+        }
     }
 }

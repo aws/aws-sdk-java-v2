@@ -16,6 +16,7 @@
 package software.amazon.awssdk.core.internal;
 
 import java.net.URI;
+import java.time.Clock;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.core.client.builder.SdkClientBuilder;
@@ -38,6 +39,13 @@ public class SdkInternalTestAdvancedClientOption<T> extends SdkAdvancedClientOpt
     @SdkTestInternalApi
     public static final SdkInternalTestAdvancedClientOption<Boolean> ENDPOINT_OVERRIDDEN_OVERRIDE =
         new SdkInternalTestAdvancedClientOption<>(Boolean.class);
+
+    /**
+     * Overrides the clock used by HTTP response timing. It is also passed to the HTTP signing API.
+     */
+    @SdkTestInternalApi
+    public static final SdkInternalTestAdvancedClientOption<Clock> CLIENT_CLOCK =
+        new SdkInternalTestAdvancedClientOption<>(Clock.class);
 
     protected SdkInternalTestAdvancedClientOption(Class<T> valueClass) {
         super(valueClass);

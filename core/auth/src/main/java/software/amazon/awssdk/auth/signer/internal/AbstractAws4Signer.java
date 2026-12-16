@@ -21,6 +21,8 @@ import static software.amazon.awssdk.utils.StringUtils.lowerCase;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,6 +44,7 @@ import software.amazon.awssdk.core.checksums.SdkChecksum;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.core.internal.util.HttpChecksumUtils;
 import software.amazon.awssdk.core.signer.Presigner;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
@@ -418,7 +421,7 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
                      .signingName(executionAttributes.getAttribute(AwsSignerExecutionAttribute.SERVICE_SIGNING_NAME))
                      .signingRegion(executionAttributes.getAttribute(AwsSignerExecutionAttribute.SIGNING_REGION))
                      .timeOffset(executionAttributes.getAttribute(SdkExecutionAttribute.TIME_OFFSET))
-                     .signingClockOverride(executionAttributes.getAttribute(AwsSignerExecutionAttribute.SIGNING_CLOCK));
+                     .signingClockOverride(signingClock(executionAttributes));
 
         Boolean doubleUrlEncode = executionAttributes.getAttribute(AwsSignerExecutionAttribute.SIGNER_DOUBLE_URL_ENCODE);
         if (doubleUrlEncode != null) {
@@ -435,6 +438,17 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
             paramsBuilder.checksumParams(buildSignerChecksumParams(checksumSpecs));
         }
         return paramsBuilder;
+    }
+
+    private Clock signingClock(ExecutionAttributes executionAttributes) {
+        Clock signingClock = executionAttributes.getAttribute(AwsSignerExecutionAttribute.SIGNING_CLOCK);
+        if (signingClock != null) {
+            return signingClock;
+        }
+
+        Duration timeOffset =
+            executionAttributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET);
+        return timeOffset == null ? null : Clock.offset(Clock.systemUTC(), timeOffset.negated());
     }
 
     private void putChecksumHeader(SignerChecksumParams checksumSigner, SdkChecksum sdkChecksum,

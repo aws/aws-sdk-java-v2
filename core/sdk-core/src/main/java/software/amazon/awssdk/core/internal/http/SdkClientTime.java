@@ -15,33 +15,33 @@
 
 package software.amazon.awssdk.core.internal.http;
 
+import java.time.Duration;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.SdkGlobalTime;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
 
 /**
- * Used for clock skew adjustment between the client JVM where the SDK is run, and the server side. This class mirrors
- * {@link SdkGlobalTime} but it's local to the current client and only accessed internally by {@link HttpClientDependencies}.
+ * Stores the clock offset for one SDK client. New clients initialize from {@link SdkGlobalTime} and then update
+ * independently.
  */
 @SdkInternalApi
 public final class SdkClientTime {
     /**
      * Time offset may be mutated by {@link RequestPipeline} implementations if a clock skew is detected.
      */
-    private volatile int timeOffset = SdkGlobalTime.getGlobalTimeOffset();
+    private volatile Duration timeOffset = Duration.ofSeconds(SdkGlobalTime.getGlobalTimeOffset());
 
     /**
      * Gets the latest recorded time offset.
      */
-    public int getTimeOffset() {
+    public Duration getTimeOffset() {
         return timeOffset;
     }
 
     /**
      * Sets the latest recorded time offset.
      */
-    public void setTimeOffset(int timeOffset) {
+    public void setTimeOffset(Duration timeOffset) {
         this.timeOffset = timeOffset;
-        SdkGlobalTime.setGlobalTimeOffset(timeOffset);
     }
 }

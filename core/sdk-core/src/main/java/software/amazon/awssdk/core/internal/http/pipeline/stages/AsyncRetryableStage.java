@@ -147,7 +147,6 @@ public final class AsyncRetryableStage<OutputT> implements RequestPipeline<SdkHt
 
                 retryableStageHelper.setLastResponse(response.httpResponse());
                 if (!response.isSuccess()) {
-                    retryableStageHelper.adjustClockIfClockSkew(response);
                     maybeRetryExecute(future, response.exception());
                     return;
                 }

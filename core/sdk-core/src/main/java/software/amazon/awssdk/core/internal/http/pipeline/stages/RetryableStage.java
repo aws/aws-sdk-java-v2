@@ -106,7 +106,6 @@ public final class RetryableStage<OutputT> implements RequestToResponsePipeline<
         Response<OutputT> response = requestPipeline.execute(retryableStageHelper.requestToSend(), context);
         retryableStageHelper.setLastResponse(response.httpResponse());
         if (!response.isSuccess()) {
-            retryableStageHelper.adjustClockIfClockSkew(response);
             throw responseException(response, retryableStageHelper);
         }
         return response;
