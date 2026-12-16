@@ -65,6 +65,75 @@ public class ClientOverrideConfigurationTest {
     }
 
     @Test
+    void clockSkewCorrectionEnabled_whenUnset_returnsEmpty() {
+        ClientOverrideConfiguration configuration = ClientOverrideConfiguration.builder().build();
+
+        assertThat(configuration.clockSkewCorrectionEnabled()).isEmpty();
+        assertThat(configuration.toBuilder().clockSkewCorrectionEnabled()).isNull();
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenSet_preservesValueAcrossCopy() {
+        ClientOverrideConfiguration configuration =
+            ClientOverrideConfiguration.builder()
+                                       .clockSkewCorrectionEnabled(false)
+                                       .build();
+
+        assertThat(configuration.clockSkewCorrectionEnabled()).contains(false);
+        assertThat(configuration.toBuilder().clockSkewCorrectionEnabled()).isFalse();
+        assertThat(configuration.asSdkClientConfiguration()
+                                .option(SdkClientOption.CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED)).isFalse();
+        assertThat(configuration.asSdkClientConfiguration()
+                                .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED)).isNull();
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenOnlyResolvedValueExists_doesNotCopyAsConfigured() {
+        SdkClientConfiguration resolvedConfiguration =
+            SdkClientConfiguration.builder()
+                                  .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED, false)
+                                  .build();
+
+        ClientOverrideConfiguration copy = resolvedConfiguration.asOverrideConfiguration().toBuilder().build();
+
+        assertThat(copy.clockSkewCorrectionEnabled()).contains(false);
+        assertThat(copy.asSdkClientConfiguration()
+                       .option(SdkClientOption.CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED)).isNull();
+        assertThat(copy.asSdkClientConfiguration()
+                       .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED)).isNull();
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenSetAfterResolvedValue_usesConfiguredValue() {
+        SdkClientConfiguration resolvedConfiguration =
+            SdkClientConfiguration.builder()
+                                  .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED, false)
+                                  .build();
+
+        ClientOverrideConfiguration copy =
+            resolvedConfiguration.asOverrideConfiguration()
+                                 .toBuilder()
+                                 .clockSkewCorrectionEnabled(true)
+                                 .build();
+
+        assertThat(copy.clockSkewCorrectionEnabled()).contains(true);
+        assertThat(copy.asSdkClientConfiguration()
+                       .option(SdkClientOption.CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED)).isTrue();
+        assertThat(copy.asSdkClientConfiguration()
+                       .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED)).isNull();
+    }
+
+    @Test
+    void setClockSkewCorrectionEnabled_setsValue() {
+        ClientOverrideConfiguration.DefaultBuilder builder =
+            (ClientOverrideConfiguration.DefaultBuilder) ClientOverrideConfiguration.builder();
+
+        builder.setClockSkewCorrectionEnabled(false);
+
+        assertThat(builder.clockSkewCorrectionEnabled()).isFalse();
+    }
+
+    @Test
     public void settingCollection_shouldOverrideAddItem() {
         ClientOverrideConfiguration configuration = ClientOverrideConfiguration.builder()
                 .putHeader("value", "foo")

@@ -198,6 +198,11 @@ public enum SdkSystemSetting implements SystemSetting {
     AWS_MAX_ATTEMPTS("aws.maxAttempts", null),
 
     /**
+     * Whether automatic clock skew correction is disabled.
+     */
+    AWS_DISABLE_CLOCK_SKEW_CORRECTION("aws.disableClockSkewCorrection", null),
+
+    /**
      * Which {@code DefaultsMode} to use, case insensitive
      */
     AWS_DEFAULTS_MODE("aws.defaultsMode", null),

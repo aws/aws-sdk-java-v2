@@ -233,6 +233,18 @@ public final class SdkClientOption<T> extends ClientOption<T> {
     public static final SdkClientOption<Duration> API_CALL_TIMEOUT = new SdkClientOption<>(Duration.class);
 
     /**
+     * The clock skew correction setting explicitly configured by the customer.
+     */
+    public static final SdkClientOption<Boolean> CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED =
+        new SdkClientOption<>(Boolean.class);
+
+    /**
+     * The effective clock skew correction setting for this client.
+     */
+    public static final SdkClientOption<Boolean> CLOCK_SKEW_CORRECTION_ENABLED =
+        new SdkClientOption<>(Boolean.class);
+
+    /**
      * Descriptive name for the service. Used primarily for metrics and also in metadata like AwsErrorDetails.
      */
     public static final SdkClientOption<String> SERVICE_NAME = new SdkClientOption<>(String.class);

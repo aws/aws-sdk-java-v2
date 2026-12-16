@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
+import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
@@ -46,13 +47,18 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
     private final SdkClientTime sdkClientTime;
     private final ClockSkewCandidateCalculator clockSkewCandidateCalculator;
     private final SdkClientConfiguration clientConfiguration;
+    private final boolean clockSkewCorrectionEnabled;
     private final Clock clock;
 
     private HttpClientDependencies(Builder builder) {
         this.clientConfiguration = paramNotNull(builder.clientConfiguration, "ClientConfiguration");
+        this.clockSkewCorrectionEnabled =
+            !Boolean.FALSE.equals(clientConfiguration.option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED));
         Clock configuredClock = clientConfiguration.option(SdkInternalTestAdvancedClientOption.CLIENT_CLOCK);
         this.clock = configuredClock == null ? Clock.systemUTC() : configuredClock;
-        this.sdkClientTime = builder.sdkClientTime != null ? builder.sdkClientTime : new SdkClientTime();
+        this.sdkClientTime = clockSkewCorrectionEnabled
+                             ? builder.sdkClientTime != null ? builder.sdkClientTime : new SdkClientTime()
+                             : null;
         this.clockSkewCandidateCalculator =
             builder.clockSkewCandidateCalculator != null
             ? builder.clockSkewCandidateCalculator
@@ -78,7 +84,7 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
      * @return Current time offset. This is mutable and should not be cached.
      */
     public Duration timeOffset() {
-        return sdkClientTime.getTimeOffset();
+        return clockSkewCorrectionEnabled ? sdkClientTime.getTimeOffset() : Duration.ZERO;
     }
 
     /**
@@ -86,6 +92,13 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
      */
     public Duration initialTimeOffset() {
         return timeOffset();
+    }
+
+    /**
+     * Returns whether clock-skew correction is enabled for this client.
+     */
+    public boolean clockSkewCorrectionEnabled() {
+        return clockSkewCorrectionEnabled;
     }
 
     /**
@@ -99,6 +112,10 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
      * Returns the operation offset, initializing it from existing operation or client state when necessary.
      */
     public Duration seedAttemptTimeOffset(ExecutionAttributes executionAttributes) {
+        if (!clockSkewCorrectionEnabled) {
+            return Duration.ZERO;
+        }
+
         Duration attemptTimeOffset =
             executionAttributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET);
         if (attemptTimeOffset == null) {
@@ -114,7 +131,9 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
      * Updates the client offset.
      */
     public void updateTimeOffset(Duration timeOffset) {
-        sdkClientTime.setTimeOffset(timeOffset);
+        if (clockSkewCorrectionEnabled) {
+            sdkClientTime.setTimeOffset(timeOffset);
+        }
     }
 
     /**
@@ -125,6 +144,10 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
                                 Instant responseReceivedTime,
                                 ExecutionAttributes executionAttributes) {
         executionAttributes.putAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW, null);
+        if (!clockSkewCorrectionEnabled) {
+            return;
+        }
+
         Optional<Duration> clockSkewCandidate =
             clockSkewCandidateCalculator.calculate(response, requestSentTime, responseReceivedTime);
         if (!clockSkewCandidate.isPresent()) {

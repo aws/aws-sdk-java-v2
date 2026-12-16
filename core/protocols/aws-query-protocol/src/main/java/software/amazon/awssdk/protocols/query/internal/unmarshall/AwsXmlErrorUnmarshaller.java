@@ -17,7 +17,6 @@ package software.amazon.awssdk.protocols.query.internal.unmarshall;
 
 import static software.amazon.awssdk.utils.FunctionalUtils.invokeSafely;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -29,6 +28,7 @@ import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.protocols.core.ExceptionMetadata;
 import software.amazon.awssdk.protocols.query.unmarshall.XmlElement;
@@ -92,15 +92,10 @@ public final class AwsXmlErrorUnmarshaller {
         builder.requestId(getRequestId(response, documentRoot))
                .extendedRequestId(getExtendedRequestId(response))
                .statusCode(response.statusCode())
-               .clockSkew(getClockSkew(executionAttributes))
+               .clockSkew(executionAttributes.getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW))
                .awsErrorDetails(awsErrorDetails);
 
         return builder.build();
-    }
-
-    private Duration getClockSkew(ExecutionAttributes executionAttributes) {
-        Integer timeOffset = executionAttributes.getAttribute(SdkExecutionAttribute.TIME_OFFSET);
-        return timeOffset == null ? null : Duration.ofSeconds(timeOffset);
     }
 
     /**

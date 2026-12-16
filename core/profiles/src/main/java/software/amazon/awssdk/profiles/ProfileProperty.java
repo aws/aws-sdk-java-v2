@@ -118,6 +118,11 @@ public final class ProfileProperty {
     public static final String MAX_ATTEMPTS = "max_attempts";
 
     /**
+     * Whether automatic clock skew correction is disabled.
+     */
+    public static final String DISABLE_CLOCK_SKEW_CORRECTION = "disable_clock_skew_correction";
+
+    /**
      * The "defaults mode" to be used for clients created using the currently-configured profile. Defaults mode determins how SDK
      * default configuration should be resolved. See the {@code DefaultsMode} class JavaDoc for more
      * information.

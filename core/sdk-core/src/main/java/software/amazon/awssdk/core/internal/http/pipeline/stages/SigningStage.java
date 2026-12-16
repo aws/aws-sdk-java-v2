@@ -22,7 +22,9 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.InterruptMonitor;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
@@ -160,10 +162,10 @@ public class SigningStage implements RequestToRequestPipeline {
         Signer signer = context.signer();
         MetricCollector metricCollector = context.attemptMetricCollector();
 
-        seedAttemptTimeOffset(context.executionAttributes());
+        ExecutionAttributes signingAttributes = executionAttributesForSigning(context.executionAttributes());
 
         Pair<SdkHttpFullRequest, Duration> measuredSign = MetricUtils.measureDuration(
-            () -> signer.sign(request, context.executionAttributes()));
+            () -> signer.sign(request, signingAttributes));
 
         metricCollector.reportMetric(CoreMetric.SIGNING_DURATION, measuredSign.right());
 
@@ -185,11 +187,26 @@ public class SigningStage implements RequestToRequestPipeline {
      * Returns the {@link Clock} used for signing that already accounts for clock skew when detected by the retryable stage.
      */
     private Clock signingClock(ExecutionAttributes executionAttributes) {
+        if (!dependencies.clockSkewCorrectionEnabled()) {
+            return dependencies.clock();
+        }
+
         Duration timeOffset = seedAttemptTimeOffset(executionAttributes);
         return Clock.offset(dependencies.clock(), timeOffset.negated());
     }
 
     private Duration seedAttemptTimeOffset(ExecutionAttributes executionAttributes) {
         return dependencies.seedAttemptTimeOffset(executionAttributes);
+    }
+
+    private ExecutionAttributes executionAttributesForSigning(ExecutionAttributes executionAttributes) {
+        if (!dependencies.clockSkewCorrectionEnabled()) {
+            return executionAttributes.copy()
+                                      .putAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, Duration.ZERO)
+                                      .putAttribute(SdkExecutionAttribute.TIME_OFFSET, 0);
+        }
+
+        seedAttemptTimeOffset(executionAttributes);
+        return executionAttributes;
     }
 }

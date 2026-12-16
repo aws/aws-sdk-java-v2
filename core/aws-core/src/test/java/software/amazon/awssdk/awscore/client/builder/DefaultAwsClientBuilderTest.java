@@ -26,6 +26,8 @@ import static software.amazon.awssdk.awscore.client.config.AwsAdvancedClientOpti
 import static software.amazon.awssdk.awscore.client.config.AwsClientOption.SERVICE_SIGNING_NAME;
 import static software.amazon.awssdk.awscore.client.config.AwsClientOption.SIGNING_REGION;
 import static software.amazon.awssdk.core.client.config.SdkAdvancedClientOption.SIGNER;
+import static software.amazon.awssdk.core.client.config.SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED;
+import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED;
 
 import java.beans.BeanInfo;
 import java.beans.Introspector;
@@ -41,6 +43,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.Level;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -107,10 +110,25 @@ public class DefaultAwsClientBuilderTest {
     @Mock
     private AutoDefaultsModeDiscovery autoModeDiscovery;
 
+    private String originalDisableClockSkewCorrection;
+
     @BeforeEach
     public void setup() {
+        originalDisableClockSkewCorrection =
+            System.getProperty(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION.property());
+        System.clearProperty(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION.property());
         when(defaultHttpClientBuilder.buildWithDefaults(any())).thenReturn(mock(SdkHttpClient.class));
         when(defaultAsyncHttpClientFactory.buildWithDefaults(any())).thenReturn(mock(SdkAsyncHttpClient.class));
+    }
+
+    @AfterEach
+    void restoreSystemProperties() {
+        if (originalDisableClockSkewCorrection == null) {
+            System.clearProperty(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION.property());
+        } else {
+            System.setProperty(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION.property(),
+                               originalDisableClockSkewCorrection);
+        }
     }
 
     @Test
@@ -518,6 +536,119 @@ public class DefaultAwsClientBuilderTest {
                           .content(new StringInputStream("[default]\n" + properties))
                           .type(ProfileFile.Type.CONFIGURATION)
                           .build();
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenUnset_defaultsToTrue() {
+        EnvironmentVariableHelper.run(env -> {
+            env.remove(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION);
+
+            TestClient client = buildClientWithClockSkewSettings("", null);
+
+            assertThat(client.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isTrue();
+        });
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenProfileDisablesCorrection_isFalse() {
+        EnvironmentVariableHelper.run(env -> {
+            env.remove(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION);
+
+            TestClient client =
+                buildClientWithClockSkewSettings("disable_clock_skew_correction = true", null);
+
+            assertThat(client.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isFalse();
+        });
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenEnvironmentEnablesCorrection_overridesProfile() {
+        EnvironmentVariableHelper.run(env -> {
+            env.set(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION, "false");
+
+            TestClient client =
+                buildClientWithClockSkewSettings("disable_clock_skew_correction = true", null);
+
+            assertThat(client.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isTrue();
+        });
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenSystemPropertyDisablesCorrection_overridesEnvironment() {
+        EnvironmentVariableHelper.run(env -> {
+            env.set(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION, "false");
+            System.setProperty(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION.property(), "true");
+
+            TestClient client = buildClientWithClockSkewSettings("", null);
+
+            assertThat(client.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isFalse();
+        });
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenProgrammaticValueIsTrue_overridesExternalDisable() {
+        EnvironmentVariableHelper.run(env -> {
+            env.set(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION, "true");
+
+            TestClient client =
+                buildClientWithClockSkewSettings("disable_clock_skew_correction = true", true);
+
+            assertThat(client.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isTrue();
+            assertThat(client.clientConfiguration.option(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED)).isTrue();
+        });
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenProgrammaticValueIsFalse_overridesExternalEnable() {
+        EnvironmentVariableHelper.run(env -> {
+            env.set(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION, "false");
+
+            TestClient client =
+                buildClientWithClockSkewSettings("disable_clock_skew_correction = false", false);
+
+            assertThat(client.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isFalse();
+            assertThat(client.clientConfiguration.option(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED)).isFalse();
+        });
+    }
+
+    @Test
+    void clockSkewCorrectionEnabled_whenResolvedConfigurationIsCopied_doesNotBecomeProgrammaticOverride() {
+        EnvironmentVariableHelper.run(env -> {
+            env.remove(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION);
+            TestClient original =
+                buildClientWithClockSkewSettings("disable_clock_skew_correction = true", null);
+            assertThat(original.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isFalse();
+            assertThat(original.clientConfiguration.option(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED)).isNull();
+
+            System.setProperty(SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION.property(), "false");
+            TestClient copy =
+                new TestClientBuilder()
+                    .credentialsProvider(AnonymousCredentialsProvider.create())
+                    .overrideConfiguration(original.clientConfiguration.asOverrideConfiguration())
+                    .region(Region.US_EAST_1)
+                    .build();
+
+            assertThat(copy.clientConfiguration.option(CLOCK_SKEW_CORRECTION_ENABLED)).isTrue();
+            assertThat(copy.clientConfiguration.option(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED)).isNull();
+        });
+    }
+
+    private TestClient buildClientWithClockSkewSettings(String profileProperties, Boolean programmaticValue) {
+        ClientOverrideConfiguration.Builder overrideConfig =
+            ClientOverrideConfiguration.builder()
+                                       .putAdvancedOption(SIGNER, TEST_SIGNER)
+                                       .putAdvancedOption(ENABLE_DEFAULT_REGION_DETECTION, false)
+                                       .defaultProfileFile(profile(profileProperties))
+                                       .defaultProfileName("default");
+        if (programmaticValue != null) {
+            overrideConfig.clockSkewCorrectionEnabled(programmaticValue);
+        }
+
+        return new TestClientBuilder()
+            .credentialsProvider(AnonymousCredentialsProvider.create())
+            .overrideConfiguration(overrideConfig.build())
+            .region(Region.US_EAST_1)
+            .build();
     }
 
     private AwsClientBuilder<TestClientBuilder, TestClient> testClientBuilder() {

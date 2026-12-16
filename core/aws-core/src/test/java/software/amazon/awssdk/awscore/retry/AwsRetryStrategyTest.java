@@ -158,6 +158,27 @@ public class AwsRetryStrategyTest {
     }
 
     @ParameterizedTest
+    @EnumSource(value = RetryMode.class, names = {"STANDARD", "ADAPTIVE_V2", "LEGACY"})
+    void forRetryMode_clockSkewAboveThreshold_isRetried(RetryMode mode) {
+        RetryStrategy strategy = AwsRetryStrategy.forRetryMode(mode, false);
+        AwsServiceException exception =
+            createTestException("InvalidSignatureException", Duration.ofMinutes(5));
+
+        assertThat(refreshRetryToken(strategy, exception).delay()).isGreaterThanOrEqualTo(Duration.ZERO);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RetryMode.class, names = {"STANDARD", "ADAPTIVE_V2", "LEGACY"})
+    void forRetryMode_clockSkewAtThreshold_isNotRetried(RetryMode mode) {
+        RetryStrategy strategy = AwsRetryStrategy.forRetryMode(mode, false);
+        AwsServiceException exception =
+            createTestException("InvalidSignatureException", Duration.ofMinutes(4));
+
+        assertThatThrownBy(() -> refreshRetryToken(strategy, exception))
+            .isInstanceOf(TokenAcquisitionFailedException.class);
+    }
+
+    @ParameterizedTest
     @CsvSource({"STANDARD, false, ExpiredToken",
                 "STANDARD, false, ExpiredTokenException",
                 "STANDARD, true, ExpiredToken",
@@ -278,10 +299,14 @@ public class AwsRetryStrategyTest {
     }
 
     private static AwsServiceException createTestException(String errorCode) {
+        return createTestException(errorCode, null);
+    }
+
+    private static AwsServiceException createTestException(String errorCode, Duration clockSkew) {
         AwsErrorDetails details = AwsErrorDetails.builder()
                                                  .errorCode(errorCode)
                                                  .build();
-        return AwsServiceException.builder().awsErrorDetails(details).build();
+        return AwsServiceException.builder().awsErrorDetails(details).clockSkew(clockSkew).build();
     }
 
     private static AwsServiceException createModeledException(String errorCode) {

@@ -15,7 +15,6 @@
 
 package software.amazon.awssdk.protocols.json.internal.unmarshall;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -28,6 +27,7 @@ import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.protocols.core.ExceptionMetadata;
 import software.amazon.awssdk.protocols.json.ErrorCodeParser;
@@ -86,7 +86,7 @@ public final class AwsJsonProtocolErrorUnmarshaller implements HttpResponseHandl
         String errorMessage = errorMessageParser.parseErrorMessage(response, jsonContent.getJsonNode());
         exception.awsErrorDetails(extractAwsErrorDetails(response, executionAttributes, jsonContent,
                                                          getEffectiveErrorCode(response, errorCode), errorMessage));
-        exception.clockSkew(getClockSkew(executionAttributes));
+        exception.clockSkew(executionAttributes.getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW));
         // Status code and request id are sdk level fields
         exception.message(errorMessageForException(errorMessage, errorCode, response.statusCode()));
         exception.statusCode(statusCode(response, modeledExceptionMetadata));
@@ -128,11 +128,6 @@ public final class AwsJsonProtocolErrorUnmarshaller implements HttpResponseHandl
         }
 
         return "Service returned HTTP status code " + statusCode;
-    }
-
-    private Duration getClockSkew(ExecutionAttributes executionAttributes) {
-        Integer timeOffset = executionAttributes.getAttribute(SdkExecutionAttribute.TIME_OFFSET);
-        return timeOffset == null ? null : Duration.ofSeconds(timeOffset);
     }
 
     private int statusCode(SdkHttpFullResponse response, Optional<ExceptionMetadata> modeledExceptionMetadata) {

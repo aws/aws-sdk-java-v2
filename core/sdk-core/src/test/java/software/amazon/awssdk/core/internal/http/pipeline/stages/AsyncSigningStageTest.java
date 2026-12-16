@@ -54,6 +54,7 @@ import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
+import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.InterceptorContext;
@@ -241,6 +242,35 @@ public class AsyncSigningStageTest {
         assertThat(context.executionAttributes().getAttribute(TIME_OFFSET)).isEqualTo(40);
         assertThat(asyncSignRequestCaptor.getValue().property(HttpSigner.SIGNING_CLOCK).instant())
             .isEqualTo(rawTime.minusMillis(40_500));
+    }
+
+    @Test
+    public void execute_selectedAuthScheme_clockSkewCorrectionDisabled_usesRawClock() throws Exception {
+        Instant rawTime = Instant.parse("2026-01-01T00:00:00Z");
+        HttpClientDependencies dependencies =
+            dependenciesWithClockAndCorrection(Clock.fixed(rawTime, ZoneOffset.UTC), false);
+        AsyncSigningStage signingStage = new AsyncSigningStage(dependencies);
+        AsyncRequestBody payload = AsyncRequestBody.fromString("async request body");
+        SelectedAuthScheme<Identity> selectedAuthScheme = new SelectedAuthScheme<>(
+            CompletableFuture.completedFuture(identity),
+            httpSigner,
+            AuthSchemeOption.builder().schemeId("my.auth#myAuth").build());
+        RequestExecutionContext context = createContext(selectedAuthScheme, payload, null);
+        context.executionAttributes().putAttribute(ATTEMPT_TIME_OFFSET, Duration.ofMinutes(1));
+        context.executionAttributes().putAttribute(TIME_OFFSET, 60);
+
+        when(httpSigner.signAsync(ArgumentMatchers.<AsyncSignRequest<? extends Identity>>any()))
+            .thenReturn(CompletableFuture.completedFuture(
+                AsyncSignedRequest.builder()
+                                  .request(ValidSdkObjects.sdkHttpFullRequest().build())
+                                  .build()));
+
+        signingStage.execute(ValidSdkObjects.sdkHttpFullRequest().build(), context).join();
+
+        verify(httpSigner).signAsync(asyncSignRequestCaptor.capture());
+        assertThat(asyncSignRequestCaptor.getValue().property(HttpSigner.SIGNING_CLOCK).instant()).isEqualTo(rawTime);
+        assertThat(context.executionAttributes().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ofMinutes(1));
+        assertThat(context.executionAttributes().getAttribute(TIME_OFFSET)).isEqualTo(60);
     }
 
     @Test
@@ -556,6 +586,43 @@ public class AsyncSigningStageTest {
     }
 
     @Test
+    public void execute_asyncRequestBodySigner_clockSkewCorrectionDisabled_usesZeroWithoutMutatingContext()
+        throws Exception {
+        HttpClientDependencies dependencies =
+            dependenciesWithClockAndCorrection(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), false);
+        AsyncSigningStage signingStage = new AsyncSigningStage(dependencies);
+        AsyncRequestBody payload = AsyncRequestBody.fromString("async request body");
+        AsyncRequestBody signedPayload = AsyncRequestBody.fromString("signed async request body");
+        TestAsyncRequestBodySigner asyncRequestBodySigner = mock(TestAsyncRequestBodySigner.class);
+        RequestExecutionContext context = createContext(null, payload, asyncRequestBodySigner);
+        context.executionAttributes().putAttribute(ATTEMPT_TIME_OFFSET, Duration.ofMinutes(1));
+        context.executionAttributes().putAttribute(TIME_OFFSET, 60);
+        SdkHttpFullRequest request = ValidSdkObjects.sdkHttpFullRequest().build();
+        SdkHttpFullRequest signedRequest = ValidSdkObjects.sdkHttpFullRequest().build();
+        when(asyncRequestBodySigner.sign(eq(request), any(ExecutionAttributes.class))).thenReturn(signedRequest);
+        when(asyncRequestBodySigner.signAsyncRequestBody(eq(signedRequest),
+                                                         eq(payload),
+                                                         any(ExecutionAttributes.class)))
+            .thenReturn(signedPayload);
+
+        SdkHttpFullRequest result = signingStage.execute(request, context).join();
+
+        assertThat(result).isSameAs(signedRequest);
+        ArgumentCaptor<ExecutionAttributes> signingAttributes = ArgumentCaptor.forClass(ExecutionAttributes.class);
+        ArgumentCaptor<ExecutionAttributes> bodySigningAttributes = ArgumentCaptor.forClass(ExecutionAttributes.class);
+        verify(asyncRequestBodySigner).sign(eq(request), signingAttributes.capture());
+        verify(asyncRequestBodySigner).signAsyncRequestBody(eq(signedRequest),
+                                                            eq(payload),
+                                                            bodySigningAttributes.capture());
+        assertThat(signingAttributes.getValue().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ZERO);
+        assertThat(signingAttributes.getValue().getAttribute(TIME_OFFSET)).isZero();
+        assertThat(bodySigningAttributes.getValue().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ZERO);
+        assertThat(bodySigningAttributes.getValue().getAttribute(TIME_OFFSET)).isZero();
+        assertThat(context.executionAttributes().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ofMinutes(1));
+        assertThat(context.executionAttributes().getAttribute(TIME_OFFSET)).isEqualTo(60);
+    }
+
+    @Test
     public void execute_selectedAuthScheme_signer_doesPreSraSign() throws Exception {
         // Set up a scheme
         SelectedAuthScheme<Identity> selectedAuthScheme = new SelectedAuthScheme<>(
@@ -656,9 +723,14 @@ public class AsyncSigningStageTest {
     }
 
     private HttpClientDependencies dependenciesWithClock(Clock clock) {
+        return dependenciesWithClockAndCorrection(clock, null);
+    }
+
+    private HttpClientDependencies dependenciesWithClockAndCorrection(Clock clock, Boolean clockSkewCorrectionEnabled) {
         SdkClientConfiguration configuration =
             SdkClientConfiguration.builder()
                                   .option(SdkInternalTestAdvancedClientOption.CLIENT_CLOCK, clock)
+                                  .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED, clockSkewCorrectionEnabled)
                                   .build();
         return HttpClientDependencies.builder().clientConfiguration(configuration).build();
     }
