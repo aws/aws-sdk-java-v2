@@ -41,6 +41,7 @@ import javax.net.ssl.KeyManager;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
+import org.apache.hc.client5.http.AuthenticationStrategy;
 import org.apache.hc.client5.http.ClientProtocolException;
 import org.apache.hc.client5.http.ConnectionKeepAliveStrategy;
 import org.apache.hc.client5.http.DnsResolver;
@@ -179,9 +180,12 @@ public final class Apache5HttpClient implements SdkHttpClient {
         // from the reaper. See https://github.com/aws/aws-sdk-java/issues/722.
         PoolingHttpClientConnectionManager cm = cmFactory.create(configuration, standardOptions);
 
-        Registry<AuthSchemeFactory> authSchemeRegistry = configuration.authSchemeRegistry ;
+        Registry<AuthSchemeFactory> authSchemeRegistry = configuration.authSchemeRegistry;
         if (authSchemeRegistry != null) {
             builder.setDefaultAuthSchemeRegistry(authSchemeRegistry);
+        }
+        if (configuration.proxyAuthenticationStrategy != null) {
+            builder.setProxyAuthenticationStrategy(configuration.proxyAuthenticationStrategy);
         }
 
         builder.setRequestExecutor(new HttpRequestExecutor())
@@ -542,7 +546,16 @@ public final class Apache5HttpClient implements SdkHttpClient {
          * Configure the authentication scheme registry that can be used to obtain the corresponding authentication scheme
          * implementation for a given type of authorization challenge.
          */
-        Builder authSchemeRegistry(Registry<AuthSchemeFactory> authSchemeRegistry) ;
+        Builder authSchemeRegistry(Registry<AuthSchemeFactory> authSchemeRegistry);
+
+        /**
+         * Configure the authentication strategy to use when authenticating with an HTTP proxy.
+         *
+         * @param proxyAuthenticationStrategy The proxy authentication strategy to use.
+         * @return This builder for method chaining.
+         */
+        Builder proxyAuthenticationStrategy(AuthenticationStrategy proxyAuthenticationStrategy);
+
     }
 
     private static final class DefaultBuilder implements Builder {
@@ -554,6 +567,7 @@ public final class Apache5HttpClient implements SdkHttpClient {
 
         private final AttributeMap.Builder standardOptions = AttributeMap.builder();
         private Registry<AuthSchemeFactory> authSchemeRegistry;
+        private AuthenticationStrategy proxyAuthenticationStrategy;
         private ProxyConfiguration proxyConfiguration = ProxyConfiguration.builder().build();
         private InetAddress localAddress;
         private Boolean expectContinueEnabled;
@@ -746,6 +760,12 @@ public final class Apache5HttpClient implements SdkHttpClient {
 
         public void setAuthSchemeProviderRegistry(Registry<AuthSchemeFactory> authSchemeRegistry) {
             authSchemeRegistry(authSchemeRegistry);
+        }
+
+        @Override
+        public Builder proxyAuthenticationStrategy(AuthenticationStrategy proxyAuthenticationStrategy) {
+            this.proxyAuthenticationStrategy = proxyAuthenticationStrategy;
+            return this;
         }
 
 

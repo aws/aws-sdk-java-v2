@@ -21,13 +21,23 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
+import static com.github.tomakehurst.wiremock.client.WireMock.request;
 import static org.assertj.core.api.Assertions.assertThat;
-
 import com.github.tomakehurst.wiremock.WireMockServer;
-import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import java.net.URI;
 import java.util.Base64;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.apache.hc.client5.http.AuthenticationStrategy;
+import org.apache.hc.client5.http.auth.AuthSchemeFactory;
+import org.apache.hc.client5.http.auth.AuthScope;
+import org.apache.hc.client5.http.auth.ChallengeType;
+import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
+import org.apache.hc.client5.http.impl.DefaultAuthenticationStrategy;
+import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
+import org.apache.hc.client5.http.impl.auth.BasicSchemeFactory;
+import org.apache.hc.core5.http.config.Registry;
+import org.apache.hc.core5.http.config.RegistryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +63,7 @@ public class Apache5HttpClientProxyAuthTest {
     public void setup() {
         mockProxy = new WireMockServer(WireMockConfiguration.options().dynamicPort());
         mockProxy.start();
-}
+    }
 
     @AfterEach
     public void teardown() {
@@ -101,8 +111,9 @@ public class Apache5HttpClientProxyAuthTest {
         assertThat(response.httpResponse().statusCode()).isEqualTo(200);
 
         mockProxy.verify(1, anyRequestedFor(anyUrl()));
-        mockProxy.verify(WireMock.getRequestedFor(anyUrl())
-                                 .withHeader("Proxy-Authorization", equalTo(BASIC_PROXY_AUTH_HEADER)));
+        mockProxy.verify(1, anyRequestedFor(anyUrl())
+                      .withHeader("Proxy-Authorization", equalTo(BASIC_PROXY_AUTH_HEADER)));
+
     }
 
     @Test
@@ -146,9 +157,77 @@ public class Apache5HttpClientProxyAuthTest {
 
         // Verify challenge-response flow - 2 requests total
         mockProxy.verify(2, anyRequestedFor(anyUrl()));
-        // First request without auth header
         mockProxy.verify(1, anyRequestedFor(anyUrl()).withoutHeader("Proxy-Authorization"));
-        // Second request with auth header
-        mockProxy.verify(1, anyRequestedFor(anyUrl()).withHeader("Proxy-Authorization", matching(BASIC_PROXY_AUTH_HEADER)));
+        mockProxy.verify(1, anyRequestedFor(anyUrl())
+                      .withHeader("Proxy-Authorization", equalTo(BASIC_PROXY_AUTH_HEADER)));
+
+    }
+
+
+    @Test
+    public void proxyAuthentication_whenCustomStrategyConfigured_shouldAuthenticateConnectRequest() throws Exception {
+        AtomicBoolean proxyStrategyCalled = new AtomicBoolean(false);
+
+        // First CONNECT request receives an authentication challenge.
+        mockProxy.stubFor(request("CONNECT", anyUrl())
+                              .atPriority(2)
+                              .willReturn(aResponse()
+                                              .withStatus(407)
+                                              .withHeader("Proxy-Authenticate", "Basic realm=\"proxy\"")));
+
+        // Retried CONNECT request with proxy authorization succeeds.
+        mockProxy.stubFor(request("CONNECT", anyUrl())
+                              .withHeader("Proxy-Authorization", equalTo(BASIC_PROXY_AUTH_HEADER))
+                              .atPriority(1)
+                              .willReturn(aResponse().withStatus(404)));
+
+        Registry<AuthSchemeFactory> authSchemeRegistry =
+            RegistryBuilder.<AuthSchemeFactory>create()
+                           .register("Basic", BasicSchemeFactory.INSTANCE)
+                           .build();
+
+        BasicCredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(
+            new AuthScope("localhost", mockProxy.port()),
+            new UsernamePasswordCredentials(USERNAME, PASSWORD.toCharArray()));
+
+        AuthenticationStrategy proxyAuthenticationStrategy = (challengeType, challenges, context) -> {
+            if (challengeType == ChallengeType.PROXY) {
+                proxyStrategyCalled.set(true);
+            }
+            return DefaultAuthenticationStrategy.INSTANCE.select(challengeType, challenges, context);
+        };
+
+        httpClient = Apache5HttpClient.builder()
+                                      .proxyConfiguration(ProxyConfiguration.builder()
+                                                                            .endpoint(URI.create("http://localhost:" + mockProxy.port()))
+                                                                            .build())
+                                      .credentialsProvider(credentialsProvider)
+                                      .authSchemeRegistry(authSchemeRegistry)
+                                      .proxyAuthenticationStrategy(proxyAuthenticationStrategy)
+                                      .build();
+
+        SdkHttpRequest request = SdkHttpRequest.builder()
+                                               .method(SdkHttpMethod.GET)
+                                               .uri(URI.create("https://example.com/test"))
+                                               .build();
+
+        HttpExecuteRequest executeRequest = HttpExecuteRequest.builder()
+                                                              .request(request)
+                                                              .build();
+
+        HttpExecuteResponse response = httpClient.prepareRequest(executeRequest).call();
+
+
+        assertThat(proxyStrategyCalled).isTrue();
+        assertThat(response.httpResponse().statusCode()).isEqualTo(404);
+
+        // Verify that the proxy received two CONNECT requests.
+        mockProxy.verify(2, anyRequestedFor(anyUrl()));
+
+        // Verify that the retried CONNECT request contains proxy authorization.
+        mockProxy.verify(1, anyRequestedFor(anyUrl())
+                              .withHeader("Proxy-Authorization", equalTo(BASIC_PROXY_AUTH_HEADER)));
+
     }
 }
