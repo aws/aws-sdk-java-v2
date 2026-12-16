@@ -25,8 +25,10 @@ import software.amazon.awssdk.utils.builder.CopyableBuilder;
 import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
 
 /**
- * An immutable collection of {@link SdkHttpExecutionAttribute}s that can be configured on an {@link AsyncExecuteRequest} via
- * {@link AsyncExecuteRequest.Builder#httpExecutionAttributes(SdkHttpExecutionAttributes)}
+ * An immutable collection of {@link SdkHttpExecutionAttribute}s that can be configured on an
+ * {@link HttpExecuteRequest} or {@link AsyncExecuteRequest} via
+ * {@link HttpExecuteRequest.Builder#httpExecutionAttributes(SdkHttpExecutionAttributes)} or
+ * {@link AsyncExecuteRequest.Builder#httpExecutionAttributes(SdkHttpExecutionAttributes)}.
  */
 @SdkPublicApi
 public final class SdkHttpExecutionAttributes implements ToCopyableBuilder<SdkHttpExecutionAttributes.Builder,

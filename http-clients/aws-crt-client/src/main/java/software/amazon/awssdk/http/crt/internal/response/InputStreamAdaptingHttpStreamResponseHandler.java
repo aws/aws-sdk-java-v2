@@ -24,6 +24,7 @@ import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.crt.CRT;
 import software.amazon.awssdk.crt.http.HttpException;
 import software.amazon.awssdk.crt.http.HttpHeader;
+import software.amazon.awssdk.crt.http.HttpHeaderBlock;
 import software.amazon.awssdk.crt.http.HttpStreamBase;
 import software.amazon.awssdk.crt.http.HttpStreamBaseResponseHandler;
 import software.amazon.awssdk.http.AbortableInputStream;
@@ -45,18 +46,33 @@ public final class InputStreamAdaptingHttpStreamResponseHandler implements HttpS
     private final CompletableFuture<SdkHttpFullResponse> requestCompletionFuture;
     private final SdkHttpFullResponse.Builder responseBuilder;
     private final ResponseHandlerHelper responseHandlerHelper;
+    private final Runnable responseHeadersReceivedCallback;
 
     public InputStreamAdaptingHttpStreamResponseHandler(CompletableFuture<SdkHttpFullResponse> requestCompletionFuture) {
-        this(requestCompletionFuture, new SimplePublisher<>());
+        this(requestCompletionFuture, new SimplePublisher<>(), () -> { });
+    }
+
+    public InputStreamAdaptingHttpStreamResponseHandler(
+        CompletableFuture<SdkHttpFullResponse> requestCompletionFuture,
+        Runnable responseHeadersReceivedCallback) {
+        this(requestCompletionFuture, new SimplePublisher<>(), responseHeadersReceivedCallback);
     }
 
     @SdkTestInternalApi
     public InputStreamAdaptingHttpStreamResponseHandler(CompletableFuture<SdkHttpFullResponse> requestCompletionFuture,
                                                         SimplePublisher<ByteBuffer> simplePublisher) {
+        this(requestCompletionFuture, simplePublisher, () -> { });
+    }
+
+    @SdkTestInternalApi
+    public InputStreamAdaptingHttpStreamResponseHandler(CompletableFuture<SdkHttpFullResponse> requestCompletionFuture,
+                                                        SimplePublisher<ByteBuffer> simplePublisher,
+                                                        Runnable responseHeadersReceivedCallback) {
         this.requestCompletionFuture = requestCompletionFuture;
         this.responseBuilder = SdkHttpResponse.builder();
         this.simplePublisher = simplePublisher;
         this.responseHandlerHelper = new ResponseHandlerHelper(responseBuilder);
+        this.responseHeadersReceivedCallback = responseHeadersReceivedCallback;
     }
 
     @Override
@@ -69,6 +85,13 @@ public final class InputStreamAdaptingHttpStreamResponseHandler implements HttpS
             responseHandlerHelper.closeConnection();
             return null;
         });
+    }
+
+    @Override
+    public void onResponseHeadersDone(HttpStreamBase stream, int headerType) {
+        if (headerType == HttpHeaderBlock.MAIN.getValue()) {
+            responseHeadersReceivedCallback.run();
+        }
     }
 
     @Override

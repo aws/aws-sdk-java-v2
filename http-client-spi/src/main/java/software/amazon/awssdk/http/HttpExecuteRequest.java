@@ -18,6 +18,7 @@ package software.amazon.awssdk.http;
 import java.util.Optional;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.metrics.MetricCollector;
+import software.amazon.awssdk.utils.Validate;
 
 /**
  * Request object containing the parameters necessary to make a synchronous HTTP request.
@@ -30,11 +31,13 @@ public final class HttpExecuteRequest {
     private final SdkHttpRequest request;
     private final Optional<ContentStreamProvider> contentStreamProvider;
     private final MetricCollector metricCollector;
+    private final SdkHttpExecutionAttributes sdkHttpExecutionAttributes;
 
     private HttpExecuteRequest(BuilderImpl builder) {
         this.request = builder.request;
         this.contentStreamProvider = builder.contentStreamProvider;
         this.metricCollector = builder.metricCollector;
+        this.sdkHttpExecutionAttributes = builder.executionAttributesBuilder.build();
     }
 
     /**
@@ -56,6 +59,15 @@ public final class HttpExecuteRequest {
      */
     public Optional<MetricCollector> metricCollector() {
         return Optional.ofNullable(metricCollector);
+    }
+
+    /**
+     * Returns the HTTP execution attributes associated with this request.
+     *
+     * @return The HTTP execution attributes.
+     */
+    public SdkHttpExecutionAttributes httpExecutionAttributes() {
+        return sdkHttpExecutionAttributes;
     }
 
     public static Builder builder() {
@@ -87,6 +99,28 @@ public final class HttpExecuteRequest {
          */
         Builder metricCollector(MetricCollector metricCollector);
 
+        /**
+         * Adds an HTTP execution attribute to this request.
+         *
+         * @param attribute The execution attribute.
+         * @param value The value of the execution attribute.
+         * @param <T> The type of the execution attribute.
+         * @return This builder for method chaining.
+         */
+        <T> Builder putHttpExecutionAttribute(SdkHttpExecutionAttribute<T> attribute, T value);
+
+        /**
+         * Sets the HTTP execution attributes for this request.
+         *
+         * <p>This replaces attributes configured through
+         * {@link #putHttpExecutionAttribute(SdkHttpExecutionAttribute, Object)}.
+         *
+         * @param executionAttributes The execution attributes.
+         * @return This builder for method chaining.
+         * @throws NullPointerException If {@code executionAttributes} is null.
+         */
+        Builder httpExecutionAttributes(SdkHttpExecutionAttributes executionAttributes);
+
         HttpExecuteRequest build();
     }
 
@@ -94,6 +128,7 @@ public final class HttpExecuteRequest {
         private SdkHttpRequest request;
         private Optional<ContentStreamProvider> contentStreamProvider = Optional.empty();
         private MetricCollector metricCollector;
+        private SdkHttpExecutionAttributes.Builder executionAttributesBuilder = SdkHttpExecutionAttributes.builder();
 
         @Override
         public Builder request(SdkHttpRequest request) {
@@ -110,6 +145,19 @@ public final class HttpExecuteRequest {
         @Override
         public Builder metricCollector(MetricCollector metricCollector) {
             this.metricCollector = metricCollector;
+            return this;
+        }
+
+        @Override
+        public <T> Builder putHttpExecutionAttribute(SdkHttpExecutionAttribute<T> attribute, T value) {
+            this.executionAttributesBuilder.put(attribute, value);
+            return this;
+        }
+
+        @Override
+        public Builder httpExecutionAttributes(SdkHttpExecutionAttributes executionAttributes) {
+            Validate.paramNotNull(executionAttributes, "executionAttributes");
+            this.executionAttributesBuilder = executionAttributes.toBuilder();
             return this;
         }
 

@@ -16,12 +16,15 @@
 package software.amazon.awssdk.http.crt.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -44,6 +47,38 @@ public class InputStreamAdaptingHttpStreamResponseHandlerTest extends BaseHttpSt
     @Override
     HttpStreamBaseResponseHandler responseHandlerWithMockedPublisher(SimplePublisher<ByteBuffer> simplePublisher) {
         return new InputStreamAdaptingHttpStreamResponseHandler(requestFuture, simplePublisher);
+    }
+
+    @Test
+    void onResponseHeadersDone_whenMainHeadersArrive_invokesCallbackBeforeCompletingRequest() {
+        Instant expectedResponseTime = Instant.parse("2026-01-02T03:04:05Z");
+        AtomicReference<Instant> responseHeadersReceivedTime = new AtomicReference<>();
+        InputStreamAdaptingHttpStreamResponseHandler handler =
+            new InputStreamAdaptingHttpStreamResponseHandler(
+                requestFuture,
+                () -> responseHeadersReceivedTime.set(expectedResponseTime));
+
+        handler.onResponseHeadersDone(httpStream, HttpHeaderBlock.MAIN.getValue());
+
+        assertThat(responseHeadersReceivedTime).hasValue(expectedResponseTime);
+        assertThat(requestFuture).isNotDone();
+
+        handler.onResponseBody(httpStream, new byte[] { 1 });
+
+        assertThat(requestFuture).isDone();
+    }
+
+    @Test
+    void onResponseHeadersDone_whenHeadersAreNotMain_doesNotInvokeCallback() {
+        Runnable responseHeadersReceivedCallback = Mockito.mock(Runnable.class);
+        InputStreamAdaptingHttpStreamResponseHandler handler =
+            new InputStreamAdaptingHttpStreamResponseHandler(requestFuture, responseHeadersReceivedCallback);
+
+        handler.onResponseHeadersDone(httpStream, HttpHeaderBlock.INFORMATIONAL.getValue());
+        handler.onResponseHeadersDone(httpStream, HttpHeaderBlock.TRAILING.getValue());
+
+        verify(responseHeadersReceivedCallback, never()).run();
+        assertThat(requestFuture).isNotDone();
     }
 
     @Test

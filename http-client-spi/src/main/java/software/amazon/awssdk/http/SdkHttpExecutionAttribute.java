@@ -21,7 +21,8 @@ import software.amazon.awssdk.utils.AttributeMap;
 
 /**
  * An attribute attached to a particular HTTP request execution, stored in {@link SdkHttpExecutionAttributes}. It can be
- * configured on an {@link AsyncExecuteRequest} via
+ * configured on an {@link HttpExecuteRequest} or {@link AsyncExecuteRequest} via
+ * {@link HttpExecuteRequest.Builder#putHttpExecutionAttribute(SdkHttpExecutionAttribute, Object)} or
  * {@link AsyncExecuteRequest.Builder#putHttpExecutionAttribute(SdkHttpExecutionAttribute,
  * Object)}
  *

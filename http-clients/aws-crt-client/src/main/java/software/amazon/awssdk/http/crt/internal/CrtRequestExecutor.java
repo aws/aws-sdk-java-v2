@@ -17,6 +17,7 @@ package software.amazon.awssdk.http.crt.internal;
 
 import static software.amazon.awssdk.http.crt.internal.CrtUtils.reportMetrics;
 import static software.amazon.awssdk.http.crt.internal.CrtUtils.wrapCrtException;
+import static software.amazon.awssdk.http.internal.SdkInternalHttpExecutionAttribute.RESPONSE_HEADERS_RECEIVED_CALLBACK;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,9 +39,15 @@ public final class CrtRequestExecutor {
 
     public CompletableFuture<SdkHttpFullResponse> execute(CrtRequestContext executionContext) {
         CompletableFuture<SdkHttpFullResponse> requestFuture = new CompletableFuture<>();
+        Runnable responseHeadersReceivedCallback = executionContext.sdkRequest()
+                                                                   .httpExecutionAttributes()
+                                                                   .getAttribute(RESPONSE_HEADERS_RECEIVED_CALLBACK);
+        if (responseHeadersReceivedCallback == null) {
+            responseHeadersReceivedCallback = () -> { };
+        }
 
         try {
-            doExecute(executionContext, requestFuture);
+            doExecute(executionContext, requestFuture, responseHeadersReceivedCallback);
         } catch (Throwable t) {
             requestFuture.completeExceptionally(t);
         }
@@ -48,7 +55,9 @@ public final class CrtRequestExecutor {
         return requestFuture;
     }
 
-    private void doExecute(CrtRequestContext executionContext, CompletableFuture<SdkHttpFullResponse> requestFuture) {
+    private void doExecute(CrtRequestContext executionContext,
+                           CompletableFuture<SdkHttpFullResponse> requestFuture,
+                           Runnable responseHeadersReceivedCallback) {
         MetricCollector metricCollector = executionContext.metricCollector();
         boolean shouldPublishMetrics = metricCollector != null && !(metricCollector instanceof NoOpMetricCollector);
 
@@ -59,7 +68,7 @@ public final class CrtRequestExecutor {
         }
 
         InputStreamAdaptingHttpStreamResponseHandler crtResponseHandler =
-            new InputStreamAdaptingHttpStreamResponseHandler(requestFuture);
+            new InputStreamAdaptingHttpStreamResponseHandler(requestFuture, responseHeadersReceivedCallback);
 
         HttpRequest crtRequest = CrtRequestAdapter.toCrtRequest(executionContext, requestFuture::completeExceptionally);
         HttpStreamManager streamManager = executionContext.streamManager();
