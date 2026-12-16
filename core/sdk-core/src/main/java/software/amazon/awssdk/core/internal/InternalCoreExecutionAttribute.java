@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.core.internal;
 
+import java.time.Instant;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
@@ -42,6 +43,9 @@ public final class InternalCoreExecutionAttribute extends SdkExecutionAttribute 
      */
     public static final ExecutionAttribute<RequestBodyMetrics> REQUEST_BODY_METRICS =
         new ExecutionAttribute<>("RequestBodyMetrics");
+
+    public static final ExecutionAttribute<Instant> RESPONSE_RECEIVED_TIME =
+        new ExecutionAttribute<>("SdkInternalResponseReceivedTime");
 
     private InternalCoreExecutionAttribute() {
     }

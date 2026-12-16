@@ -17,9 +17,11 @@ package software.amazon.awssdk.core.internal.http;
 
 import static software.amazon.awssdk.utils.Validate.paramNotNull;
 
+import java.time.Clock;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipelineBuilder;
 import software.amazon.awssdk.core.internal.retry.ClockSkewAdjuster;
@@ -38,6 +40,7 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
     private final SdkClientTime sdkClientTime;
     private final ClockSkewAdjuster clockSkewAdjuster;
     private final SdkClientConfiguration clientConfiguration;
+    private final Clock clock;
 
     /**
      * Shared by every copy made through {@link #toBuilder()}, so the copies the client handlers make for each call use
@@ -49,6 +52,8 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
         this.sdkClientTime = builder.sdkClientTime != null ? builder.sdkClientTime : new SdkClientTime();
         this.clockSkewAdjuster = builder.clockSkewAdjuster != null ? builder.clockSkewAdjuster : new ClockSkewAdjuster();
         this.clientConfiguration = paramNotNull(builder.clientConfiguration, "ClientConfiguration");
+        Clock configuredClock = clientConfiguration.option(SdkInternalTestAdvancedClientOption.CLIENT_CLOCK);
+        this.clock = configuredClock == null ? Clock.systemUTC() : configuredClock;
         this.userAgentHeaderCache = builder.userAgentHeaderCache != null
                                     ? builder.userAgentHeaderCache
                                     : new UserAgentHeaderCache();
@@ -60,6 +65,13 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
 
     public SdkClientConfiguration clientConfiguration() {
         return clientConfiguration;
+    }
+
+    /**
+     * Returns the unadjusted clock used for HTTP response timing.
+     */
+    public Clock clock() {
+        return clock;
     }
 
     public UserAgentHeaderCache userAgentHeaderCache() {

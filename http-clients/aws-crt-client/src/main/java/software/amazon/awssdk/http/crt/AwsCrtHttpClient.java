@@ -29,6 +29,7 @@ import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
 import software.amazon.awssdk.http.Protocol;
+import software.amazon.awssdk.http.ResponseTimingHttpRequest;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpConfigurationOption;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
@@ -38,6 +39,7 @@ import software.amazon.awssdk.http.crt.internal.CrtRequestExecutor;
 import software.amazon.awssdk.http.crt.internal.CrtUtils;
 import software.amazon.awssdk.utils.AttributeMap;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
+import software.amazon.awssdk.utils.Validate;
 
 /**
  * An implementation of {@link SdkHttpClient} that uses the AWS Common Runtime (CRT) Http Client to communicate with
@@ -101,8 +103,9 @@ public final class AwsCrtHttpClient extends AwsCrtHttpClientBase implements SdkH
         return new CrtHttpRequest(context);
     }
 
-    private static final class CrtHttpRequest implements ExecutableHttpRequest {
+    private static final class CrtHttpRequest implements ResponseTimingHttpRequest {
         private final CrtRequestContext context;
+        private Runnable responseHeadersReceivedCallback = () -> { };
         private volatile CompletableFuture<SdkHttpFullResponse> responseFuture;
 
         private CrtHttpRequest(CrtRequestContext context) {
@@ -110,11 +113,16 @@ public final class AwsCrtHttpClient extends AwsCrtHttpClientBase implements SdkH
         }
 
         @Override
+        public void responseHeadersReceivedCallback(Runnable callback) {
+            this.responseHeadersReceivedCallback = Validate.paramNotNull(callback, "callback");
+        }
+
+        @Override
         public HttpExecuteResponse call() throws IOException {
             HttpExecuteResponse.Builder builder = HttpExecuteResponse.builder();
 
             try {
-                responseFuture = new CrtRequestExecutor().execute(context);
+                responseFuture = new CrtRequestExecutor().execute(context, responseHeadersReceivedCallback);
                 SdkHttpFullResponse response = CompletableFutureUtils.joinInterruptibly(responseFuture);
                 builder.response(response);
                 builder.responseBody(response.content().orElse(null));

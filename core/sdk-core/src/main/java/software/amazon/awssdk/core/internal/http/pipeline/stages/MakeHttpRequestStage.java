@@ -19,7 +19,9 @@ import static software.amazon.awssdk.http.Header.CONTENT_LENGTH;
 
 import java.io.InputStream;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
@@ -36,6 +38,7 @@ import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
+import software.amazon.awssdk.http.ResponseTimingHttpRequest;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
@@ -54,8 +57,10 @@ public class MakeHttpRequestStage
     private static final Logger LOG = Logger.loggerFor(MakeHttpRequestStage.class);
 
     private final SdkHttpClient sdkHttpClient;
+    private final HttpClientDependencies dependencies;
 
     public MakeHttpRequestStage(HttpClientDependencies dependencies) {
+        this.dependencies = dependencies;
         this.sdkHttpClient = dependencies.clientConfiguration().option(SdkClientOption.SYNC_HTTP_CLIENT);
     }
 
@@ -85,12 +90,20 @@ public class MakeHttpRequestStage
                                               .metricCollector(httpMetricCollector)
                                               .contentStreamProvider(request.contentStreamProvider().orElse(null))
                                               .build());
+        AtomicReference<Instant> responseHeadersReceivedTime = new AtomicReference<>();
+        if (requestCallable instanceof ResponseTimingHttpRequest) {
+            ResponseTimingHttpRequest timingRequest = (ResponseTimingHttpRequest) requestCallable;
+            timingRequest.responseHeadersReceivedCallback(
+                () -> responseHeadersReceivedTime.compareAndSet(null, dependencies.clock().instant()));
+        }
 
         context.apiCallTimeoutTracker().abortable(requestCallable);
         context.apiCallAttemptTimeoutTracker().abortable(requestCallable);
 
         long start = updateMetricCollectionAttributes(context);
         Pair<HttpExecuteResponse, Duration> measuredExecute = MetricUtils.measureDurationUnsafe(requestCallable, start);
+        Instant responseReceivedTime = Optional.ofNullable(responseHeadersReceivedTime.get())
+                                               .orElseGet(() -> dependencies.clock().instant());
         Duration executeDuration = measuredExecute.right();
         attemptMetricCollector.reportMetric(CoreMetric.SERVICE_CALL_DURATION, executeDuration);
 
@@ -98,6 +111,8 @@ public class MakeHttpRequestStage
 
         context.executionAttributes().putAttribute(SdkInternalExecutionAttribute.HEADERS_READ_END_NANO_TIME,
                                                    start + executeDuration.toNanos());
+        context.executionAttributes().putAttribute(InternalCoreExecutionAttribute.RESPONSE_RECEIVED_TIME,
+                                                   responseReceivedTime);
 
         return measuredExecute.left();
     }

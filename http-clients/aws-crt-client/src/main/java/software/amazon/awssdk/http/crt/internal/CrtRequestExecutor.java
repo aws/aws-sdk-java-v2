@@ -36,11 +36,12 @@ public final class CrtRequestExecutor {
 
     private static final Logger log = Logger.loggerFor(CrtRequestExecutor.class);
 
-    public CompletableFuture<SdkHttpFullResponse> execute(CrtRequestContext executionContext) {
+    public CompletableFuture<SdkHttpFullResponse> execute(CrtRequestContext executionContext,
+                                                          Runnable responseHeadersReceivedCallback) {
         CompletableFuture<SdkHttpFullResponse> requestFuture = new CompletableFuture<>();
 
         try {
-            doExecute(executionContext, requestFuture);
+            doExecute(executionContext, requestFuture, responseHeadersReceivedCallback);
         } catch (Throwable t) {
             requestFuture.completeExceptionally(t);
         }
@@ -48,7 +49,9 @@ public final class CrtRequestExecutor {
         return requestFuture;
     }
 
-    private void doExecute(CrtRequestContext executionContext, CompletableFuture<SdkHttpFullResponse> requestFuture) {
+    private void doExecute(CrtRequestContext executionContext,
+                           CompletableFuture<SdkHttpFullResponse> requestFuture,
+                           Runnable responseHeadersReceivedCallback) {
         MetricCollector metricCollector = executionContext.metricCollector();
         boolean shouldPublishMetrics = metricCollector != null && !(metricCollector instanceof NoOpMetricCollector);
 
@@ -59,7 +62,7 @@ public final class CrtRequestExecutor {
         }
 
         InputStreamAdaptingHttpStreamResponseHandler crtResponseHandler =
-            new InputStreamAdaptingHttpStreamResponseHandler(requestFuture);
+            new InputStreamAdaptingHttpStreamResponseHandler(requestFuture, responseHeadersReceivedCallback);
 
         HttpRequest crtRequest = CrtRequestAdapter.toCrtRequest(executionContext, requestFuture::completeExceptionally);
         HttpStreamManager streamManager = executionContext.streamManager();
