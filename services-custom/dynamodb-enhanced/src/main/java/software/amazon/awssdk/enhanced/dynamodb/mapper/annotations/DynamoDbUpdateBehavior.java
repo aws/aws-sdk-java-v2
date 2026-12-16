@@ -52,6 +52,11 @@ import software.amazon.awssdk.enhanced.dynamodb.model.IgnoreNullsMode;
  * <p>With {@code SCALAR_ONLY}, top-level attribute names and keys in maps being flattened must not be null or empty and must not
  * contain the reserved marker {@code _NESTED_ATTR_UPDATE_}. Such names cause an {@link IllegalArgumentException} while
  * preparing the update.
+ * <p>The Enhanced Client uses flattened map keys to generate aliases in the update expression. Prefer keys made up of
+ * ASCII letters, digits, and underscores. Keys with square brackets, such as {@code a[0]}, or non-ASCII characters can
+ * produce aliases that DynamoDB rejects. The Enhanced Client replaces characters such as hyphens with underscores in
+ * aliases, so keys such as {@code a-b} and {@code a_b} can collide in the same update and cause an
+ * {@link IllegalArgumentException}.
  */
 @SdkPublicApi
 @Target({ElementType.METHOD})
