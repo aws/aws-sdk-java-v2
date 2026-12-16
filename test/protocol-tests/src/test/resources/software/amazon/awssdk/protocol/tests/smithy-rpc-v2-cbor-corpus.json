@@ -1,0 +1,1278 @@
+{
+    "version": 1,
+    "testCases": [
+        {
+            "documentation": "A duplex stream carries both initial messages: the input members\ngo out in an initial-request event and the output members come\nback in an initial-response event, each ahead of their own\nstream's events. Accept and Content-Type are both the event stream\nmedia type because both directions stream.",
+            "events": [
+                {
+                    "body": "oWlyZXF1ZXN0SWRrZHVwbGV4LTNiYTk=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-request"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "request"
+                },
+                {
+                    "body": "oWdjb250ZW50b2R1cGxleCBvdXRib3VuZA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "sendMessage"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "sendMessage": {
+                            "content": "duplex outbound"
+                        }
+                    },
+                    "type": "request"
+                },
+                {
+                    "body": "oWlzZXNzaW9uSWRxZHVwbGV4LXNlc3Npb24tNzc=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "omxzdHJpbmdNZW1iZXJuZHVwbGV4IGluYm91bmRtaW50ZWdlck1lbWJlchhY",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "scalarsEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "scalarsEvent": {
+                            "stringMember": "duplex inbound",
+                            "integerMember": 88
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamDuplex",
+            "initialRequest": {
+                "method": "POST",
+                "uri": "/service/RpcV2CborCorpusTests/operation/EventStreamDuplex",
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/vnd.amazon.eventstream",
+                    "Accept": "application/vnd.amazon.eventstream"
+                },
+                "forbidHeaders": [
+                    "Content-Length",
+                    "X-Amz-Target",
+                    "X-Amzn-Target",
+                    "X-Request-Id"
+                ]
+            },
+            "initialRequestParams": {
+                "requestId": "duplex-3ba9"
+            },
+            "initialRequestShape": "smithy.test#InitialHttpRequest",
+            "initialResponse": {
+                "code": 200,
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/vnd.amazon.eventstream"
+                },
+                "forbidHeaders": [
+                    "X-Session-Id"
+                ]
+            },
+            "initialResponseParams": {
+                "sessionId": "duplex-session-77"
+            },
+            "initialResponseShape": "smithy.test#InitialHttpResponse",
+            "operationName": "EventStreamDuplex"
+        },
+        {
+            "documentation": "EventStreamErrorOutput has no members besides the event stream, so\nthere are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. A modeled error event\nuses :message-type \"exception\" and names the union member in\n:exception-type, and resolves to the modeled error shape rather than\na generic failure.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "omdtZXNzYWdlbXN0cmVhbSBmYWlsZWRkY29kZRg5",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":exception-type": {
+                            "string": "streamError"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "exception"
+                        }
+                    },
+                    "params": {
+                        "streamError": {
+                            "message": "stream failed",
+                            "code": 57
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "failure": {
+                    "errorId": "smithy.protocoltests.corpus#StreamError"
+                }
+            },
+            "id": "RpcV2CborEventStreamErrorModeled",
+            "operationName": "EventStreamError"
+        },
+        {
+            "documentation": "EventStreamErrorOutput has no members besides the event stream, so\nthere are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. An error event arriving\nafter successfully delivered events still resolves to the modeled\nerror shape, so the events preceding it must not mask it.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "omdjb250ZW50eBhkZWxpdmVyZWQgYmVmb3JlIGZhaWx1cmVoc2VxdWVuY2UYQg==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "messageEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "messageEvent": {
+                            "content": "delivered before failure",
+                            "sequence": 66
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "omdtZXNzYWdlbXN0cmVhbSBmYWlsZWRkY29kZRg5",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":exception-type": {
+                            "string": "streamError"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "exception"
+                        }
+                    },
+                    "params": {
+                        "streamError": {
+                            "message": "stream failed",
+                            "code": 57
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "failure": {
+                    "errorId": "smithy.protocoltests.corpus#StreamError"
+                }
+            },
+            "id": "RpcV2CborEventStreamErrorAfterMessage",
+            "operationName": "EventStreamError"
+        },
+        {
+            "documentation": "EventStreamErrorOutput has no members besides the event stream, so\nthere are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. Clients must handle a\nstructured but unmodeled error, which uses :message-type \"error\"\nwith the code and message carried entirely in headers and no\npayload. No specification fixes the value of either :error-code or\n:error-message, so only their presence is asserted.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "",
+                    "forbidHeaders": [
+                        ":content-type"
+                    ],
+                    "headers": {
+                        ":message-type": {
+                            "string": "error"
+                        }
+                    },
+                    "requireHeaders": [
+                        ":error-code",
+                        ":error-message"
+                    ],
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "failure": {}
+            },
+            "id": "RpcV2CborEventStreamErrorUnmodeled",
+            "operationName": "EventStreamError"
+        },
+        {
+            "documentation": "Non-stream input members are sent ahead of the stream. Under\nrpcv2Cbor the operation's @httpHeader bindings are ignored, so\nevery non-stream input member travels in the CBOR payload of an\ninitial-request event rather than in HTTP headers.",
+            "events": [
+                {
+                    "body": "omlyZXF1ZXN0SWRscmVxdWVzdC01ZjFjaHByaW9yaXR5Bw==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-request"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "request"
+                },
+                {
+                    "body": "oWdjb250ZW50dWFmdGVyIGluaXRpYWwgcmVxdWVzdA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "sendMessage"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "sendMessage": {
+                            "content": "after initial request"
+                        }
+                    },
+                    "type": "request"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamInitialRequest",
+            "initialRequest": {
+                "method": "POST",
+                "uri": "/service/RpcV2CborCorpusTests/operation/EventStreamInitialRequest",
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/vnd.amazon.eventstream",
+                    "Accept": "application/cbor"
+                },
+                "forbidHeaders": [
+                    "Content-Length",
+                    "X-Amz-Target",
+                    "X-Amzn-Target",
+                    "X-Request-Id",
+                    "X-Priority"
+                ]
+            },
+            "initialRequestParams": {
+                "requestId": "request-5f1c",
+                "priority": 7
+            },
+            "initialRequestShape": "smithy.test#InitialHttpRequest",
+            "operationName": "EventStreamInitialRequest"
+        },
+        {
+            "documentation": "Non-stream output members are delivered ahead of the stream. Under\nrpcv2Cbor the operation's @httpHeader bindings are ignored, so\nevery non-stream output member travels in the CBOR payload of an\ninitial-response event rather than in HTTP response headers. This\noutput has non-stream members and values are provided for them, so\nthe initial-response event must be sent and the question the file\nheader leaves open does not arise here.",
+            "events": [
+                {
+                    "body": "omlzZXNzaW9uSWRrc2Vzc2lvbjRhMmZndGltZW91dBge",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "omxzdHJpbmdNZW1iZXJ4Hm1lc3NhZ2UgYWZ0ZXIgaW5pdGlhbCByZXNwb25zZW1pbnRlZ2VyTWVtYmVyGE0=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "scalarsEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "scalarsEvent": {
+                            "stringMember": "message after initial response",
+                            "integerMember": 77
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamInitialResponse",
+            "initialResponse": {
+                "code": 200,
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/vnd.amazon.eventstream"
+                },
+                "forbidHeaders": [
+                    "X-Session-Id",
+                    "X-Timeout"
+                ]
+            },
+            "initialResponseParams": {
+                "sessionId": "session4a2f",
+                "timeout": 30
+            },
+            "initialResponseShape": "smithy.test#InitialHttpResponse",
+            "operationName": "EventStreamInitialResponse"
+        },
+        {
+            "documentation": "EventStreamRequestInput has no members besides the event stream, so\nno initial request is modeled and there are no non-stream members to\nserialize. This case pins the behavior of sending an initial-request\nevent anyway, ahead of the stream's events, carrying the\nserialization of that empty set of members -- an empty CBOR map,\nwritten as the canonical definite-length 0xa0 -- plus an\napplication/cbor :content-type. The streaming specification states\nthat when an initial request is not modeled a client MUST NOT send\none and a server MUST NOT expect one, and that a client or server\nMUST NOT fail when an initial message containing only optional\nmembers is not received. This case therefore asserts behavior the\nspecification forbids a client to produce, and it does NOT establish\nconformance: a client that correctly omits the event fails it, and a\nclient that passes it has not been shown to conform. Serializes a\nsingle struct-payload event onto a request stream as CBOR. An event\nstreaming request sets Content-Type to the event stream media type,\nmust not set a Content-Length, and must not name the operation in\neither target header.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-request"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "request"
+                },
+                {
+                    "body": "oWdjb250ZW50cG91dGJvdW5kIG1lc3NhZ2U=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "sendMessage"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "sendMessage": {
+                            "content": "outbound message"
+                        }
+                    },
+                    "type": "request"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamRequestSendMessage",
+            "initialRequest": {
+                "method": "POST",
+                "uri": "/service/RpcV2CborCorpusTests/operation/EventStreamRequest",
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/vnd.amazon.eventstream",
+                    "Accept": "application/cbor"
+                },
+                "forbidHeaders": [
+                    "Content-Length",
+                    "X-Amz-Target",
+                    "X-Amzn-Target"
+                ]
+            },
+            "initialRequestShape": "smithy.test#InitialHttpRequest",
+            "operationName": "EventStreamRequest"
+        },
+        {
+            "documentation": "EventStreamRequestInput has no members besides the event stream, so\nno initial request is modeled and there are no non-stream members to\nserialize. This case pins the behavior of sending an initial-request\nevent anyway, ahead of the stream's events, carrying the\nserialization of that empty set of members -- an empty CBOR map,\nwritten as the canonical definite-length 0xa0 -- plus an\napplication/cbor :content-type. The streaming specification states\nthat when an initial request is not modeled a client MUST NOT send\none and a server MUST NOT expect one, and that a client or server\nMUST NOT fail when an initial message containing only optional\nmembers is not received. This case therefore asserts behavior the\nspecification forbids a client to produce, and it does NOT establish\nconformance: a client that correctly omits the event fails it, and a\nclient that passes it has not been shown to conform. Serializes a\nsequence of events onto a request stream, closing with an\nempty-structure event that carries no payload.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-request"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "request"
+                },
+                {
+                    "body": "oWdjb250ZW50cG91dGJvdW5kIG1lc3NhZ2U=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "sendMessage"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "sendMessage": {
+                            "content": "outbound message"
+                        }
+                    },
+                    "type": "request"
+                },
+                {
+                    "body": "oWdjb250ZW50d3NlY29uZCBvdXRib3VuZCBtZXNzYWdl",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "sendMessage"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "sendMessage": {
+                            "content": "second outbound message"
+                        }
+                    },
+                    "type": "request"
+                },
+                {
+                    "body": "",
+                    "headers": {
+                        ":event-type": {
+                            "string": "endStream"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "endStream": {}
+                    },
+                    "type": "request"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamRequestMultipleEvents",
+            "initialRequest": {
+                "method": "POST",
+                "uri": "/service/RpcV2CborCorpusTests/operation/EventStreamRequest",
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/vnd.amazon.eventstream",
+                    "Accept": "application/cbor"
+                },
+                "forbidHeaders": [
+                    "Content-Length",
+                    "X-Amz-Target",
+                    "X-Amzn-Target"
+                ]
+            },
+            "initialRequestShape": "smithy.test#InitialHttpRequest",
+            "operationName": "EventStreamRequest"
+        },
+        {
+            "documentation": "EventStreamResponseOutput has no members besides the event stream,\nso there are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. Deserializes an event\nwhose implicit payload carries every scalar type: the blob is a raw\nCBOR byte string rather than base64, the timestamp is tag 1 epoch\nseconds, the enum is its string value and the intEnum is an integer.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "rG1ib29sZWFuTWVtYmVy9WpieXRlTWVtYmVyCWtzaG9ydE1lbWJlchkCAG1pbnRlZ2VyTWVtYmVyGQTSamxvbmdNZW1iZXIbAAAAAhhxGgBrZmxvYXRNZW1iZXL6P8AAAGxkb3VibGVNZW1iZXL6QBAAAGxzdHJpbmdNZW1iZXJtc2NhbGFycyBldmVudGpibG9iTWVtYmVyQ2Zvb290aW1lc3RhbXBNZW1iZXLBGl/vDZBqc3RyaW5nRW51bWNGb29naW50RW51bQE=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "scalarsEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "scalarsEvent": {
+                            "booleanMember": true,
+                            "byteMember": 9,
+                            "shortMember": 512,
+                            "integerMember": 1234,
+                            "longMember": 9000000000,
+                            "floatMember": 1.5,
+                            "doubleMember": 2.25,
+                            "stringMember": "scalars event",
+                            "blobMember": "foo",
+                            "timestampMember": 1609502096,
+                            "stringEnum": "Foo",
+                            "intEnum": 1
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseScalars",
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "EventStreamResponseOutput has no members besides the event stream,\nso there are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. Deserializes an event\nwhose payload carries lists of scalars as CBOR arrays.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "o2dzdHJpbmdzgmVmaXJzdGZzZWNvbmRoaW50ZWdlcnODAQIDanRpbWVzdGFtcHOCwRpf7w2QwRpf8F8Q",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "listEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "listEvent": {
+                            "strings": [
+                                "first",
+                                "second"
+                            ],
+                            "integers": [
+                                1,
+                                2,
+                                3
+                            ],
+                            "timestamps": [
+                                1609502096,
+                                1609588496
+                            ]
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseList",
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "EventStreamResponseOutput has no members besides the event stream,\nso there are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. Deserializes an event\nwhose payload carries maps of scalars as CBOR maps with text string\nkeys.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "o2dzdHJpbmdzomVhbHBoYWVmaXJzdGRiZXRhZnNlY29uZGhpbnRlZ2Vyc6Jjb25lAWN0d28CanRpbWVzdGFtcHOiZXN0YXJ0wRpf7w2QY2VuZMEaX/BfEA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "mapEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "mapEvent": {
+                            "strings": {
+                                "alpha": "first",
+                                "beta": "second"
+                            },
+                            "integers": {
+                                "one": 1,
+                                "two": 2
+                            },
+                            "timestamps": {
+                                "start": 1609502096,
+                                "end": 1609588496
+                            }
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseMap",
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "EventStreamResponseOutput has no members besides the event stream,\nso there are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. Deserializes an event\nwhose payload nests a structure, which is a CBOR map keyed by member\nname like any other.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "oWV2YWx1ZaNsc3RyaW5nTWVtYmVybG5lc3RlZFN0cmluZ21pbnRlZ2VyTWVtYmVyGDdtYm9vbGVhbk1lbWJlcvU=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "structEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "structEvent": {
+                            "value": {
+                                "stringMember": "nestedString",
+                                "integerMember": 55,
+                                "booleanMember": true
+                            }
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseStruct",
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "EventStreamResponseOutput has no members besides the event stream,\nso there are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. Deserializes an event\nwhose payload nests a union, serialized as a CBOR map with exactly\none member set.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "oWV2YWx1ZaFrc3RyaW5nVmFsdWVrdW5pb24gZXZlbnQ=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "unionEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "unionEvent": {
+                            "value": {
+                                "stringValue": "union event"
+                            }
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseUnion",
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "EventStreamResponseOutput has no members besides the event stream,\nso there are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. Dispatches a sequence of\nevents to the correct union variants. The heartbeat event models an\nempty structure, so it carries no payload.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "rG1ib29sZWFuTWVtYmVy9WpieXRlTWVtYmVyB2tzaG9ydE1lbWJlchkBLG1pbnRlZ2VyTWVtYmVyC2psb25nTWVtYmVyGwAAAAHc1lABa2Zsb2F0TWVtYmVy+kBQAABsZG91YmxlTWVtYmVy+kCYAABsc3RyaW5nTWVtYmVybWZpcnN0IG1lc3NhZ2VqYmxvYk1lbWJlckNiYXJvdGltZXN0YW1wTWVtYmVywRpf8F8QanN0cmluZ0VudW1jQmFyZ2ludEVudW0C",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "scalarsEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "scalarsEvent": {
+                            "booleanMember": true,
+                            "byteMember": 7,
+                            "shortMember": 300,
+                            "integerMember": 11,
+                            "longMember": 8000000001,
+                            "floatMember": 3.25,
+                            "doubleMember": 4.75,
+                            "stringMember": "first message",
+                            "blobMember": "bar",
+                            "timestampMember": 1609588496,
+                            "stringEnum": "Bar",
+                            "intEnum": 2
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "",
+                    "headers": {
+                        ":event-type": {
+                            "string": "heartbeatEvent"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "heartbeatEvent": {}
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "o2dzdHJpbmdzgmV0aGlyZGZmb3VydGhoaW50ZWdlcnOCBAVqdGltZXN0YW1wc4LBGl/xsJDBGl/zAhA=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "listEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "listEvent": {
+                            "strings": [
+                                "third",
+                                "fourth"
+                            ],
+                            "integers": [
+                                4,
+                                5
+                            ],
+                            "timestamps": [
+                                1609674896,
+                                1609761296
+                            ]
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseMultipleEvents",
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "A buffered request that expects a streaming response sets Accept\nto the event stream media type while its own Content-Type stays\napplication/cbor. Content-Length is permitted here, and indeed\nexpected, because the request itself is buffered. The response\nenvelope carries the event stream media type as its Content-Type,\nand the stream's own frames are covered elsewhere.",
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseEnvelope",
+            "initialRequest": {
+                "method": "POST",
+                "uri": "/service/RpcV2CborCorpusTests/operation/EventStreamResponse",
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/cbor",
+                    "Accept": "application/vnd.amazon.eventstream"
+                },
+                "forbidHeaders": [
+                    "X-Amz-Target",
+                    "X-Amzn-Target"
+                ]
+            },
+            "initialRequestShape": "smithy.test#InitialHttpRequest",
+            "initialResponse": {
+                "code": 200,
+                "headers": {
+                    "smithy-protocol": "rpc-v2-cbor",
+                    "Content-Type": "application/vnd.amazon.eventstream"
+                }
+            },
+            "initialResponseShape": "smithy.test#InitialHttpResponse",
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "EventStreamResponseOutput has no members besides the event stream,\nso there are no non-stream members to serialize. This case pins the\nreading under which an initial-response event is sent anyway and its\npayload is the serialization of that empty set of members, an empty\nCBOR map, carrying an application/cbor :content-type. The competing\nreading, under which no initial response exists to be sent, is\nunresolved against it; see the file header. An event payload keeps\narbitrary precision the way a buffered body does: a bigInteger is\nCBOR tag 2 or tag 3 over a byte string holding the big-endian\nmagnitude, and a bigDecimal is tag 4 over an [exponent, mantissa]\npair whose mantissa here itself needs tag 2. Unlike the\nquoted-string rule of the JSON-based protocols, the tags are fixed\nnormatively by this protocol's shape serialization table, so a bare\ninteger or a float in place of either tag is a conformance failure:\nit routes the value through a double and loses precision. The\n[exponent, mantissa] pair is not scale-canonical, so compare the\nnumeric value rather than the pair.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "onBiaWdJbnRlZ2VyTWVtYmVywlEDoMkgdcDb87isvF+Wzj8K0nBiaWdEZWNpbWFsTWVtYmVyxII4JsJRCTt4vIi+kNk6woLlCuVp/WU=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "scalarsEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "params": {
+                        "scalarsEvent": {
+                            "bigIntegerMember": 1234567890123456789012345678901234567890,
+                            "bigDecimalMember": 3.141592653589793238462643383279502884197
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseArbitraryPrecision",
+            "tags": [
+                "arbitrary-precision"
+            ],
+            "operationName": "EventStreamResponse"
+        },
+        {
+            "documentation": "EventStreamResponseBlobPayloadOutput has no members besides the\nevent stream, so there are no non-stream members to serialize. This\ncase pins the reading under which an initial-response event is sent\nanyway and its payload is the serialization of that empty set of\nmembers, an empty CBOR map, carrying an application/cbor\n:content-type. The competing reading, under which no initial\nresponse exists to be sent, is unresolved against it; see the file\nheader. A blob @eventPayload is written as the raw message payload,\nneither CBOR nor base64, and takes the application/octet-stream\ncontent type. The modeled @eventHeader member is carried as a\nmessage header and does not appear in the payload.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "row1,row2",
+                    "bodyMediaType": "application/octet-stream",
+                    "headers": {
+                        ":event-type": {
+                            "string": "blobEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/octet-stream"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        },
+                        "contentType": {
+                            "string": "text/csv"
+                        }
+                    },
+                    "params": {
+                        "blobEvent": {
+                            "contentType": "text/csv",
+                            "data": "row1,row2"
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseBlobPayload",
+            "operationName": "EventStreamResponseBlobPayload"
+        },
+        {
+            "documentation": "EventStreamResponseHeadersOutput has no members besides the event\nstream, so there are no non-stream members to serialize. This case\npins the reading under which an initial-response event is sent\nanyway and its payload is the serialization of that empty set of\nmembers, an empty CBOR map, carrying an application/cbor\n:content-type. The competing reading, under which no initial\nresponse exists to be sent, is unresolved against it; see the file\nheader. Each @eventHeader member is carried as a typed event stream\nmessage header rather than in the payload, so the event stream\nframing fixes their encoding and this protocol does not. A string\n@eventPayload is written as raw text and takes the text/plain\ncontent type.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "event payload text",
+                    "bodyMediaType": "text/plain",
+                    "headers": {
+                        "blobHeader": {
+                            "blob": "aGVhZGVy"
+                        },
+                        "integerHeader": {
+                            "integer": 1234
+                        },
+                        "booleanHeader": {
+                            "boolean": true
+                        },
+                        "byteHeader": {
+                            "byte": 9
+                        },
+                        "shortHeader": {
+                            "short": 512
+                        },
+                        "timestampHeader": {
+                            "timestamp": "2021-01-01T11:54:56Z"
+                        },
+                        ":event-type": {
+                            "string": "headerEvent"
+                        },
+                        ":content-type": {
+                            "string": "text/plain"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        },
+                        "longHeader": {
+                            "long": 9000000000
+                        },
+                        "stringHeader": {
+                            "string": "headerString"
+                        }
+                    },
+                    "params": {
+                        "headerEvent": {
+                            "stringHeader": "headerString",
+                            "integerHeader": 1234,
+                            "booleanHeader": true,
+                            "byteHeader": 9,
+                            "shortHeader": 512,
+                            "longHeader": 9000000000,
+                            "timestampHeader": 1609502096,
+                            "blobHeader": "header",
+                            "body": "event payload text"
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseHeaders",
+            "operationName": "EventStreamResponseHeaders"
+        },
+        {
+            "documentation": "EventStreamResponseStructPayloadOutput has no members besides the\nevent stream, so there are no non-stream members to serialize. This\ncase pins the reading under which an initial-response event is sent\nanyway and its payload is the serialization of that empty set of\nmembers, an empty CBOR map, carrying an application/cbor\n:content-type. The competing reading, under which no initial\nresponse exists to be sent, is unresolved against it; see the file\nheader. A structure @eventPayload is written as the CBOR message\npayload and takes the application/cbor content type. The modeled\n@eventHeader member is carried as a message header and does not\nappear in the payload.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "o2xzdHJpbmdNZW1iZXJtcGF5bG9hZFN0cmluZ21pbnRlZ2VyTWVtYmVyFW1ib29sZWFuTWVtYmVy9A==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "structPayloadEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        },
+                        "contentType": {
+                            "string": "custom-metadata"
+                        }
+                    },
+                    "params": {
+                        "structPayloadEvent": {
+                            "contentType": "custom-metadata",
+                            "payload": {
+                                "stringMember": "payloadString",
+                                "integerMember": 21,
+                                "booleanMember": false
+                            }
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseStructPayload",
+            "operationName": "EventStreamResponseStructPayload"
+        },
+        {
+            "documentation": "EventStreamResponseUnionPayloadOutput has no members besides the\nevent stream, so there are no non-stream members to serialize. This\ncase pins the reading under which an initial-response event is sent\nanyway and its payload is the serialization of that empty set of\nmembers, an empty CBOR map, carrying an application/cbor\n:content-type. The competing reading, under which no initial\nresponse exists to be sent, is unresolved against it; see the file\nheader. A union @eventPayload is written as the CBOR message payload\nand takes the application/cbor content type. The modeled\n@eventHeader member is carried as a message header and does not\nappear in the payload.",
+            "events": [
+                {
+                    "body": "oA==",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "initial-response"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        }
+                    },
+                    "type": "response"
+                },
+                {
+                    "body": "oWtzdHJpbmdWYWx1ZWxwYXlsb2FkVW5pb24=",
+                    "bodyMediaType": "application/cbor",
+                    "headers": {
+                        ":event-type": {
+                            "string": "unionPayloadEvent"
+                        },
+                        ":content-type": {
+                            "string": "application/cbor"
+                        },
+                        ":message-type": {
+                            "string": "event"
+                        },
+                        "contentType": {
+                            "string": "custom-metadata"
+                        }
+                    },
+                    "params": {
+                        "unionPayloadEvent": {
+                            "contentType": "custom-metadata",
+                            "payload": {
+                                "stringValue": "payloadUnion"
+                            }
+                        }
+                    },
+                    "type": "response"
+                }
+            ],
+            "expectation": {
+                "success": {}
+            },
+            "id": "RpcV2CborEventStreamResponseUnionPayload",
+            "operationName": "EventStreamResponseUnionPayload"
+        }
+    ]
+}
