@@ -89,7 +89,10 @@ public class EventOne implements SdkPojo, Serializable, ToCopyableBuilder<EventO
             return false;
         }
         EventOne other = (EventOne) obj;
-        return Objects.equals(foo(), other.foo());
+        if (!Objects.equals(foo(), other.foo())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -98,7 +101,9 @@ public class EventOne implements SdkPojo, Serializable, ToCopyableBuilder<EventO
      */
     @Override
     public final String toString() {
-        return ToString.builder("EventOne").add("Foo", foo()).build();
+        ToString toStringBuilder = ToString.builder("EventOne");
+        toStringBuilder.add("Foo", foo());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

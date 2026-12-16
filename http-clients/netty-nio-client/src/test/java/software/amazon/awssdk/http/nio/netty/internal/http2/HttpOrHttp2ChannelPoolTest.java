@@ -124,6 +124,16 @@ public class HttpOrHttp2ChannelPoolTest {
     }
 
     @Test(timeout = 5_000)
+    public void protocolConfigFailsOnPoolEventLoop_acquireFailsWithCause() throws InterruptedException {
+        RuntimeException failure = new RuntimeException("Failed to open a socket");
+        when(mockDelegatePool.acquire()).thenReturn(eventLoopGroup.next().<Channel>newFailedFuture(failure));
+
+        Future<Channel> p = httpOrHttp2ChannelPool.acquire(eventLoopGroup.next().newPromise());
+
+        assertThat(p.await().cause()).isSameAs(failure);
+    }
+
+    @Test(timeout = 5_000)
     public void poolClosed_acquireFails() throws InterruptedException {
         httpOrHttp2ChannelPool.close();
         Thread.sleep(500);

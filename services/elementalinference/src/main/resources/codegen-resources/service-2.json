@@ -209,7 +209,8 @@
         {"shape":"ResourceNotFoundException"},
         {"shape":"InternalServerErrorException"},
         {"shape":"AccessDeniedException"},
-        {"shape":"TooManyRequestException"}
+        {"shape":"TooManyRequestException"},
+        {"shape":"ConflictException"}
       ],
       "documentation":"<p>Deletes the resource-based policy attached to the specified feed. After you delete the policy, the operation revokes the cross-account access that the policy granted. </p>",
       "idempotent":true
@@ -1012,7 +1013,7 @@
         },
         "language":{
           "shape":"DictionaryLanguage",
-          "documentation":"<p>The language of the dictionary entries. Specify the language using an ISO 639-2/T three-letter code. Supported values: eng, fra, ita, deu, spa, por. </p>"
+          "documentation":"<p>The language of the dictionary entries. Specify the language using an ISO 639-2/T three-letter code. Supported values: </p> <ul> <li> <p>eng – English</p> </li> <li> <p>fra – French</p> </li> <li> <p>ita – Italian</p> </li> <li> <p>deu – German</p> </li> <li> <p>spa – Spanish</p> </li> <li> <p>por – Portuguese</p> </li> <li> <p>ara – Arabic</p> </li> </ul>"
         },
         "entries":{
           "shape":"DictionaryEntriesPayload",
@@ -1545,7 +1546,9 @@
       "type":"string",
       "enum":[
         "basketball",
-        "american-football"
+        "american-football",
+        "ice-hockey",
+        "soccer"
       ]
     },
     "DeleteDictionaryRequest":{
@@ -1767,7 +1770,8 @@
         "ita",
         "deu",
         "spa",
-        "por"
+        "por",
+        "ara"
       ]
     },
     "DictionaryStatus":{
@@ -3338,7 +3342,7 @@
       "members":{
         "sport":{
           "shape":"DataSourceSport",
-          "documentation":"<p>The sport to search for fixtures. Valid values: basketball (search for basketball fixtures), american-football (search for american-football fixtures). </p>"
+          "documentation":"<p>The sport to search for fixtures. Valid values: </p> <ul> <li> <p>basketball</p> </li> <li> <p>american-football</p> </li> <li> <p>ice-hockey</p> </li> <li> <p>soccer</p> </li> </ul>"
         },
         "startDate":{
           "shape":"FixtureDate",
@@ -3423,7 +3427,7 @@
       "members":{
         "language":{
           "shape":"TranscriptionLanguage",
-          "documentation":"<p>The language of the audio in the source media. Elemental Inference uses this setting to optimize transcription accuracy. Specify the language using an ISO 639-2/T three-letter code, optionally with a region subtag. Supported values: eng, eng-au, eng-gb, eng-us, fra, ita, deu, spa, por. </p>"
+          "documentation":"<p>The language of the audio in the source media. Elemental Inference uses this setting to optimize transcription accuracy. Specify the language using an ISO 639-2/T three-letter code, optionally with a region subtag. Supported values: </p> <ul> <li> <p>eng – English</p> </li> <li> <p>eng-au – English (Australia)</p> </li> <li> <p>eng-gb – English (United Kingdom)</p> </li> <li> <p>eng-us – English (United States)</p> </li> <li> <p>fra – French</p> </li> <li> <p>ita – Italian</p> </li> <li> <p>deu – German</p> </li> <li> <p>spa – Spanish</p> </li> <li> <p>por – Portuguese</p> </li> <li> <p>ara – Arabic</p> </li> </ul>"
         },
         "aspectRatio":{
           "shape":"AspectRatio",
@@ -3556,7 +3560,8 @@
         "ita",
         "deu",
         "spa",
-        "por"
+        "por",
+        "ara"
       ]
     },
     "Trigger":{

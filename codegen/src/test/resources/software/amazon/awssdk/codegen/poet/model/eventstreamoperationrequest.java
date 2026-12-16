@@ -73,7 +73,8 @@ public final class EventStreamOperationRequest extends JsonProtocolTestsRequest 
      */
     @Override
     public final String toString() {
-        return ToString.builder("EventStreamOperationRequest").build();
+        ToString toStringBuilder = ToString.builder("EventStreamOperationRequest");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

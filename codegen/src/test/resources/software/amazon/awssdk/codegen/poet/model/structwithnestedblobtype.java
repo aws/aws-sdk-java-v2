@@ -91,7 +91,10 @@ public final class StructWithNestedBlobType implements SdkPojo, Serializable,
             return false;
         }
         StructWithNestedBlobType other = (StructWithNestedBlobType) obj;
-        return Objects.equals(nestedBlob(), other.nestedBlob());
+        if (!Objects.equals(nestedBlob(), other.nestedBlob())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -100,7 +103,9 @@ public final class StructWithNestedBlobType implements SdkPojo, Serializable,
      */
     @Override
     public final String toString() {
-        return ToString.builder("StructWithNestedBlobType").add("NestedBlob", nestedBlob()).build();
+        ToString toStringBuilder = ToString.builder("StructWithNestedBlobType");
+        toStringBuilder.add("NestedBlob", nestedBlob());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

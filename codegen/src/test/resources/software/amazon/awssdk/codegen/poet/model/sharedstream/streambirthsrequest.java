@@ -71,7 +71,8 @@ public final class StreamBirthsRequest extends SharedEventStreamRequest implemen
      */
     @Override
     public final String toString() {
-        return ToString.builder("StreamBirthsRequest").build();
+        ToString toStringBuilder = ToString.builder("StreamBirthsRequest");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

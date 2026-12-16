@@ -162,10 +162,19 @@ public final class OperationWithDeprecatedMemberRequest extends JsonProtocolTest
             return false;
         }
         OperationWithDeprecatedMemberRequest other = (OperationWithDeprecatedMemberRequest) obj;
-        return Objects.equals(memberModeledAsDeprecated(), other.memberModeledAsDeprecated())
-               && Objects.equals(memberModifiedAsDeprecated(), other.memberModifiedAsDeprecated())
-               && Objects.equals(undeprecatedMember(), other.undeprecatedMember())
-               && Objects.equals(memberIgnoreDataTypeFailureHandling(), other.memberIgnoreDataTypeFailureHandling());
+        if (!Objects.equals(memberModeledAsDeprecated(), other.memberModeledAsDeprecated())) {
+            return false;
+        }
+        if (!Objects.equals(memberModifiedAsDeprecated(), other.memberModifiedAsDeprecated())) {
+            return false;
+        }
+        if (!Objects.equals(undeprecatedMember(), other.undeprecatedMember())) {
+            return false;
+        }
+        if (!Objects.equals(memberIgnoreDataTypeFailureHandling(), other.memberIgnoreDataTypeFailureHandling())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -174,10 +183,12 @@ public final class OperationWithDeprecatedMemberRequest extends JsonProtocolTest
      */
     @Override
     public final String toString() {
-        return ToString.builder("OperationWithDeprecatedMemberRequest")
-                       .add("MemberModeledAsDeprecated", memberModeledAsDeprecated())
-                       .add("MemberModifiedAsDeprecated", memberModifiedAsDeprecated()).add("UndeprecatedMember", undeprecatedMember())
-                       .add("MemberIgnoreDataTypeFailureHandling", memberIgnoreDataTypeFailureHandling()).build();
+        ToString toStringBuilder = ToString.builder("OperationWithDeprecatedMemberRequest");
+        toStringBuilder.add("MemberModeledAsDeprecated", memberModeledAsDeprecated());
+        toStringBuilder.add("MemberModifiedAsDeprecated", memberModifiedAsDeprecated());
+        toStringBuilder.add("UndeprecatedMember", undeprecatedMember());
+        toStringBuilder.add("MemberIgnoreDataTypeFailureHandling", memberIgnoreDataTypeFailureHandling());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
