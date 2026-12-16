@@ -31,8 +31,9 @@ import java.util.regex.Pattern;
  * <p>
  * An import is unused when its simple name (the part after the last {@code .}) does not appear as a whole word anywhere
  * in the file outside the import lines. Comments, Javadoc and string literals count, so an import whose name only
- * appears in a {@code {@link}} is kept. Wildcard imports are never removed. An import that appears more than once is
- * removed once.
+ * appears in a {@code {@link}} is kept. Wildcard imports are never removed. An import declared more than once is
+ * removed once. Only lines that start with {@code import} are import declarations, so import text inside a comment or
+ * string literal neither makes an import a duplicate nor is removed.
  */
 public class UnusedImportRemover implements CodeTransformer {
     private static final Pattern IMPORT_PATTERN = Pattern.compile("^import(?:\\s+)(?:static\\s+)?(.*)(?:\\s*);",
@@ -133,6 +134,6 @@ public class UnusedImportRemover implements CodeTransformer {
     }
 
     private String findSpecificImportRegex(String specificImport) {
-        return String.format("import(?:\\s+)(?:static )?(?:%s)(?:\\s*);", specificImport);
+        return String.format("(?m)^import(?:\\s+)(?:static )?(?:%s)(?:\\s*);", specificImport);
     }
 }

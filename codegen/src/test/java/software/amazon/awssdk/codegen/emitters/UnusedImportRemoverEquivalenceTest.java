@@ -38,8 +38,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Checks that {@link UnusedImportRemover} produces exactly the same output as its previous, regex-per-import
- * implementation, so that generated code does not change.
+ * Checks that {@link UnusedImportRemover} produces the same output as its previous, regex-per-import implementation,
+ * so that generated code does not change. The one intended difference: the previous implementation also matched
+ * import text inside comments and string literals, which could remove a real import. The tests for those cases
+ * assert the intended behavior and do not compare against the previous implementation.
  */
 class UnusedImportRemoverEquivalenceTest {
     private static final String INJECTED_IMPORTS =
@@ -123,11 +125,44 @@ class UnusedImportRemoverEquivalenceTest {
         assertThat(applyAndCheck(content)).isEqualTo(content);
     }
 
+    // The reference implementation counts import text anywhere in the file, so it removes the real import in the
+    // following cases. These tests assert the intended behavior and do not compare against the reference.
     @Test
-    void apply_whenImportTextAppearsInJavadoc_countsItAsDuplicate() {
+    void apply_whenImportTextAppearsInJavadoc_keepsImport() {
         String content = "package p;\n\nimport a.Foo;\n\n/** Use import a.Foo; to get it. */\nclass C { Foo f; }\n";
+        assertThat(remover.apply(content)).isEqualTo(content);
+    }
+
+    @Test
+    void apply_whenImportTextAppearsInLineComment_keepsImport() {
+        String content = "package p;\n\nimport a.Foo;\n\n// import a.Foo;\nclass C { Foo f; }\n";
+        assertThat(remover.apply(content)).isEqualTo(content);
+    }
+
+    @Test
+    void apply_whenImportTextAppearsInBlockComment_keepsImport() {
+        String content = "package p;\n\nimport a.Foo;\n\n/*\n * import a.Foo;\n */\nclass C { Foo f; }\n";
+        assertThat(remover.apply(content)).isEqualTo(content);
+    }
+
+    @Test
+    void apply_whenImportTextAppearsInStringLiteral_keepsImport() {
+        String content = "package p;\n\nimport a.Foo;\n\nclass C { Foo f; String s = \"import a.Foo;\"; }\n";
+        assertThat(remover.apply(content)).isEqualTo(content);
+    }
+
+    @Test
+    void apply_whenDuplicatedImportTextAppearsInFileHeader_removesImportAndKeepsHeader() {
+        String content = "/* import a.Foo; */\npackage p;\n\nimport a.Foo;\nimport a.Foo;\n\nclass C { Foo f; }\n";
+        assertThat(remover.apply(content))
+            .isEqualTo("/* import a.Foo; */\npackage p;\n\n\nimport a.Foo;\n\nclass C { Foo f; }\n");
+    }
+
+    @Test
+    void apply_whenDuplicatedImportTextAlsoInJavadoc_keepsOneCopy() {
+        String content = "package p;\n\nimport a.Foo;\nimport a.Foo;\n\n/** import a.Foo; */\nclass C { Foo f; }\n";
         assertThat(applyAndCheck(content))
-            .isEqualTo("package p;\n\n\n\n/** Use import a.Foo; to get it. */\nclass C { Foo f; }\n");
+            .isEqualTo("package p;\n\n\nimport a.Foo;\n\n/** import a.Foo; */\nclass C { Foo f; }\n");
     }
 
     @Test
