@@ -92,10 +92,6 @@ public class GeneratorPathProvider {
         return resourcesDirectory + "/" + Utils.packageToDirectory(model.getMetadata().getFullInternalEndpointRulesPackageName());
     }
 
-    public String getEndpointRulesTestDirectory() {
-        return testDirectory + "/" + Utils.packageToDirectory(model.getMetadata().getFullEndpointRulesPackageName());
-    }
-
     public String getAuthSchemeDirectory() {
         return sourceDirectory + "/" + Utils.packageToDirectory(model.getMetadata().getFullAuthSchemePackageName());
     }
