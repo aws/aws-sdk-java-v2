@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.awscore.client.builder;
 
+import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_RETRY_CONFIGURATOR;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_RETRY_MODE;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_RETRY_STRATEGY;
@@ -47,6 +48,7 @@ import software.amazon.awssdk.awscore.internal.defaultsmode.DefaultsModeResolver
 import software.amazon.awssdk.awscore.retry.AwsRetryPolicy;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.ClientEndpointProvider;
+import software.amazon.awssdk.core.SdkSystemSetting;
 import software.amazon.awssdk.core.client.builder.SdkDefaultClientBuilder;
 import software.amazon.awssdk.core.client.config.SdkAdvancedClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
@@ -64,6 +66,8 @@ import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
 import software.amazon.awssdk.identity.spi.IdentityProviders;
 import software.amazon.awssdk.profiles.ProfileFile;
+import software.amazon.awssdk.profiles.ProfileFileSystemSetting;
+import software.amazon.awssdk.profiles.ProfileProperty;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.regions.ServiceMetadataAdvancedOption;
 import software.amazon.awssdk.regions.providers.DefaultAwsRegionProviderChain;
@@ -188,6 +192,8 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
                             .lazyOptionIfAbsent(AwsClientOption.FIPS_ENDPOINT_ENABLED, this::resolveFipsEndpointEnabled)
                             .lazyOption(AwsClientOption.DEFAULTS_MODE, this::resolveDefaultsMode)
                             .lazyOptionIfAbsent(SdkClientOption.DEFAULT_RETRY_MODE, this::resolveDefaultRetryMode)
+                            .lazyOptionIfAbsent(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED,
+                                                this::resolveClockSkewCorrectionEnabled)
                             .lazyOption(ServiceMetadataAdvancedOption.DEFAULT_S3_US_EAST_1_REGIONAL_ENDPOINT,
                                         this::resolveDefaultS3UsEast1RegionalEndpoint)
                             .lazyOptionIfAbsent(AwsClientOption.CREDENTIALS_IDENTITY_PROVIDER,
@@ -450,6 +456,30 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
                                   .build()
                                   .isFipsEnabled()
                                   .orElse(null);
+    }
+
+    private Boolean resolveClockSkewCorrectionEnabled(LazyValueSource config) {
+        Boolean configured = config.get(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED);
+        if (configured != null) {
+            return configured;
+        }
+
+        Optional<Boolean> systemSetting = SdkSystemSetting.AWS_DISABLE_CLOCK_SKEW_CORRECTION.getBooleanValue();
+        if (systemSetting.isPresent()) {
+            return !systemSetting.get();
+        }
+
+        Supplier<ProfileFile> profileFile = config.get(SdkClientOption.PROFILE_FILE_SUPPLIER);
+        String profileName = config.get(SdkClientOption.PROFILE_NAME);
+        if (profileName == null) {
+            profileName = ProfileFileSystemSetting.AWS_PROFILE.getStringValueOrThrow();
+        }
+
+        return profileFile.get()
+                          .profile(profileName)
+                          .flatMap(p -> p.booleanProperty(ProfileProperty.DISABLE_CLOCK_SKEW_CORRECTION))
+                          .map(disabled -> !disabled)
+                          .orElse(true);
     }
 
     /**

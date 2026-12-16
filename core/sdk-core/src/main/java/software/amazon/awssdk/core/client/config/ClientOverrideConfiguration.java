@@ -20,7 +20,9 @@ import static java.util.Collections.emptyMap;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.ADDITIONAL_HTTP_HEADERS;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.API_CALL_ATTEMPT_TIMEOUT;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.API_CALL_TIMEOUT;
+import static software.amazon.awssdk.core.client.config.SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.COMPRESSION_CONFIGURATION;
+import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_COMPRESSION_CONFIGURATION;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_RETRY_CONFIGURATOR;
 import static software.amazon.awssdk.core.client.config.SdkClientOption.CONFIGURED_RETRY_MODE;
@@ -116,6 +118,7 @@ public final class ClientOverrideConfiguration
         options.add(RETRY_STRATEGY);
         options.add(API_CALL_TIMEOUT);
         options.add(API_CALL_ATTEMPT_TIMEOUT);
+        options.add(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED);
         options.add(PROFILE_FILE_SUPPLIER);
         options.add(PROFILE_NAME);
         options.add(CONFIGURED_RETRY_STRATEGY);
@@ -125,6 +128,7 @@ public final class ClientOverrideConfiguration
         CLIENT_OVERRIDE_OPTIONS = Collections.unmodifiableSet(options);
 
         Set<ClientOption<?>> resolvedOptions = new HashSet<>();
+        resolvedOptions.add(CLOCK_SKEW_CORRECTION_ENABLED);
         resolvedOptions.add(COMPRESSION_CONFIGURATION);
         resolvedOptions.add(SCHEDULED_EXECUTOR_SERVICE);
         RESOLVED_OPTIONS = Collections.unmodifiableSet(resolvedOptions);
@@ -325,6 +329,20 @@ public final class ClientOverrideConfiguration
     }
 
     /**
+     * Returns whether the SDK adjusts request signing time when the client and service clocks differ.
+     *
+     * @return The configured or resolved value, or empty if neither is available.
+     * @see Builder#clockSkewCorrectionEnabled(Boolean)
+     */
+    public Optional<Boolean> clockSkewCorrectionEnabled() {
+        Boolean resolved = resolvedConfig.option(CLOCK_SKEW_CORRECTION_ENABLED);
+        if (resolved != null) {
+            return Optional.of(resolved);
+        }
+        return Optional.ofNullable(config.option(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED));
+    }
+
+    /**
      * The profile file supplier that should be used by default for all profile-based configuration in the SDK client.
      *
      * @see Builder#defaultProfileFileSupplier(Supplier)
@@ -402,6 +420,7 @@ public final class ClientOverrideConfiguration
                        .add("retryStrategy", retryStrategy().orElse(null))
                        .add("apiCallTimeout", apiCallTimeout().orElse(null))
                        .add("apiCallAttemptTimeout", apiCallAttemptTimeout().orElse(null))
+                       .add("clockSkewCorrectionEnabled", clockSkewCorrectionEnabled().orElse(null))
                        .add("executionInterceptors", executionInterceptors())
                        .add("profileFileSupplier", defaultProfileFileSupplier().orElse(null))
                        .add("profileFile", defaultProfileFile().orElse(null))
@@ -667,6 +686,23 @@ public final class ClientOverrideConfiguration
         Builder apiCallAttemptTimeout(Duration apiCallAttemptTimeout);
 
         Duration apiCallAttemptTimeout();
+
+        /**
+         * Configures whether the SDK adjusts request signing time when the client and service clocks differ. Disabling this can
+         * cause timestamp-signed requests to fail when the clocks differ beyond the service's accepted tolerance. Passing
+         * {@code null} clears the configured value. Clock skew correction is enabled by default.
+         *
+         * @param clockSkewCorrectionEnabled Whether clock skew correction is enabled.
+         * @return This object for method chaining.
+         */
+        Builder clockSkewCorrectionEnabled(Boolean clockSkewCorrectionEnabled);
+
+        /**
+         * Returns whether the SDK adjusts request signing time when the client and service clocks differ.
+         *
+         * @return The configured or resolved value, or null if neither is available.
+         */
+        Boolean clockSkewCorrectionEnabled();
 
         /**
          * Configure a {@link ProfileFileSupplier} that should be used by default for all profile-based configuration in the SDK
@@ -1013,6 +1049,26 @@ public final class ClientOverrideConfiguration
         @Override
         public Duration apiCallAttemptTimeout() {
             return config.option(API_CALL_ATTEMPT_TIMEOUT);
+        }
+
+        @Override
+        public Builder clockSkewCorrectionEnabled(Boolean clockSkewCorrectionEnabled) {
+            resolvedConfig.option(CLOCK_SKEW_CORRECTION_ENABLED, null);
+            config.option(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED, clockSkewCorrectionEnabled);
+            return this;
+        }
+
+        public void setClockSkewCorrectionEnabled(Boolean clockSkewCorrectionEnabled) {
+            clockSkewCorrectionEnabled(clockSkewCorrectionEnabled);
+        }
+
+        @Override
+        public Boolean clockSkewCorrectionEnabled() {
+            Boolean resolved = resolvedConfig.option(CLOCK_SKEW_CORRECTION_ENABLED);
+            if (resolved != null) {
+                return resolved;
+            }
+            return config.option(CONFIGURED_CLOCK_SKEW_CORRECTION_ENABLED);
         }
 
         @Override

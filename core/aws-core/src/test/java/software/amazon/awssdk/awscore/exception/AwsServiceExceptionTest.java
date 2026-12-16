@@ -18,7 +18,6 @@ package software.amazon.awssdk.awscore.exception;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,36 +25,75 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import software.amazon.awssdk.http.SdkHttpFullResponse;
-import software.amazon.awssdk.http.SdkHttpResponse;
-import software.amazon.awssdk.utils.DateUtils;
 
 public class AwsServiceExceptionTest {
-    private static final int SKEWED_SECONDS = 60 * 60;
+    private static final Duration SKEW_ABOVE_THRESHOLD = Duration.ofMinutes(5);
 
-    private Instant unskewedDate = Instant.now();
-    private Instant futureSkewedDate = unskewedDate.plusSeconds(SKEWED_SECONDS);
-    private Instant pastSkewedDate = unskewedDate.minusSeconds(SKEWED_SECONDS);
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "InvalidSignatureException",
+        "SignatureDoesNotMatch",
+        "AuthFailure",
+        "RequestTimeTooSkewed",
+        "AccessDeniedException"
+    })
+    void isClockSkewException_whenRecognizedCodeAndSkewExceedsThreshold_returnsTrue(String errorCode) {
+        assertThat(exception(SKEW_ABOVE_THRESHOLD, errorCode, 400).isClockSkewException()).isTrue();
+    }
 
-    @Test
-    public void nonSkewErrorsAreIdentifiedCorrectly() {
-        assertNotSkewed(0, "", 401, unskewedDate);
-        assertNotSkewed(0, "", 403, unskewedDate);
-        assertNotSkewed(0, "SignatureDoesNotMatch", 404, unskewedDate);
-        assertNotSkewed(-SKEWED_SECONDS, "", 403, futureSkewedDate);
-        assertNotSkewed(SKEWED_SECONDS, "", 403, pastSkewedDate);
-        assertNotSkewed(0, "", 404, futureSkewedDate);
-        assertNotSkewed(0, "", 404, pastSkewedDate);
+    @ParameterizedTest
+    @ValueSource(longs = {-5, 5})
+    void isClockSkewException_whenPositiveOrNegativeSkewExceedsThreshold_returnsTrue(long skewMinutes) {
+        AwsServiceException exception =
+            exception(Duration.ofMinutes(skewMinutes), "InvalidSignatureException", 400);
+
+        assertThat(exception.isClockSkewException()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OtherError", "RequestExpired", "RequestInTheFuture"})
+    void isClockSkewException_whenCodeIsNotRecognized_returnsFalse(String errorCode) {
+        assertThat(exception(SKEW_ABOVE_THRESHOLD, errorCode, 400).isClockSkewException()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void isClockSkewException_whenOnlyStatusCodeMatchesOldRules_returnsFalse(int statusCode) {
+        assertThat(exception(SKEW_ABOVE_THRESHOLD, "OtherError", statusCode).isClockSkewException()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-4, 4})
+    void isClockSkewException_whenSkewEqualsThreshold_returnsFalse(long skewMinutes) {
+        AwsServiceException exception =
+            exception(Duration.ofMinutes(skewMinutes), "InvalidSignatureException", 400);
+
+        assertThat(exception.isClockSkewException()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-3, 0, 3})
+    void isClockSkewException_whenSkewIsBelowThreshold_returnsFalse(long skewMinutes) {
+        AwsServiceException exception =
+            exception(Duration.ofMinutes(skewMinutes), "InvalidSignatureException", 400);
+
+        assertThat(exception.isClockSkewException()).isFalse();
     }
 
     @Test
-    public void skewErrorsAreIdentifiedCorrectly() {
-        assertSkewed(0, "RequestTimeTooSkewed", 404, unskewedDate);
-        assertSkewed(0, "", 403, futureSkewedDate);
-        assertSkewed(0, "", 401, futureSkewedDate);
-        assertSkewed(0, "", 403, pastSkewedDate);
-        assertSkewed(-SKEWED_SECONDS, "", 403, unskewedDate);
-        assertSkewed(SKEWED_SECONDS, "", 403, unskewedDate);
+    void isClockSkewException_whenResponseSkewIsMissing_returnsFalse() {
+        assertThat(exception(null, "RequestTimeTooSkewed", 400).isClockSkewException()).isFalse();
+    }
+
+    @Test
+    void toBuilder_preservesClockSkew() {
+        AwsServiceException original =
+            exception(SKEW_ABOVE_THRESHOLD, "InvalidSignatureException", 400);
+
+        AwsServiceException copy = original.toBuilder().numAttempts(2).build();
+
+        assertThat(copy.toBuilder().clockSkew()).isEqualTo(SKEW_ABOVE_THRESHOLD);
+        assertThat(copy.isClockSkewException()).isTrue();
     }
 
     @Test
@@ -234,42 +272,14 @@ public class AwsServiceExceptionTest {
         assertThat(e.isAuthenticationError()).isFalse();
     }
 
-    public void assertSkewed(int clientSideTimeOffset,
-                             String errorCode,
-                             int statusCode,
-                             Instant serverDate) {
-        AwsServiceException exception = exception(clientSideTimeOffset, errorCode, statusCode,
-                                                  DateUtils.formatRfc822Date(serverDate));
-        assertThat(exception.isClockSkewException()).isTrue();
-    }
-
-    public void assertNotSkewed(int clientSideTimeOffset,
-                                String errorCode,
-                                int statusCode,
-                                Instant serverDate) {
-        AwsServiceException exception = exception(clientSideTimeOffset, errorCode, statusCode,
-                                                  DateUtils.formatRfc822Date(serverDate));
-        assertThat(exception.isClockSkewException()).isFalse();
-    }
-
-    private AwsServiceException exception(int clientSideTimeOffset, String errorCode, int statusCode, String serverDate) {
-        SdkHttpResponse httpResponse =
-            SdkHttpFullResponse.builder()
-                               .statusCode(statusCode)
-                               .applyMutation(r -> {
-                                   if (serverDate != null) {
-                                       r.putHeader("Date", serverDate);
-                                   }
-                               })
-                               .build();
+    private AwsServiceException exception(Duration clockSkew, String errorCode, int statusCode) {
         AwsErrorDetails errorDetails =
             AwsErrorDetails.builder()
                            .errorCode(errorCode)
-                           .sdkHttpResponse(httpResponse)
                            .build();
 
         return AwsServiceException.builder()
-                                  .clockSkew(Duration.ofSeconds(clientSideTimeOffset))
+                                  .clockSkew(clockSkew)
                                   .awsErrorDetails(errorDetails)
                                   .statusCode(statusCode)
                                   .build();

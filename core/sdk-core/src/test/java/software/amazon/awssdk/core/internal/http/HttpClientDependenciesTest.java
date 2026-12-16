@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.SdkGlobalTime;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
+import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
@@ -225,9 +226,44 @@ class HttpClientDependenciesTest {
         assertThat(SdkGlobalTime.getGlobalTimeOffset()).isEqualTo(120);
     }
 
+    @Test
+    void correctionDisabled_ignoresGlobalOperationAndResponseOffsets() {
+        SdkGlobalTime.setGlobalTimeOffset(120);
+        HttpClientDependencies dependencies = dependencies(false);
+        ExecutionAttributes attributes =
+            new ExecutionAttributes()
+                .putAttribute(SdkExecutionAttribute.TIME_OFFSET, 60)
+                .putAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, Duration.ofSeconds(60))
+                .putAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW, Duration.ofSeconds(60));
+
+        assertThat(dependencies.clockSkewCorrectionEnabled()).isFalse();
+        assertThat(dependencies.timeOffset()).isZero();
+        assertThat(dependencies.seedAttemptTimeOffset(attributes)).isZero();
+
+        dependencies.updateTimeOffset(Duration.ofMinutes(3));
+        dependencies.updateClockSkew(responseWithDate("Thu, 01 Jan 2026 00:00:00 GMT"),
+                                     REQUEST_SENT_TIME,
+                                     RESPONSE_RECEIVED_TIME,
+                                     attributes);
+
+        assertThat(dependencies.timeOffset()).isZero();
+        assertThat(attributes.getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW)).isNull();
+        assertThat(attributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET))
+            .isEqualTo(Duration.ofSeconds(60));
+        assertThat(attributes.getAttribute(SdkExecutionAttribute.TIME_OFFSET)).isEqualTo(60);
+    }
+
     private HttpClientDependencies dependencies() {
+        return dependencies(null);
+    }
+
+    private HttpClientDependencies dependencies(Boolean clockSkewCorrectionEnabled) {
         return HttpClientDependencies.builder()
-                                     .clientConfiguration(SdkClientConfiguration.builder().build())
+                                     .clientConfiguration(
+                                         SdkClientConfiguration.builder()
+                                                               .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED,
+                                                                       clockSkewCorrectionEnabled)
+                                                               .build())
                                      .build();
     }
 

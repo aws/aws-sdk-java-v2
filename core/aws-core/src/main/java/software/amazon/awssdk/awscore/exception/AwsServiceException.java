@@ -16,16 +16,12 @@
 package software.amazon.awssdk.awscore.exception;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Optional;
 import java.util.StringJoiner;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.awscore.internal.AwsErrorCode;
-import software.amazon.awssdk.awscore.internal.AwsStatusCode;
 import software.amazon.awssdk.core.exception.SdkDiagnostics;
 import software.amazon.awssdk.core.exception.SdkServiceException;
-import software.amazon.awssdk.core.retry.ClockSkew;
-import software.amazon.awssdk.http.SdkHttpResponse;
 
 /**
  * Extension of {@link SdkServiceException} that represents an error response returned
@@ -40,6 +36,8 @@ import software.amazon.awssdk.http.SdkHttpResponse;
  */
 @SdkPublicApi
 public class AwsServiceException extends SdkServiceException {
+
+    private static final Duration CLOCK_SKEW_RETRY_THRESHOLD = Duration.ofMinutes(4);
 
     private AwsErrorDetails awsErrorDetails;
     private Duration clockSkew;
@@ -104,21 +102,12 @@ public class AwsServiceException extends SdkServiceException {
             return false;
         }
 
-        if (AwsErrorCode.isDefiniteClockSkewErrorCode(awsErrorDetails.errorCode())) {
-            return true;
-        }
-
-        SdkHttpResponse sdkHttpResponse = awsErrorDetails.sdkHttpResponse();
-
-        if (clockSkew == null || sdkHttpResponse == null) {
+        if (clockSkew == null || !AwsErrorCode.isClockSkewErrorCode(awsErrorDetails.errorCode())) {
             return false;
         }
 
-        boolean isPossibleClockSkewError = AwsErrorCode.isPossibleClockSkewErrorCode(awsErrorDetails.errorCode()) ||
-                                           AwsStatusCode.isPossibleClockSkewStatusCode(statusCode());
-
-        return isPossibleClockSkewError && ClockSkew.isClockSkewed(Instant.now().minus(clockSkew),
-                                                                   ClockSkew.getServerTime(sdkHttpResponse).orElse(null));
+        return clockSkew.compareTo(CLOCK_SKEW_RETRY_THRESHOLD) > 0 ||
+               clockSkew.compareTo(CLOCK_SKEW_RETRY_THRESHOLD.negated()) < 0;
     }
 
     /**
@@ -235,6 +224,7 @@ public class AwsServiceException extends SdkServiceException {
         protected BuilderImpl(AwsServiceException ex) {
             super(ex);
             this.awsErrorDetails = ex.awsErrorDetails();
+            this.clockSkew = ex.clockSkew;
         }
 
         @Override

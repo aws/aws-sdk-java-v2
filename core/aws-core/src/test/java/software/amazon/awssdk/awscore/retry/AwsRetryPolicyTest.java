@@ -14,16 +14,17 @@
  */
 package software.amazon.awssdk.awscore.retry;
 
-import static java.time.temporal.ChronoUnit.HOURS;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static software.amazon.awssdk.awscore.retry.AwsRetryPolicy.defaultRetryCondition;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.awscore.exception.TestModeledException;
@@ -32,8 +33,6 @@ import software.amazon.awssdk.core.exception.NonRetryableException;
 import software.amazon.awssdk.core.exception.RetryableException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
-import software.amazon.awssdk.http.SdkHttpFullResponse;
-import software.amazon.awssdk.utils.DateUtils;
 
 public class AwsRetryPolicyTest {
 
@@ -83,10 +82,27 @@ public class AwsRetryPolicyTest {
         assertTrue(shouldRetry(applyStatusCode(429)));
     }
 
+    @ParameterizedTest
+    @MethodSource("clockSkewErrorCodes")
+    void retriesOnClockSkewErrors(String errorCode) {
+        assertTrue(shouldRetry(applyErrorCode(errorCode, Duration.ofMinutes(5))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("clockSkewsAtOrBelowThreshold")
+    void doesNotRetryClockSkewAtOrBelowThreshold(Duration clockSkew) {
+        assertFalse(shouldRetry(applyErrorCode("InvalidSignatureException", clockSkew)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("clockSkewsAboveThreshold")
+    void retriesClockSkewAboveThreshold(Duration clockSkew) {
+        assertTrue(shouldRetry(applyErrorCode("InvalidSignatureException", clockSkew)));
+    }
+
     @Test
-    public void retriesOnClockSkewErrors() {
-        assertTrue(shouldRetry(applyErrorCode("RequestTimeTooSkewed")));
-        assertTrue(shouldRetry(applyErrorCode("AuthFailure", Duration.ZERO, Instant.now().minus(1, HOURS))));
+    void doesNotRetryClockSkewErrorWithoutResponseSkew() {
+        assertFalse(shouldRetry(applyErrorCode("RequestTimeTooSkewed", null)));
     }
 
     @Test
@@ -165,14 +181,9 @@ public class AwsRetryPolicyTest {
         return b -> b.exception(exception.build());
     }
 
-    private Consumer<RetryPolicyContext.Builder> applyErrorCode(String errorCode, Duration clockSkew, Instant dateHeader) {
-        SdkHttpFullResponse response = SdkHttpFullResponse.builder()
-                                                          .putHeader("Date", DateUtils.formatRfc822Date(dateHeader))
-                                                          .build();
-
+    private Consumer<RetryPolicyContext.Builder> applyErrorCode(String errorCode, Duration clockSkew) {
         AwsErrorDetails errorDetails = AwsErrorDetails.builder()
                                                       .errorCode(errorCode)
-                                                      .sdkHttpResponse(response)
                                                       .build();
 
         AwsServiceException.Builder exception = AwsServiceException.builder()
@@ -180,6 +191,25 @@ public class AwsRetryPolicyTest {
                                                                    .awsErrorDetails(errorDetails)
                                                                    .clockSkew(clockSkew);
         return b -> b.exception(exception.build());
+    }
+
+    private static Stream<String> clockSkewErrorCodes() {
+        return Stream.of("InvalidSignatureException",
+                         "SignatureDoesNotMatch",
+                         "AuthFailure",
+                         "RequestTimeTooSkewed",
+                         "AccessDeniedException");
+    }
+
+    private static Stream<Duration> clockSkewsAtOrBelowThreshold() {
+        Duration threshold = Duration.ofMinutes(4);
+        return Stream.of(threshold.negated(), Duration.ofMinutes(-3), Duration.ZERO,
+                         Duration.ofMinutes(3), threshold);
+    }
+
+    private static Stream<Duration> clockSkewsAboveThreshold() {
+        Duration aboveThreshold = Duration.ofMinutes(4).plusNanos(1);
+        return Stream.of(aboveThreshold.negated(), aboveThreshold);
     }
 
     private Consumer<RetryPolicyContext.Builder> applyStatusCode(Integer statusCode) {
