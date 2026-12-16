@@ -20,6 +20,8 @@ import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUt
 import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.operationExpression;
 import static software.amazon.awssdk.utils.CollectionUtils.filterMap;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -27,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClientExtension;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
@@ -51,6 +54,7 @@ import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.UpdateItemResponse;
 import software.amazon.awssdk.utils.CollectionUtils;
 import software.amazon.awssdk.utils.Either;
+import software.amazon.awssdk.utils.Validate;
 
 @SdkInternalApi
 public class UpdateItemOperation<T>
@@ -58,6 +62,8 @@ public class UpdateItemOperation<T>
                TransactableWriteOperation<T> {
     
     public static final String NESTED_OBJECT_UPDATE = "_NESTED_ATTR_UPDATE_";
+    private static final Pattern NESTED_OBJECT_UPDATE_PATTERN = Pattern.compile(NESTED_OBJECT_UPDATE);
+
     private final Either<UpdateItemEnhancedRequest<T>, TransactUpdateItemEnhancedRequest<T>> request;
 
     private UpdateItemOperation(UpdateItemEnhancedRequest<T> request) {
@@ -181,7 +187,9 @@ public class UpdateItemOperation<T>
             Map<String, AttributeValue> itemToMapMutable = new HashMap<>(itemToMap);
             nestedAttributes.forEach((key, value) -> {
                 itemToMapMutable.remove(key);
-                nestedItemToMap(itemToMapMutable, key, value);
+                List<String> attributePath = new ArrayList<>();
+                attributePath.add(key);
+                nestedItemToMap(itemToMapMutable, attributePath, value);
             });
             return itemToMapMutable;
         }
@@ -189,21 +197,29 @@ public class UpdateItemOperation<T>
         return itemToMap;
     }
     
-    private Map<String, AttributeValue> nestedItemToMap(Map<String, AttributeValue> itemToMap,
-                                 String key,
+    private void nestedItemToMap(Map<String, AttributeValue> itemToMap,
+                                 List<String> attributePath,
                                  AttributeValue attributeValue) {
         attributeValue.m().forEach((mapKey, mapValue) -> {
             validateAttributeName(mapKey);
             if (attributeValueNonNullOrShouldWriteNull(mapValue)) {
-                String nestedAttributeKey = key + NESTED_OBJECT_UPDATE + mapKey;
+                attributePath.add(mapKey);
                 if (mapValue.hasM()) {
-                    nestedItemToMap(itemToMap, nestedAttributeKey, mapValue);
+                    nestedItemToMap(itemToMap, attributePath, mapValue);
                 } else {
-                    itemToMap.put(nestedAttributeKey, mapValue);
+                    itemToMap.put(flattenAttributePath(attributePath), mapValue);
                 }
+                attributePath.remove(attributePath.size() - 1);
             }
         });
-        return itemToMap;
+    }
+
+    private static String flattenAttributePath(List<String> attributePath) {
+        String key = String.join(NESTED_OBJECT_UPDATE, attributePath);
+        Validate.isTrue(attributePath.equals(Arrays.asList(NESTED_OBJECT_UPDATE_PATTERN.split(key, -1))),
+                        "Attribute path %s overlaps the reserved marker '%s'. Rename the overlapping attribute or map key.",
+                        attributePath, NESTED_OBJECT_UPDATE);
+        return key;
     }
 
     private boolean isNotEmptyMap(Map<String, AttributeValue> map) {
