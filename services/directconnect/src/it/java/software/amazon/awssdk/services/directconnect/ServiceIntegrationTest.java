@@ -21,10 +21,14 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
+import java.time.Clock;
+import java.time.Duration;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import software.amazon.awssdk.core.SdkGlobalTime;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.directconnect.model.CreateConnectionRequest;
 import software.amazon.awssdk.services.directconnect.model.CreateConnectionResponse;
 import software.amazon.awssdk.services.directconnect.model.DeleteConnectionRequest;
@@ -98,20 +102,24 @@ public class ServiceIntegrationTest extends IntegrationTestBase {
         assertEquals(EXPECTED_CONNECTION_STATUS, describeConnectionsResult.connections().get(0).connectionStateAsString());
     }
 
-    /**
-     * In the following test, we purposely setting the time offset to trigger a clock skew error.
-     * The time offset must be fixed and then we validate the global value for time offset has been
-     * update.
-     */
     @Test
+    @SuppressWarnings("deprecation")
     public void testClockSkew() {
-        SdkGlobalTime.setGlobalTimeOffset(3600);
-        DirectConnectClient clockSkewClient = DirectConnectClient.builder()
-                .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN)
-                .build();
+        int globalTimeOffset = SdkGlobalTime.getGlobalTimeOffset();
+        Clock skewedClock = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
+        try (DirectConnectClient clockSkewClient = DirectConnectClient.builder()
+                                                                      .region(Region.US_WEST_1)
+                                                                      .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN)
+                                                                      .overrideConfiguration(c -> c.putAdvancedOption(
+                                                                          SdkInternalTestAdvancedClientOption.CLIENT_CLOCK,
+                                                                          skewedClock))
+                                                                      .build()) {
+            clockSkewClient.describeConnections(DescribeConnectionsRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
 
-        clockSkewClient.describeConnections(DescribeConnectionsRequest.builder().build());
-        assertTrue(SdkGlobalTime.getGlobalTimeOffset() < 60);
+            clockSkewClient.describeConnections(DescribeConnectionsRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+        }
     }
 
 }

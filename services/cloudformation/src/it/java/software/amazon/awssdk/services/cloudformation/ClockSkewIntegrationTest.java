@@ -15,25 +15,34 @@
 
 package software.amazon.awssdk.services.cloudformation;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 
+import java.time.Clock;
+import java.time.Duration;
 import org.junit.Test;
 import software.amazon.awssdk.core.SdkGlobalTime;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.cloudformation.model.DescribeStacksRequest;
 
 public class ClockSkewIntegrationTest extends CloudFormationIntegrationTestBase {
-    /**
-     * In the following test, we purposely setting the time offset to trigger a clock skew error.
-     * The time offset must be fixed and then we validate the global value for time offset has been
-     * update.
-     */
     @Test
+    @SuppressWarnings("deprecation")
     public void testClockSkew() {
-        SdkGlobalTime.setGlobalTimeOffset(3600);
-        // Need to create a new client to have the time offset take affect
-        CloudFormationClient clockSkewClient = CloudFormationClient.builder()
-                                                                   .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN).build();
-        clockSkewClient.describeStacks(DescribeStacksRequest.builder().build());
-        assertTrue(SdkGlobalTime.getGlobalTimeOffset() < 60);
+        int globalTimeOffset = SdkGlobalTime.getGlobalTimeOffset();
+        Clock skewedClock = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
+        try (CloudFormationClient clockSkewClient = CloudFormationClient.builder()
+                                                                        .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN)
+                                                                        .region(Region.AP_NORTHEAST_1)
+                                                                        .overrideConfiguration(c -> c.putAdvancedOption(
+                                                                            SdkInternalTestAdvancedClientOption.CLIENT_CLOCK,
+                                                                            skewedClock))
+                                                                        .build()) {
+            clockSkewClient.describeStacks(DescribeStacksRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+
+            clockSkewClient.describeStacks(DescribeStacksRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+        }
     }
 }

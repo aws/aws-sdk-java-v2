@@ -20,6 +20,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.AfterClass;
@@ -28,6 +30,7 @@ import org.junit.Test;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.SdkGlobalTime;
 import software.amazon.awssdk.core.exception.SdkServiceException;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.route53.model.Change;
 import software.amazon.awssdk.services.route53.model.ChangeAction;
@@ -288,19 +291,23 @@ public class Route53IntegrationTest extends AwsIntegrationTestBase {
         assertEquals(IP_ADDRESS, healthCheck.healthCheckConfig().ipAddress());
     }
 
-    /**
-     * In the following test, we purposely setting the time offset to trigger a clock skew error.
-     * The time offset must be fixed and then we validate the global value for time offset has been
-     * update.
-     */
     @Test
+    @SuppressWarnings("deprecation")
     public void testClockSkew() throws SdkServiceException {
-        SdkGlobalTime.setGlobalTimeOffset(3600);
-        Route53Client clockSkewClient = Route53Client.builder()
-                .region(Region.AWS_GLOBAL)
-                .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN)
-                .build();
-        clockSkewClient.listHostedZones(ListHostedZonesRequest.builder().build());
-        assertTrue("Clockskew is fixed!", SdkGlobalTime.getGlobalTimeOffset() < 60);
+        int globalTimeOffset = SdkGlobalTime.getGlobalTimeOffset();
+        Clock skewedClock = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
+        try (Route53Client clockSkewClient = Route53Client.builder()
+                                                          .region(Region.AWS_GLOBAL)
+                                                          .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN)
+                                                          .overrideConfiguration(c -> c.putAdvancedOption(
+                                                              SdkInternalTestAdvancedClientOption.CLIENT_CLOCK,
+                                                              skewedClock))
+                                                          .build()) {
+            clockSkewClient.listHostedZones(ListHostedZonesRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+
+            clockSkewClient.listHostedZones(ListHostedZonesRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+        }
     }
 }

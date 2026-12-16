@@ -15,12 +15,15 @@
 
 package software.amazon.awssdk.services.autoscaling;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.SdkGlobalTime;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.autoscaling.model.DescribePoliciesRequest;
 
@@ -50,14 +53,23 @@ public class AutoScalingIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     public void testClockSkewAs() {
-        SdkGlobalTime.setGlobalTimeOffset(3600);
-        AutoScalingClient clockSkewClient = AutoScalingClient.builder()
-                                                             .region(Region.US_EAST_1)
-                                                             .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN)
-                                                             .build();
-        clockSkewClient.describePolicies(DescribePoliciesRequest.builder().build());
-        assertTrue(SdkGlobalTime.getGlobalTimeOffset() < 60);
+        int globalTimeOffset = SdkGlobalTime.getGlobalTimeOffset();
+        Clock skewedClock = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
+        try (AutoScalingClient clockSkewClient = AutoScalingClient.builder()
+                                                                  .region(Region.US_EAST_1)
+                                                                  .credentialsProvider(CREDENTIALS_PROVIDER_CHAIN)
+                                                                  .overrideConfiguration(c -> c.putAdvancedOption(
+                                                                      SdkInternalTestAdvancedClientOption.CLIENT_CLOCK,
+                                                                      skewedClock))
+                                                                  .build()) {
+            clockSkewClient.describePolicies(DescribePoliciesRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+
+            clockSkewClient.describePolicies(DescribePoliciesRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+        }
     }
 }
 
