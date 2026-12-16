@@ -121,12 +121,12 @@ public class NestedRecordUtilsTest {
     }
 
     @Test
-    public void getTableSchemaForListElement_withNullConverter_returnsNull() {
+    public void getTableSchemaForListElement_withNullConverter_throwsIllegalArgumentException() {
         when(mockSchema.converterForAttribute("nonExistentAttribute")).thenReturn(null);
 
-        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(mockSchema, "nonExistentAttribute");
-
-        assertThat(result).isNull();
+        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(mockSchema, "nonExistentAttribute"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("No converter found for attribute: nonExistentAttribute");
     }
 
     @Test
@@ -139,25 +139,25 @@ public class NestedRecordUtilsTest {
     }
 
     @Test
-    public void getTableSchemaForListElement_withEmptyRawClassParameters_returnsNull() {
+    public void getTableSchemaForListElement_withEmptyRawClassParameters_throwsIllegalArgumentException() {
         when(mockSchema.converterForAttribute("emptyParamsAttribute")).thenReturn(mockAttributeConverter);
         when(mockAttributeConverter.type()).thenReturn(mockEnhancedType);
         when(mockEnhancedType.rawClassParameters()).thenReturn(Collections.emptyList());
 
-        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(mockSchema, "emptyParamsAttribute");
-
-        assertThat(result).isNull();
+        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(mockSchema, "emptyParamsAttribute"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("No type parameters found for list attribute: emptyParamsAttribute");
     }
 
     @Test
-    public void getTableSchemaForListElement_withNullRawClassParameters_returnsNull() {
+    public void getTableSchemaForListElement_withNullRawClassParameters_throwsIllegalArgumentException() {
         when(mockSchema.converterForAttribute("nullParamsAttribute")).thenReturn(mockAttributeConverter);
         when(mockAttributeConverter.type()).thenReturn(mockEnhancedType);
         when(mockEnhancedType.rawClassParameters()).thenReturn(null);
 
-        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(mockSchema, "nullParamsAttribute");
-
-        assertThat(result).isNull();
+        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(mockSchema, "nullParamsAttribute"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("No type parameters found for list attribute: nullParamsAttribute");
     }
 
     @Test
@@ -497,17 +497,13 @@ public class NestedRecordUtilsTest {
     }
 
     @Test
-    public void getTableSchemaForListElement_withDelimitedPathAndUnresolvableFinalSegment_returnsNull() {
-        // listElementSchemaForDelimitedKey must return null instead of throwing
-        // when the final path segment cannot be resolved.
+    public void getTableSchemaForListElement_withUnresolvableFinalSegment_throwsIllegalArgumentException() {
         TableSchema<Record> rootSchema = TableSchema.fromBean(Record.class);
-
-        // "nestedItem" resolves to Record schema, but "nonExistentList" is not on Record
         String key = "nestedItem" + NESTED_OBJECT_UPDATE + "nonExistentList";
 
-        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(rootSchema, key);
-
-        assertThat(result).isNull();
+        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(rootSchema, key))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Unable to resolve schema for list element at: " + key);
     }
 
     @Test

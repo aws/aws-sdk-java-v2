@@ -52,18 +52,17 @@ public final class NestedRecordUtils {
      * nested hierarchy based on that path to locate the correct schema for the target attribute. Otherwise, it directly resolves
      * the list element type from the root schema using reflection.
      * <p>
-     * If the list element type is not annotated with {@code @DynamoDbBean} or {@code @DynamoDbImmutable} (e.g. when a custom
-     * converter handles serialization via {@code @DynamoDbConvertedBy}), this method returns {@code null} to indicate that no
-     * schema introspection is possible or necessary for that element type.
+     * For a top-level list, this method returns {@code null} if its element has no schema and is not annotated with
+     * {@code @DynamoDbBean} or {@code @DynamoDbImmutable}.
      * <p>
-     * This method also returns {@code null} when no converter is available for the attribute, when
-     * {@code converterForAttribute} is unsupported, or when the converter has no usable type parameters. Callers should treat
-     * {@code null} as "no nested schema available" rather than an error.
+     * This method also returns {@code null} when an intermediate path segment has no schema or the schema does not support
+     * converter lookup. For a nested list with a converter that does not expose a schema, the converter handles its elements.
      *
      * @param rootSchema The root {@link TableSchema} representing the top-level entity.
      * @param key        The key representing the list attribute, either flat or nested (using a delimiter).
-     * @return The {@link TableSchema} representing the list element type, or {@code null} if no nested schema can be resolved
-     *         (including missing/unsupported converters, missing type parameters, or non-annotated element types).
+     * @return The list element schema, or {@code null} when introspection is unavailable as described above.
+     * @throws IllegalArgumentException If a top-level list has no converter or type parameters, or a nested list's parent
+     *         supports converter lookup but has no converter for the final attribute.
      */
     public static TableSchema<?> getTableSchemaForListElement(TableSchema<?> rootSchema, String key) {
         return getTableSchemaForListElement(rootSchema, key, new HashMap<>());
@@ -97,11 +96,11 @@ public final class NestedRecordUtils {
             return null;
         }
         if (converter == null) {
-            return null;
+            throw new IllegalArgumentException("No converter found for attribute: " + key);
         }
         List<EnhancedType<?>> rawClassParameters = converter.type().rawClassParameters();
         if (CollectionUtils.isNullOrEmpty(rawClassParameters)) {
-            return null;
+            throw new IllegalArgumentException("No type parameters found for list attribute: " + key);
         }
         Class<?> elementClass = rawClassParameters.get(0).rawClass();
         if (elementClass.getAnnotation(DynamoDbBean.class) == null
@@ -129,8 +128,20 @@ public final class NestedRecordUtils {
         }
 
         String attributeName = parts[parts.length - 1];
-        return getNestedSchemaCached(nestedSchemaCache, currentSchema, attributeName)
-            .orElse(null);
+        Optional<TableSchema<?>> listSchema = getNestedSchemaCached(nestedSchemaCache, currentSchema, attributeName);
+        if (listSchema.isPresent()) {
+            return listSchema.get();
+        }
+
+        // An empty schema lookup also covers mapped lists whose converter does not expose an element schema.
+        try {
+            if (currentSchema.converterForAttribute(attributeName) == null) {
+                throw new IllegalArgumentException("Unable to resolve schema for list element at: " + key);
+            }
+        } catch (UnsupportedOperationException e) {
+            return null;
+        }
+        return null;
     }
 
     /**
