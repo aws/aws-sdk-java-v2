@@ -17,18 +17,23 @@ package software.amazon.awssdk.codegen.emitters.tasks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import software.amazon.awssdk.codegen.emitters.GeneratorTaskParams;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.poet.ClientTestModels;
 
 class EndpointProviderTasksTest {
 
+    @TempDir
+    Path outputDir;
+
     @Test
     void createTasks_whenModelHasWaiters_leavesJmesPathRuntimeToWaitersTasks() throws Exception {
         IntermediateModel model = ClientTestModels.queryServiceModels();
         assertThat(model.hasWaiters()).isTrue();
-        GeneratorTaskParams params = GeneratorTaskParams.create(model, "sources/", "tests/", "resources/");
+        GeneratorTaskParams params = paramsWithOutputInTempDir(model);
 
         assertThat(new EndpointProviderTasks(params).createTasks())
             .noneMatch(JmesPathRuntimeGeneratorTask.class::isInstance);
@@ -41,10 +46,17 @@ class EndpointProviderTasksTest {
     void createTasks_whenModelHasOperationContextParamsAndNoWaiters_generatesJmesPathRuntime() throws Exception {
         IntermediateModel model = ClientTestModels.stringArrayServiceModels();
         assertThat(model.hasWaiters()).isFalse();
-        GeneratorTaskParams params = GeneratorTaskParams.create(model, "sources/", "tests/", "resources/");
+        GeneratorTaskParams params = paramsWithOutputInTempDir(model);
 
         assertThat(new EndpointProviderTasks(params).createTasks())
             .filteredOn(JmesPathRuntimeGeneratorTask.class::isInstance)
             .hasSize(1);
+    }
+
+    private GeneratorTaskParams paramsWithOutputInTempDir(IntermediateModel model) {
+        return GeneratorTaskParams.create(model,
+                                          outputDir.resolve("sources").toString(),
+                                          outputDir.resolve("tests").toString(),
+                                          outputDir.resolve("resources").toString());
     }
 }
