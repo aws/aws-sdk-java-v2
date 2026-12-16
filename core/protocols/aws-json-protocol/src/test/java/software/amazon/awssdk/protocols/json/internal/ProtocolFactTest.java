@@ -45,6 +45,13 @@ public class ProtocolFactTest {
     }
 
     @Test
+    public void generatesBody_rpcV2CborRequestWithPayloadMembers_returnsTrue() {
+        OperationInfo request = OperationInfo.builder().hasPayloadMembers(true).build();
+
+        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(request)).isTrue();
+    }
+
+    @Test
     public void generatesBody_awsJsonEventWithoutPayloadMembers_returnsTrue() {
         OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(false).build();
 
