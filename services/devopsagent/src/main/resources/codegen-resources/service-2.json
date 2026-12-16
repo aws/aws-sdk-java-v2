@@ -3244,6 +3244,10 @@
         "remoteagentsigv4": {
           "shape": "RegisteredRemoteAgentSigV4Details",
           "documentation": "<p>Remote A2A agent-specific service details (SigV4 auth).</p>"
+        },
+        "agentspace": {
+          "shape": "RegisteredAgentSpaceServiceDetails",
+          "documentation": "<p>The registered AgentSpace service details. This member is present when the associated or registered service is of type AgentSpace.</p>"
         }
       },
       "documentation": "<p>Union of service-specific details for different service types.</p>",
@@ -3308,6 +3312,38 @@
       },
       "documentation": "<p>Represents a complete AgentSpace with all its properties, timestamps, encryption settings, and unique identifier.</p>"
     },
+    "AgentSpaceArn": {
+      "type": "string",
+      "max": 255,
+      "min": 1,
+      "pattern": "arn:(aws|aws-cn|aws-us-gov):aidevops:[a-z0-9-]+:\\d{12}:agentspace/[a-z0-9-]+"
+    },
+    "AgentSpaceConfiguration": {
+      "type": "structure",
+      "required": [
+        "targetAgentSpaceArn",
+        "relationshipType"
+      ],
+      "members": {
+        "targetAgentSpaceArn": {
+          "shape": "AgentSpaceArn",
+          "documentation": "<p>The Amazon Resource Name (ARN) of the target AgentSpace resource to associate.</p>"
+        },
+        "relationshipType": {
+          "shape": "AgentSpaceRelationshipType",
+          "documentation": "<p>The type of relationship to establish with the target AgentSpace.</p>"
+        },
+        "targetAgentSpaceName": {
+          "shape": "AgentSpaceName",
+          "documentation": "<p>The name of the target AgentSpace resource.</p>"
+        },
+        "targetAgentSpaceDescription": {
+          "shape": "Description",
+          "documentation": "<p>The description of the target AgentSpace resource.</p>"
+        }
+      },
+      "documentation": "<p>Configuration for linking this AgentSpace to another AgentSpace. Specify the target AgentSpace and the type of relationship to establish.</p>"
+    },
     "AgentSpaceId": {
       "type": "string",
       "documentation": "<p>Unique identifier for an agent space (allows alphanumeric characters and hyphens; 1-64 characters)</p>",
@@ -3350,6 +3386,28 @@
       "documentation": "<p>The preferences configured on an agent space, keyed by preference key. Each key must be a recognized preference key; unrecognized keys are rejected.</p>",
       "max": 25,
       "min": 0
+    },
+    "AgentSpaceRelationshipType": {
+      "type": "string",
+      "enum": [
+        "lead",
+        "member",
+        "dependency",
+        "consumer"
+      ]
+    },
+    "AgentSpaceServiceDetails": {
+      "type": "structure",
+      "required": [
+        "assumableRoleArn"
+      ],
+      "members": {
+        "assumableRoleArn": {
+          "shape": "RoleArn",
+          "documentation": "<p>The Amazon Resource Name (ARN) of the IAM role that AWS DevOps Agent assumes as this AgentSpace's identity when it calls linked AgentSpaces.</p>"
+        }
+      },
+      "documentation": "<p>Contains the service details for an AgentSpace integration, including the role that AWS DevOps Agent assumes as this AgentSpace's identity when it calls linked AgentSpaces.</p>"
     },
     "ApiKeyValue": {
       "type": "string",
@@ -3805,6 +3863,10 @@
         "capabilities": {
           "shape": "AssociationCapabilities",
           "documentation": "<p>Enabled capabilities for this association.</p>"
+        },
+        "notificationPolicy": {
+          "shape": "NotificationPolicy",
+          "documentation": "<p>The notification policy to set on the new association. If you omit it, the association receives every notification.</p>"
         }
       },
       "documentation": "<p>Input for creating a new service association within an AgentSpace.</p>"
@@ -3867,6 +3929,10 @@
         "capabilities": {
           "shape": "AssociationCapabilities",
           "documentation": "<p>Enabled capabilities for this association.</p>"
+        },
+        "notificationPolicy": {
+          "shape": "NotificationPolicy",
+          "documentation": "<p>The notification policy stored on the association, if it has one.</p>"
         }
       },
       "documentation": "<p>Represents a service association within an AgentSpace, defining how the agent interacts with external services.</p>"
@@ -8089,6 +8155,86 @@
       "max": 2048,
       "min": 1
     },
+    "NotificationDeliveryStatus": {
+      "type": "string",
+      "enum": [
+        "ENABLED",
+        "DISABLED"
+      ]
+    },
+    "NotificationFilter": {
+      "type": "structure",
+      "members": {
+        "priorities": {
+          "shape": "NotificationFilterPriorityList",
+          "documentation": "<p>The investigation priorities that post to the integration. AWS DevOps Agent doesn't post updates about an investigation whose priority isn't in this list.</p>"
+        },
+        "sourceAssociationIds": {
+          "shape": "NotificationFilterAssociationIdList",
+          "documentation": "<p>The IDs of the associations, in the same agent space, whose investigations post to the integration. An investigation's source is the integration that started it. An investigation without a source always matches. Valid only on Slack and Microsoft Teams associations.</p>"
+        },
+        "excludedTriageOutcomes": {
+          "shape": "NotificationFilterTriageOutcomeList",
+          "documentation": "<p>The triage outcomes whose notices AWS DevOps Agent leaves out. <code>LINKED</code> leaves out notices that triage linked an incident to another investigation, and <code>SKIPPED</code> leaves out notices that triage skipped one. A left-out outcome also leaves out the later notice when the incident is unlinked, unskipped or canceled.</p>"
+        }
+      },
+      "documentation": "<p>Criteria that choose which investigations post to an integration, by priority, source integration and triage outcome. A field that you omit doesn't filter.</p>"
+    },
+    "NotificationFilterAssociationIdList": {
+      "type": "list",
+      "member": {
+        "shape": "AssociationId"
+      },
+      "max": 25,
+      "min": 1
+    },
+    "NotificationFilterPriority": {
+      "type": "string",
+      "enum": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "MINIMAL"
+      ]
+    },
+    "NotificationFilterPriorityList": {
+      "type": "list",
+      "member": {
+        "shape": "NotificationFilterPriority"
+      },
+      "max": 5,
+      "min": 1
+    },
+    "NotificationFilterTriageOutcome": {
+      "type": "string",
+      "enum": [
+        "LINKED",
+        "SKIPPED"
+      ]
+    },
+    "NotificationFilterTriageOutcomeList": {
+      "type": "list",
+      "member": {
+        "shape": "NotificationFilterTriageOutcome"
+      },
+      "max": 2,
+      "min": 1
+    },
+    "NotificationPolicy": {
+      "type": "structure",
+      "members": {
+        "delivery": {
+          "shape": "NotificationDeliveryStatus",
+          "documentation": "<p>Whether AWS DevOps Agent posts notifications to the integration. <code>DISABLED</code> stops investigation updates, mitigation updates, custom agent notifications and triage notices. If you omit this field, notifications are on.</p>"
+        },
+        "filter": {
+          "shape": "NotificationFilter",
+          "documentation": "<p>Chooses which investigations post to the integration. A post goes to the integration only when it matches every field that you set. If you omit this field, every investigation posts. The filter doesn't apply to custom agent notifications.</p>"
+        }
+      },
+      "documentation": "<p>Controls the notifications that AWS DevOps Agent posts to an integration: whether it posts, and which investigations it posts. An association without a notification policy receives every notification.</p>"
+    },
     "OAuthAdditionalStepDetails": {
       "type": "structure",
       "required": [
@@ -8376,7 +8522,8 @@
         "azureidentity",
         "mcpserversigv4",
         "remoteagent",
-        "remoteagentsigv4"
+        "remoteagentsigv4",
+        "agentspace"
       ]
     },
     "Priority": {
@@ -8800,6 +8947,19 @@
         }
       },
       "documentation": "<p>Output containing the service ID and any additional steps required for registration.</p>"
+    },
+    "RegisteredAgentSpaceServiceDetails": {
+      "type": "structure",
+      "required": [
+        "assumableRoleArn"
+      ],
+      "members": {
+        "assumableRoleArn": {
+          "shape": "RoleArn",
+          "documentation": "<p>The Amazon Resource Name (ARN) of the IAM role that AWS DevOps Agent assumes as this AgentSpace's identity when it calls linked AgentSpaces.</p>"
+        }
+      },
+      "documentation": "<p>Contains the configuration details for a service of type AgentSpace that has been registered.</p>"
     },
     "RegisteredAzureDevOpsServiceDetails": {
       "type": "structure",
@@ -9974,7 +10134,8 @@
         "azureidentity",
         "mcpserversigv4",
         "remoteagent",
-        "remoteagentsigv4"
+        "remoteagentsigv4",
+        "agentspace"
       ]
     },
     "ServiceConfiguration": {
@@ -10064,6 +10225,10 @@
           "shape": "MSTeamsConfiguration",
           "documentation": "<p>The configuration for connecting a Microsoft Teams team to the DevOps Agent service.</p>"
         },
+        "agentspace": {
+          "shape": "AgentSpaceConfiguration",
+          "documentation": "<p>The configuration for a service of type AgentSpace. Specify this configuration when associating or registering another AgentSpace as a service.</p>"
+        },
         "releaseManagement": {
           "shape": "ReleaseManagementConfiguration",
           "documentation": "<p>Release management network environment configuration</p>"
@@ -10130,6 +10295,10 @@
         "remoteagentsigv4": {
           "shape": "RemoteAgentSigV4ServiceDetails",
           "documentation": "<p>Remote A2A agent service details (SigV4 auth).</p>"
+        },
+        "agentspace": {
+          "shape": "AgentSpaceServiceDetails",
+          "documentation": "<p>The service-specific configuration details to use when registering a service of type AgentSpace.</p>"
         }
       },
       "documentation": "<p>Union of service-specific configuration details for service registration.</p>",
@@ -11254,6 +11423,10 @@
         "capabilities": {
           "shape": "AssociationCapabilities",
           "documentation": "<p>Enabled capabilities for this association.</p>"
+        },
+        "notificationPolicy": {
+          "shape": "NotificationPolicy",
+          "documentation": "<p>The notification policy to set on the association. It replaces the stored policy: a policy without <code>delivery</code> turns notifications on, and one without <code>filter</code> removes the filter. If you omit this field, the stored policy doesn't change.</p>"
         }
       },
       "documentation": "<p>Input for updating an existing service association. Present fields are fully replaced; absent fields are left unchanged.</p>"

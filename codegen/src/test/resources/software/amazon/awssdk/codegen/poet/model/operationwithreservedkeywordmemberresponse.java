@@ -69,7 +69,8 @@ public final class OperationWithReservedKeywordMemberResponse extends JsonProtoc
      */
     @Override
     public final String toString() {
-        return ToString.builder("OperationWithReservedKeywordMemberResponse").build();
+        ToString toStringBuilder = ToString.builder("OperationWithReservedKeywordMemberResponse");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

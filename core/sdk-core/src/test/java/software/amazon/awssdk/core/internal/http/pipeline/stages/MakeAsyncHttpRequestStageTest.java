@@ -33,6 +33,7 @@ import static software.amazon.awssdk.core.client.config.SdkClientOption.SCHEDULE
 import static software.amazon.awssdk.core.internal.util.AsyncResponseHandlerTestUtils.combinedAsyncResponseHandler;
 
 import io.reactivex.Flowable;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -50,6 +51,7 @@ import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import software.amazon.awssdk.core.Response;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
@@ -360,6 +362,94 @@ public class MakeAsyncHttpRequestStageTest {
             assertThat(capturedRequest.firstMatchingHeader(Header.CONTENT_LENGTH)).isNotPresent();
             assertThat(capturedRequest.firstMatchingHeader(Header.TRANSFER_ENCODING)).hasValue("chunked");
         }
+    }
+
+    @Test
+    public void execute_whenAttemptFailed_shouldIgnoreLaterResponseFromAttempt() {
+        CompletableFuture<Response<Object>> preparedFuture = new CompletableFuture<>();
+        TransformingAsyncResponseHandler<Response<Object>> responseHandler = mockResponseHandler(preparedFuture);
+        CompletableFuture<Response<Object>> result = executeOnce(responseHandler);
+        SdkAsyncHttpResponseHandler attempt = capturedResponseHandler(1);
+
+        preparedFuture.completeExceptionally(new IOException("Attempt failed"));
+        assertThat(result).isCompletedExceptionally();
+        attempt.onHeaders(SdkHttpFullResponse.builder().statusCode(200).build());
+        attempt.onStream(Flowable.empty());
+
+        verify(responseHandler, never()).onHeaders(any());
+        verify(responseHandler, never()).onStream(any());
+    }
+
+    @Test
+    public void execute_whenAttemptFailed_shouldDeliverLaterErrorFromAttempt() {
+        CompletableFuture<Response<Object>> preparedFuture = new CompletableFuture<>();
+        TransformingAsyncResponseHandler<Response<Object>> responseHandler = mockResponseHandler(preparedFuture);
+        CompletableFuture<Response<Object>> result = executeOnce(responseHandler);
+        SdkAsyncHttpResponseHandler attempt = capturedResponseHandler(1);
+
+        preparedFuture.completeExceptionally(new IOException("Attempt timed out"));
+        assertThat(result).isCompletedExceptionally();
+        IOException cancelError = new IOException("Request cancelled");
+        attempt.onError(cancelError);
+
+        verify(responseHandler).onError(cancelError);
+    }
+
+    @Test
+    public void execute_whenNewerAttemptStarted_shouldIgnoreLaterErrorFromEarlierAttempt() {
+        CompletableFuture<Response<Object>> attempt1Future = new CompletableFuture<>();
+        TransformingAsyncResponseHandler<Response<Object>> responseHandler = mockResponseHandler(attempt1Future);
+        CompletableFuture<Response<Object>> attempt1Result = executeOnce(responseHandler);
+        SdkAsyncHttpResponseHandler attempt1 = capturedResponseHandler(1);
+        attempt1Future.completeExceptionally(new IOException("Attempt timed out"));
+        assertThat(attempt1Result).isCompletedExceptionally();
+
+        when(responseHandler.prepare()).thenReturn(new CompletableFuture<>());
+        executeAgain();
+        attempt1.onError(new IOException("Request cancelled"));
+
+        verify(responseHandler, never()).onError(any());
+    }
+
+    @Test
+    public void execute_whenAttemptSucceeded_shouldDeliverLaterErrorFromAttempt() {
+        CompletableFuture<Response<Object>> preparedFuture = new CompletableFuture<>();
+        TransformingAsyncResponseHandler<Response<Object>> responseHandler = mockResponseHandler(preparedFuture);
+        CompletableFuture<Response<Object>> result = executeOnce(responseHandler);
+        SdkAsyncHttpResponseHandler attempt = capturedResponseHandler(1);
+
+        preparedFuture.complete(Response.<Object>builder().isSuccess(true).build());
+        assertThat(result).isCompleted();
+        IOException bodyError = new IOException("Response body failed after the response was returned");
+        attempt.onError(bodyError);
+
+        verify(responseHandler).onError(bodyError);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static TransformingAsyncResponseHandler<Response<Object>> mockResponseHandler(
+        CompletableFuture<Response<Object>> preparedFuture) {
+        TransformingAsyncResponseHandler<Response<Object>> responseHandler = mock(TransformingAsyncResponseHandler.class);
+        when(responseHandler.prepare()).thenReturn(preparedFuture);
+        return responseHandler;
+    }
+
+    private CompletableFuture<Response<Object>> executeOnce(TransformingAsyncResponseHandler<Response<Object>> responseHandler) {
+        stage = new MakeAsyncHttpRequestStage<>(responseHandler, clientDependencies(null), abortSignal);
+        return executeAgain();
+    }
+
+    private CompletableFuture<Response<Object>> executeAgain() {
+        RequestExecutionContext context = requestContext();
+        context.attemptMetricCollector(NoOpMetricCollector.create());
+        context.executionAttributes().putAttribute(SdkInternalExecutionAttribute.RESPONSE_BYTES_READ, new AtomicLong());
+        return stage.execute(CompletableFuture.completedFuture(ValidSdkObjects.sdkHttpFullRequest().build()), context);
+    }
+
+    private SdkAsyncHttpResponseHandler capturedResponseHandler(int attemptNumber) {
+        ArgumentCaptor<AsyncExecuteRequest> executeRequest = ArgumentCaptor.forClass(AsyncExecuteRequest.class);
+        verify(sdkAsyncHttpClient, times(attemptNumber)).execute(executeRequest.capture());
+        return executeRequest.getAllValues().get(attemptNumber - 1).responseHandler();
     }
 
     private HttpClientDependencies clientDependencies(Duration timeout) {

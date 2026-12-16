@@ -71,7 +71,8 @@ public final class GetRandomPersonRequest extends SharedEventStreamRequest imple
      */
     @Override
     public final String toString() {
-        return ToString.builder("GetRandomPersonRequest").build();
+        ToString toStringBuilder = ToString.builder("GetRandomPersonRequest");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
