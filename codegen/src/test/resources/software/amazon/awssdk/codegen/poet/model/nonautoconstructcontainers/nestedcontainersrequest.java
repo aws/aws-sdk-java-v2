@@ -256,9 +256,16 @@ public final class NestedContainersRequest extends JsonProtocolTestsRequest impl
             return false;
         }
         NestedContainersRequest other = (NestedContainersRequest) obj;
-        return Objects.equals(listOfListOfStrings(), other.listOfListOfStrings())
-                && Objects.equals(listOfListOfListOfStrings(), other.listOfListOfListOfStrings())
-                && Objects.equals(mapOfStringToListOfListOfStrings(), other.mapOfStringToListOfListOfStrings());
+        if (!Objects.equals(listOfListOfStrings(), other.listOfListOfStrings())) {
+            return false;
+        }
+        if (!Objects.equals(listOfListOfListOfStrings(), other.listOfListOfListOfStrings())) {
+            return false;
+        }
+        if (!Objects.equals(mapOfStringToListOfListOfStrings(), other.mapOfStringToListOfListOfStrings())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -267,9 +274,11 @@ public final class NestedContainersRequest extends JsonProtocolTestsRequest impl
      */
     @Override
     public final String toString() {
-        return ToString.builder("NestedContainersRequest").add("ListOfListOfStrings", listOfListOfStrings())
-                .add("ListOfListOfListOfStrings", listOfListOfListOfStrings())
-                .add("MapOfStringToListOfListOfStrings", mapOfStringToListOfListOfStrings()).build();
+        ToString toStringBuilder = ToString.builder("NestedContainersRequest");
+        toStringBuilder.add("ListOfListOfStrings", listOfListOfStrings());
+        toStringBuilder.add("ListOfListOfListOfStrings", listOfListOfListOfStrings());
+        toStringBuilder.add("MapOfStringToListOfListOfStrings", mapOfStringToListOfListOfStrings());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

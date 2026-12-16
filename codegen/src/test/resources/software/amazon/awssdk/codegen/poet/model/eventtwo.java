@@ -89,7 +89,10 @@ public class EventTwo implements SdkPojo, Serializable, ToCopyableBuilder<EventT
             return false;
         }
         EventTwo other = (EventTwo) obj;
-        return Objects.equals(bar(), other.bar());
+        if (!Objects.equals(bar(), other.bar())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -98,7 +101,9 @@ public class EventTwo implements SdkPojo, Serializable, ToCopyableBuilder<EventT
      */
     @Override
     public final String toString() {
-        return ToString.builder("EventTwo").add("Bar", bar()).build();
+        ToString toStringBuilder = ToString.builder("EventTwo");
+        toStringBuilder.add("Bar", bar());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

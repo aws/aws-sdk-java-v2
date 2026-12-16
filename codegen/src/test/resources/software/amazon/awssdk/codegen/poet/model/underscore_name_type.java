@@ -72,7 +72,8 @@ public final class Underscore_Name_Type implements SdkPojo, Serializable,
      */
     @Override
     public final String toString() {
-        return ToString.builder("Underscore_Name_Type").build();
+        ToString toStringBuilder = ToString.builder("Underscore_Name_Type");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

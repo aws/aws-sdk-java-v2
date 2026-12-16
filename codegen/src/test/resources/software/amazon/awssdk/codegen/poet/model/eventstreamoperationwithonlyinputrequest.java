@@ -73,7 +73,8 @@ public final class EventStreamOperationWithOnlyInputRequest extends JsonProtocol
      */
     @Override
     public final String toString() {
-        return ToString.builder("EventStreamOperationWithOnlyInputRequest").build();
+        ToString toStringBuilder = ToString.builder("EventStreamOperationWithOnlyInputRequest");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

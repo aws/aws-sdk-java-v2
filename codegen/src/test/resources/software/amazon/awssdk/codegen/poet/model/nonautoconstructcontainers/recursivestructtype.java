@@ -197,8 +197,19 @@ public final class RecursiveStructType implements SdkPojo, Serializable,
             return false;
         }
         RecursiveStructType other = (RecursiveStructType) obj;
-        return Objects.equals(noRecurse(), other.noRecurse()) && Objects.equals(recursiveStruct(), other.recursiveStruct())
-                && Objects.equals(recursiveList(), other.recursiveList()) && Objects.equals(recursiveMap(), other.recursiveMap());
+        if (!Objects.equals(noRecurse(), other.noRecurse())) {
+            return false;
+        }
+        if (!Objects.equals(recursiveStruct(), other.recursiveStruct())) {
+            return false;
+        }
+        if (!Objects.equals(recursiveList(), other.recursiveList())) {
+            return false;
+        }
+        if (!Objects.equals(recursiveMap(), other.recursiveMap())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -207,8 +218,12 @@ public final class RecursiveStructType implements SdkPojo, Serializable,
      */
     @Override
     public final String toString() {
-        return ToString.builder("RecursiveStructType").add("NoRecurse", noRecurse()).add("RecursiveStruct", recursiveStruct())
-                .add("RecursiveList", recursiveList()).add("RecursiveMap", recursiveMap()).build();
+        ToString toStringBuilder = ToString.builder("RecursiveStructType");
+        toStringBuilder.add("NoRecurse", noRecurse());
+        toStringBuilder.add("RecursiveStruct", recursiveStruct());
+        toStringBuilder.add("RecursiveList", recursiveList());
+        toStringBuilder.add("RecursiveMap", recursiveMap());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

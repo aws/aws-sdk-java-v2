@@ -116,7 +116,13 @@ public final class XmlNamespaceMember implements SdkPojo, Serializable,
             return false;
         }
         XmlNamespaceMember other = (XmlNamespaceMember) obj;
-        return Objects.equals(type(), other.type()) && Objects.equals(stringMember(), other.stringMember());
+        if (!Objects.equals(type(), other.type())) {
+            return false;
+        }
+        if (!Objects.equals(stringMember(), other.stringMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -125,7 +131,10 @@ public final class XmlNamespaceMember implements SdkPojo, Serializable,
      */
     @Override
     public final String toString() {
-        return ToString.builder("XmlNamespaceMember").add("Type", type()).add("StringMember", stringMember()).build();
+        ToString toStringBuilder = ToString.builder("XmlNamespaceMember");
+        toStringBuilder.add("Type", type());
+        toStringBuilder.add("StringMember", stringMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

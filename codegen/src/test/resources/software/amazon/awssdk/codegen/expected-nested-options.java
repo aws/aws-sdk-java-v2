@@ -185,9 +185,22 @@ public final class NestedOptions implements SdkPojo, Serializable, ToCopyableBui
             return false;
         }
         NestedOptions other = (NestedOptions) obj;
-        return Objects.equals(pageSize(), other.pageSize()) && Objects.equals(headerParam(), other.headerParam())
-                && Objects.equals(queryParam(), other.queryParam()) && hasPrefixHeaders() == other.hasPrefixHeaders()
-                && Objects.equals(prefixHeaders(), other.prefixHeaders());
+        if (!Objects.equals(pageSize(), other.pageSize())) {
+            return false;
+        }
+        if (!Objects.equals(headerParam(), other.headerParam())) {
+            return false;
+        }
+        if (!Objects.equals(queryParam(), other.queryParam())) {
+            return false;
+        }
+        if (hasPrefixHeaders() != other.hasPrefixHeaders()) {
+            return false;
+        }
+        if (!Objects.equals(prefixHeaders(), other.prefixHeaders())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -196,8 +209,12 @@ public final class NestedOptions implements SdkPojo, Serializable, ToCopyableBui
      */
     @Override
     public final String toString() {
-        return ToString.builder("NestedOptions").add("PageSize", pageSize()).add("HeaderParam", headerParam())
-                .add("QueryParam", queryParam()).add("PrefixHeaders", hasPrefixHeaders() ? prefixHeaders() : null).build();
+        ToString toStringBuilder = ToString.builder("NestedOptions");
+        toStringBuilder.add("PageSize", pageSize());
+        toStringBuilder.add("HeaderParam", headerParam());
+        toStringBuilder.add("QueryParam", queryParam());
+        toStringBuilder.add("PrefixHeaders", hasPrefixHeaders() ? prefixHeaders() : null);
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

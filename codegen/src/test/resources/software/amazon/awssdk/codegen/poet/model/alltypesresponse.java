@@ -1436,50 +1436,166 @@ public final class AllTypesResponse extends JsonProtocolTestsResponse implements
             return false;
         }
         AllTypesResponse other = (AllTypesResponse) obj;
-        return Objects.equals(stringMember(), other.stringMember()) && Objects.equals(integerMember(), other.integerMember())
-               && Objects.equals(booleanMember(), other.booleanMember()) && Objects.equals(floatMember(), other.floatMember())
-               && Objects.equals(doubleMember(), other.doubleMember()) && Objects.equals(longMember(), other.longMember())
-               && Objects.equals(shortMember(), other.shortMember()) && Objects.equals(byteMember(), other.byteMember())
-               && hasSimpleList() == other.hasSimpleList() && Objects.equals(simpleList(), other.simpleList())
-               && hasListOfEnums() == other.hasListOfEnums()
-               && Objects.equals(listOfEnumsAsStrings(), other.listOfEnumsAsStrings())
-               && hasListOfMaps() == other.hasListOfMaps() && Objects.equals(listOfMaps(), other.listOfMaps())
-               && hasListOfStructs() == other.hasListOfStructs() && Objects.equals(listOfStructs(), other.listOfStructs())
-               && hasListOfMapOfEnumToString() == other.hasListOfMapOfEnumToString()
-               && Objects.equals(listOfMapOfEnumToStringAsStrings(), other.listOfMapOfEnumToStringAsStrings())
-               && hasListOfMapOfStringToStruct() == other.hasListOfMapOfStringToStruct()
-               && Objects.equals(listOfMapOfStringToStruct(), other.listOfMapOfStringToStruct())
-               && hasMapOfStringToIntegerList() == other.hasMapOfStringToIntegerList()
-               && Objects.equals(mapOfStringToIntegerList(), other.mapOfStringToIntegerList())
-               && hasMapOfStringToString() == other.hasMapOfStringToString()
-               && Objects.equals(mapOfStringToString(), other.mapOfStringToString())
-               && hasMapOfStringToSimpleStruct() == other.hasMapOfStringToSimpleStruct()
-               && Objects.equals(mapOfStringToSimpleStruct(), other.mapOfStringToSimpleStruct())
-               && hasMapOfEnumToEnum() == other.hasMapOfEnumToEnum()
-               && Objects.equals(mapOfEnumToEnumAsStrings(), other.mapOfEnumToEnumAsStrings())
-               && hasMapOfEnumToString() == other.hasMapOfEnumToString()
-               && Objects.equals(mapOfEnumToStringAsStrings(), other.mapOfEnumToStringAsStrings())
-               && hasMapOfStringToEnum() == other.hasMapOfStringToEnum()
-               && Objects.equals(mapOfStringToEnumAsStrings(), other.mapOfStringToEnumAsStrings())
-               && hasMapOfEnumToSimpleStruct() == other.hasMapOfEnumToSimpleStruct()
-               && Objects.equals(mapOfEnumToSimpleStructAsStrings(), other.mapOfEnumToSimpleStructAsStrings())
-               && hasMapOfEnumToListOfEnums() == other.hasMapOfEnumToListOfEnums()
-               && Objects.equals(mapOfEnumToListOfEnumsAsStrings(), other.mapOfEnumToListOfEnumsAsStrings())
-               && hasMapOfEnumToMapOfStringToEnum() == other.hasMapOfEnumToMapOfStringToEnum()
-               && Objects.equals(mapOfEnumToMapOfStringToEnumAsStrings(), other.mapOfEnumToMapOfStringToEnumAsStrings())
-               && Objects.equals(timestampMember(), other.timestampMember())
-               && Objects.equals(structWithNestedTimestampMember(), other.structWithNestedTimestampMember())
-               && Objects.equals(blobArg(), other.blobArg())
-               && Objects.equals(structWithNestedBlob(), other.structWithNestedBlob()) && hasBlobMap() == other.hasBlobMap()
-               && Objects.equals(blobMap(), other.blobMap()) && hasListOfBlobs() == other.hasListOfBlobs()
-               && Objects.equals(listOfBlobs(), other.listOfBlobs())
-               && Objects.equals(recursiveStruct(), other.recursiveStruct())
-               && Objects.equals(polymorphicTypeWithSubTypes(), other.polymorphicTypeWithSubTypes())
-               && Objects.equals(polymorphicTypeWithoutSubTypes(), other.polymorphicTypeWithoutSubTypes())
-               && Objects.equals(enumTypeAsString(), other.enumTypeAsString())
-               && Objects.equals(underscore_Name_Type(), other.underscore_Name_Type())
-               && Objects.equals(myDocument(), other.myDocument())
-               && Objects.equals(allTypesUnionStructure(), other.allTypesUnionStructure());
+        if (!Objects.equals(stringMember(), other.stringMember())) {
+            return false;
+        }
+        if (!Objects.equals(integerMember(), other.integerMember())) {
+            return false;
+        }
+        if (!Objects.equals(booleanMember(), other.booleanMember())) {
+            return false;
+        }
+        if (!Objects.equals(floatMember(), other.floatMember())) {
+            return false;
+        }
+        if (!Objects.equals(doubleMember(), other.doubleMember())) {
+            return false;
+        }
+        if (!Objects.equals(longMember(), other.longMember())) {
+            return false;
+        }
+        if (!Objects.equals(shortMember(), other.shortMember())) {
+            return false;
+        }
+        if (!Objects.equals(byteMember(), other.byteMember())) {
+            return false;
+        }
+        if (hasSimpleList() != other.hasSimpleList()) {
+            return false;
+        }
+        if (!Objects.equals(simpleList(), other.simpleList())) {
+            return false;
+        }
+        if (hasListOfEnums() != other.hasListOfEnums()) {
+            return false;
+        }
+        if (!Objects.equals(listOfEnumsAsStrings(), other.listOfEnumsAsStrings())) {
+            return false;
+        }
+        if (hasListOfMaps() != other.hasListOfMaps()) {
+            return false;
+        }
+        if (!Objects.equals(listOfMaps(), other.listOfMaps())) {
+            return false;
+        }
+        if (hasListOfStructs() != other.hasListOfStructs()) {
+            return false;
+        }
+        if (!Objects.equals(listOfStructs(), other.listOfStructs())) {
+            return false;
+        }
+        if (hasListOfMapOfEnumToString() != other.hasListOfMapOfEnumToString()) {
+            return false;
+        }
+        if (!Objects.equals(listOfMapOfEnumToStringAsStrings(), other.listOfMapOfEnumToStringAsStrings())) {
+            return false;
+        }
+        if (hasListOfMapOfStringToStruct() != other.hasListOfMapOfStringToStruct()) {
+            return false;
+        }
+        if (!Objects.equals(listOfMapOfStringToStruct(), other.listOfMapOfStringToStruct())) {
+            return false;
+        }
+        if (hasMapOfStringToIntegerList() != other.hasMapOfStringToIntegerList()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfStringToIntegerList(), other.mapOfStringToIntegerList())) {
+            return false;
+        }
+        if (hasMapOfStringToString() != other.hasMapOfStringToString()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfStringToString(), other.mapOfStringToString())) {
+            return false;
+        }
+        if (hasMapOfStringToSimpleStruct() != other.hasMapOfStringToSimpleStruct()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfStringToSimpleStruct(), other.mapOfStringToSimpleStruct())) {
+            return false;
+        }
+        if (hasMapOfEnumToEnum() != other.hasMapOfEnumToEnum()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfEnumToEnumAsStrings(), other.mapOfEnumToEnumAsStrings())) {
+            return false;
+        }
+        if (hasMapOfEnumToString() != other.hasMapOfEnumToString()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfEnumToStringAsStrings(), other.mapOfEnumToStringAsStrings())) {
+            return false;
+        }
+        if (hasMapOfStringToEnum() != other.hasMapOfStringToEnum()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfStringToEnumAsStrings(), other.mapOfStringToEnumAsStrings())) {
+            return false;
+        }
+        if (hasMapOfEnumToSimpleStruct() != other.hasMapOfEnumToSimpleStruct()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfEnumToSimpleStructAsStrings(), other.mapOfEnumToSimpleStructAsStrings())) {
+            return false;
+        }
+        if (hasMapOfEnumToListOfEnums() != other.hasMapOfEnumToListOfEnums()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfEnumToListOfEnumsAsStrings(), other.mapOfEnumToListOfEnumsAsStrings())) {
+            return false;
+        }
+        if (hasMapOfEnumToMapOfStringToEnum() != other.hasMapOfEnumToMapOfStringToEnum()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfEnumToMapOfStringToEnumAsStrings(), other.mapOfEnumToMapOfStringToEnumAsStrings())) {
+            return false;
+        }
+        if (!Objects.equals(timestampMember(), other.timestampMember())) {
+            return false;
+        }
+        if (!Objects.equals(structWithNestedTimestampMember(), other.structWithNestedTimestampMember())) {
+            return false;
+        }
+        if (!Objects.equals(blobArg(), other.blobArg())) {
+            return false;
+        }
+        if (!Objects.equals(structWithNestedBlob(), other.structWithNestedBlob())) {
+            return false;
+        }
+        if (hasBlobMap() != other.hasBlobMap()) {
+            return false;
+        }
+        if (!Objects.equals(blobMap(), other.blobMap())) {
+            return false;
+        }
+        if (hasListOfBlobs() != other.hasListOfBlobs()) {
+            return false;
+        }
+        if (!Objects.equals(listOfBlobs(), other.listOfBlobs())) {
+            return false;
+        }
+        if (!Objects.equals(recursiveStruct(), other.recursiveStruct())) {
+            return false;
+        }
+        if (!Objects.equals(polymorphicTypeWithSubTypes(), other.polymorphicTypeWithSubTypes())) {
+            return false;
+        }
+        if (!Objects.equals(polymorphicTypeWithoutSubTypes(), other.polymorphicTypeWithoutSubTypes())) {
+            return false;
+        }
+        if (!Objects.equals(enumTypeAsString(), other.enumTypeAsString())) {
+            return false;
+        }
+        if (!Objects.equals(underscore_Name_Type(), other.underscore_Name_Type())) {
+            return false;
+        }
+        if (!Objects.equals(myDocument(), other.myDocument())) {
+            return false;
+        }
+        if (!Objects.equals(allTypesUnionStructure(), other.allTypesUnionStructure())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -1488,40 +1604,44 @@ public final class AllTypesResponse extends JsonProtocolTestsResponse implements
      */
     @Override
     public final String toString() {
-        return ToString
-            .builder("AllTypesResponse")
-            .add("StringMember", stringMember())
-            .add("IntegerMember", integerMember())
-            .add("BooleanMember", booleanMember())
-            .add("FloatMember", floatMember())
-            .add("DoubleMember", doubleMember())
-            .add("LongMember", longMember())
-            .add("ShortMember", shortMember())
-            .add("ByteMember", byteMember())
-            .add("SimpleList", hasSimpleList() ? simpleList() : null)
-            .add("ListOfEnums", hasListOfEnums() ? listOfEnumsAsStrings() : null)
-            .add("ListOfMaps", hasListOfMaps() ? listOfMaps() : null)
-            .add("ListOfStructs", hasListOfStructs() ? listOfStructs() : null)
-            .add("ListOfMapOfEnumToString", hasListOfMapOfEnumToString() ? listOfMapOfEnumToStringAsStrings() : null)
-            .add("ListOfMapOfStringToStruct", hasListOfMapOfStringToStruct() ? listOfMapOfStringToStruct() : null)
-            .add("MapOfStringToIntegerList", hasMapOfStringToIntegerList() ? mapOfStringToIntegerList() : null)
-            .add("MapOfStringToString", hasMapOfStringToString() ? mapOfStringToString() : null)
-            .add("MapOfStringToSimpleStruct", hasMapOfStringToSimpleStruct() ? mapOfStringToSimpleStruct() : null)
-            .add("MapOfEnumToEnum", hasMapOfEnumToEnum() ? mapOfEnumToEnumAsStrings() : null)
-            .add("MapOfEnumToString", hasMapOfEnumToString() ? mapOfEnumToStringAsStrings() : null)
-            .add("MapOfStringToEnum", hasMapOfStringToEnum() ? mapOfStringToEnumAsStrings() : null)
-            .add("MapOfEnumToSimpleStruct", hasMapOfEnumToSimpleStruct() ? mapOfEnumToSimpleStructAsStrings() : null)
-            .add("MapOfEnumToListOfEnums", hasMapOfEnumToListOfEnums() ? mapOfEnumToListOfEnumsAsStrings() : null)
-            .add("MapOfEnumToMapOfStringToEnum",
-                 hasMapOfEnumToMapOfStringToEnum() ? mapOfEnumToMapOfStringToEnumAsStrings() : null)
-            .add("TimestampMember", timestampMember())
-            .add("StructWithNestedTimestampMember", structWithNestedTimestampMember()).add("BlobArg", blobArg())
-            .add("StructWithNestedBlob", structWithNestedBlob()).add("BlobMap", hasBlobMap() ? blobMap() : null)
-            .add("ListOfBlobs", hasListOfBlobs() ? listOfBlobs() : null).add("RecursiveStruct", recursiveStruct())
-            .add("PolymorphicTypeWithSubTypes", polymorphicTypeWithSubTypes())
-            .add("PolymorphicTypeWithoutSubTypes", polymorphicTypeWithoutSubTypes()).add("EnumType", enumTypeAsString())
-            .add("Underscore_Name_Type", underscore_Name_Type()).add("MyDocument", myDocument())
-            .add("AllTypesUnionStructure", allTypesUnionStructure()).build();
+        ToString toStringBuilder = ToString.builder("AllTypesResponse");
+        toStringBuilder.add("StringMember", stringMember());
+        toStringBuilder.add("IntegerMember", integerMember());
+        toStringBuilder.add("BooleanMember", booleanMember());
+        toStringBuilder.add("FloatMember", floatMember());
+        toStringBuilder.add("DoubleMember", doubleMember());
+        toStringBuilder.add("LongMember", longMember());
+        toStringBuilder.add("ShortMember", shortMember());
+        toStringBuilder.add("ByteMember", byteMember());
+        toStringBuilder.add("SimpleList", hasSimpleList() ? simpleList() : null);
+        toStringBuilder.add("ListOfEnums", hasListOfEnums() ? listOfEnumsAsStrings() : null);
+        toStringBuilder.add("ListOfMaps", hasListOfMaps() ? listOfMaps() : null);
+        toStringBuilder.add("ListOfStructs", hasListOfStructs() ? listOfStructs() : null);
+        toStringBuilder.add("ListOfMapOfEnumToString", hasListOfMapOfEnumToString() ? listOfMapOfEnumToStringAsStrings() : null);
+        toStringBuilder.add("ListOfMapOfStringToStruct", hasListOfMapOfStringToStruct() ? listOfMapOfStringToStruct() : null);
+        toStringBuilder.add("MapOfStringToIntegerList", hasMapOfStringToIntegerList() ? mapOfStringToIntegerList() : null);
+        toStringBuilder.add("MapOfStringToString", hasMapOfStringToString() ? mapOfStringToString() : null);
+        toStringBuilder.add("MapOfStringToSimpleStruct", hasMapOfStringToSimpleStruct() ? mapOfStringToSimpleStruct() : null);
+        toStringBuilder.add("MapOfEnumToEnum", hasMapOfEnumToEnum() ? mapOfEnumToEnumAsStrings() : null);
+        toStringBuilder.add("MapOfEnumToString", hasMapOfEnumToString() ? mapOfEnumToStringAsStrings() : null);
+        toStringBuilder.add("MapOfStringToEnum", hasMapOfStringToEnum() ? mapOfStringToEnumAsStrings() : null);
+        toStringBuilder.add("MapOfEnumToSimpleStruct", hasMapOfEnumToSimpleStruct() ? mapOfEnumToSimpleStructAsStrings() : null);
+        toStringBuilder.add("MapOfEnumToListOfEnums", hasMapOfEnumToListOfEnums() ? mapOfEnumToListOfEnumsAsStrings() : null);
+        toStringBuilder.add("MapOfEnumToMapOfStringToEnum", hasMapOfEnumToMapOfStringToEnum() ? mapOfEnumToMapOfStringToEnumAsStrings() : null);
+        toStringBuilder.add("TimestampMember", timestampMember());
+        toStringBuilder.add("StructWithNestedTimestampMember", structWithNestedTimestampMember());
+        toStringBuilder.add("BlobArg", blobArg());
+        toStringBuilder.add("StructWithNestedBlob", structWithNestedBlob());
+        toStringBuilder.add("BlobMap", hasBlobMap() ? blobMap() : null);
+        toStringBuilder.add("ListOfBlobs", hasListOfBlobs() ? listOfBlobs() : null);
+        toStringBuilder.add("RecursiveStruct", recursiveStruct());
+        toStringBuilder.add("PolymorphicTypeWithSubTypes", polymorphicTypeWithSubTypes());
+        toStringBuilder.add("PolymorphicTypeWithoutSubTypes", polymorphicTypeWithoutSubTypes());
+        toStringBuilder.add("EnumType", enumTypeAsString());
+        toStringBuilder.add("Underscore_Name_Type", underscore_Name_Type());
+        toStringBuilder.add("MyDocument", myDocument());
+        toStringBuilder.add("AllTypesUnionStructure", allTypesUnionStructure());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
