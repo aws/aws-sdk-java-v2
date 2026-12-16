@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS Identity and Access Management",
+    "contributor": "",
+    "description": "Add `IamClient.create()` and `IamAsyncClient.create()`, which build a client using the default region and credentials provider chains, as other service clients do."
+}
