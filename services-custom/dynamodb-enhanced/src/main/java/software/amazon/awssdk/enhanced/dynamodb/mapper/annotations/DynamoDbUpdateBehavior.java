@@ -29,11 +29,15 @@ import software.amazon.awssdk.enhanced.dynamodb.model.IgnoreNullsMode;
  * available values.
  * <p>For a bean or immutable object stored as a named nested attribute:
  * <ul>
- *     <li>{@link IgnoreNullsMode#SCALAR_ONLY} updates its fields separately, so their tags apply. The nested object must
- *     already exist as a map in DynamoDB.</li>
+ *     <li>With {@link IgnoreNullsMode#SCALAR_ONLY}, field tags apply when the fields are updated individually. For those
+ *     updates, the nested object must already exist as a map in DynamoDB.</li>
  *     <li>{@link IgnoreNullsMode#MAPS_ONLY} and {@link IgnoreNullsMode#DEFAULT} write the object as one map. A tag on the
  *     top-level object property can apply to that map; tags on its fields are not evaluated separately.</li>
  * </ul>
+ * <p>With {@code SCALAR_ONLY}, a top-level child map with no non-null entries is passed to write extensions intact.
+ * If an extension populates the map, the update writes it as a whole and applies any tag on the object property.
+ * For example, a generated timestamp can replace a stored timestamp even if the timestamp field is tagged
+ * {@link UpdateBehavior#WRITE_IF_NOT_EXISTS}.
  * <p>For collections of child objects, tags on fields inside a child are not evaluated:
  * <ul>
  *     <li>{@code List<Child>}: a tag on the list property can apply when the whole list is written.</li>
