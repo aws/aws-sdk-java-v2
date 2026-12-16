@@ -383,12 +383,11 @@ public class NestedRecordUtilsTest {
     }
 
     @Test
-    public void getTableSchemaForListElement_withNestedPathAndMissingSchema_returnsNull() {
-        String nestedKey = String.join(NESTED_OBJECT_UPDATE, "parent", "child", "listAttribute");
+    public void getTableSchemaForListElement_withUnresolvedIntermediateSegment_returnsNull() {
+        TableSchema<Record> rootSchema = TableSchema.fromBean(Record.class);
+        String nestedKey = String.join(NESTED_OBJECT_UPDATE, "nestedItem", "missingParent", "children");
 
-        when(mockSchema.converterForAttribute("parent")).thenReturn(null);
-
-        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(mockSchema, nestedKey);
+        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(rootSchema, nestedKey);
 
         assertThat(result).isNull();
     }

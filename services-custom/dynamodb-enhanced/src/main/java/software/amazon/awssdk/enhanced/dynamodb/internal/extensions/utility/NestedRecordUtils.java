@@ -122,9 +122,10 @@ public final class NestedRecordUtils {
         for (int i = 0; i < parts.length - 1; i++) {
             Optional<TableSchema<?>> nestedSchema =
                 getNestedSchemaCached(nestedSchemaCache, currentSchema, parts[i]);
-            if (nestedSchema.isPresent()) {
-                currentSchema = nestedSchema.get();
+            if (!nestedSchema.isPresent()) {
+                return null;
             }
+            currentSchema = nestedSchema.get();
         }
 
         String attributeName = parts[parts.length - 1];
