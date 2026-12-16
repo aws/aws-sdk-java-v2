@@ -72,6 +72,23 @@ public class V4RequestSignerTest {
     }
 
     @Test
+    void sign_withHeader_canonicalRequestExcludesAuthorizationAddedAfterSigning() {
+        String expectedCanonicalRequestString = "GET\n"
+                                                + "/./foo\n\n"
+                                                + "host:test.com\n"
+                                                + "x-amz-archive-description:test test\n"
+                                                + "x-amz-content-sha256:checksum\n"
+                                                + "x-amz-date:19700101T000000Z\n\n"
+                                                + "host;x-amz-archive-description;x-amz-content-sha256;x-amz-date\n"
+                                                + "checksum";
+
+        V4RequestSigningResult result = header(getProperties(creds)).sign(getRequest());
+
+        assertThat(result.getSignedRequest().firstMatchingHeader("Authorization")).isPresent();
+        assertEquals(expectedCanonicalRequestString, result.getCanonicalRequest().getCanonicalRequestString());
+    }
+
+    @Test
     public void sign_withHeaderAndSessionCredentials_addsAuthHeadersAndTokenHeader() {
         String expectedAuthorization = "AWS4-HMAC-SHA256 Credential=access/19700101/us-east-1/demo/aws4_request, " +
                                        "SignedHeaders=host;x-amz-archive-description;x-amz-content-sha256;x-amz-date;"

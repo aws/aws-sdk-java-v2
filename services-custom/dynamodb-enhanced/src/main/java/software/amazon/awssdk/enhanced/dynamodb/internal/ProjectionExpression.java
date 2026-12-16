@@ -93,14 +93,19 @@ import software.amazon.awssdk.utils.Pair;
 public class ProjectionExpression {
 
     private static final String AMZN_MAPPED = "#AMZN_MAPPED_";
+    // Placeholder keys are built from base attribute names only (list-index suffixes already removed).
     private static final UnaryOperator<String> PROJECTION_EXPRESSION_KEY_MAPPER = k -> AMZN_MAPPED + cleanAttributeName(k);
 
     private final Optional<String> projectionExpressionAsString;
     private final Map<String, String> expressionAttributeNames;
 
     private ProjectionExpression(List<NestedAttributeName> nestedAttributeNames) {
-        this.expressionAttributeNames = createAttributePlaceholders(nestedAttributeNames);
-        this.projectionExpressionAsString = buildProjectionExpression(nestedAttributeNames, this.expressionAttributeNames);
+        // Parse each distinct path element once; placeholders and the projection string reuse those results.
+        Map<String, Pair<String, String>> parsedElements = parseElements(nestedAttributeNames);
+        this.expressionAttributeNames = createAttributePlaceholders(nestedAttributeNames, parsedElements);
+        this.projectionExpressionAsString = buildProjectionExpression(nestedAttributeNames,
+                                                                      this.expressionAttributeNames,
+                                                                      parsedElements);
     }
 
     public static ProjectionExpression create(List<NestedAttributeName> nestedAttributeNames) {
@@ -116,6 +121,23 @@ public class ProjectionExpression {
     }
 
     /**
+     * Parses each distinct NestedAttributeName element once into base name + trailing list-index suffix.
+     */
+    private static Map<String, Pair<String, String>> parseElements(List<NestedAttributeName> nestedAttributeNames) {
+        if (CollectionUtils.isNullOrEmpty(nestedAttributeNames)) {
+            return Collections.emptyMap();
+        }
+
+        Map<String, Pair<String, String>> parsedElements = new HashMap<>();
+        for (NestedAttributeName nestedAttributeName : nestedAttributeNames) {
+            for (String element : nestedAttributeName.elements()) {
+                parsedElements.computeIfAbsent(element, ProjectionExpression::parseTrailingListDereferences);
+            }
+        }
+        return parsedElements;
+    }
+
+    /**
      * Creates a map of modified attribute/placeholder name -> real attribute name based on what is essentially a list of list of
      * attribute names. Duplicates are removed from the list of attribute names and then the names are transformed
      * into DDB-compatible 'placeholders' using the supplied function, resulting in a
@@ -123,15 +145,22 @@ public class ProjectionExpression {
      * If different original attribute names end up having the same placeholder name, a disambiguator is added to those
      * placeholders to make them unique and the number of map entries expand with the length of that list; however this is
      * a rare use-case and normally it's a 1:1 relation.
+     * <p>
+     * Trailing list-dereference suffixes such as {@code [0]} or {@code [1][2]} are stripped before placeholder generation
+     * so ExpressionAttributeNames map only the base attribute name. The suffixes are re-attached when building the
+     * projection expression string.
      */
-    private static Map<String, String> createAttributePlaceholders(List<NestedAttributeName> nestedAttributeNames) {
+    private static Map<String, String> createAttributePlaceholders(List<NestedAttributeName> nestedAttributeNames,
+                                                                   Map<String, Pair<String, String>> parsedElements) {
         if (CollectionUtils.isNullOrEmpty(nestedAttributeNames)) {
             return new HashMap<>();
         }
 
+        // Walk elements in encounter order so colliding placeholders keep stable disambiguator indexes.
         Map<String, List<String>> placeholderToAttributeNames =
             nestedAttributeNames.stream()
                                 .flatMap(n -> n.elements().stream())
+                                .map(element -> parsedElements.get(element).left())
                                 .distinct()
                                 .collect(Collectors.groupingBy(PROJECTION_EXPRESSION_KEY_MAPPER, Collectors.toList()));
 
@@ -162,7 +191,8 @@ public class ProjectionExpression {
      * expressionAttributeNames map must be reversed before doing a lookup.
      */
     private static Optional<String> buildProjectionExpression(List<NestedAttributeName> nestedAttributeNames,
-                                                              Map<String, String> expressionAttributeNames) {
+                                                              Map<String, String> expressionAttributeNames,
+                                                              Map<String, Pair<String, String>> parsedElements) {
         if (CollectionUtils.isNullOrEmpty(nestedAttributeNames)) {
             return Optional.empty();
         }
@@ -171,17 +201,87 @@ public class ProjectionExpression {
 
         return Optional.of(nestedAttributeNames.stream()
                                                .map(attributeName -> convertToNameExpression(attributeName,
-                                                                                             attributeToPlaceholderNames))
+                                                                                             attributeToPlaceholderNames,
+                                                                                             parsedElements))
                                                .distinct()
                                                .collect(Collectors.joining(",")));
     }
 
     private static String convertToNameExpression(NestedAttributeName nestedAttributeName,
-                                                  Map<String, String> attributeToSanitizedMap) {
+                                                  Map<String, String> attributeToSanitizedMap,
+                                                  Map<String, Pair<String, String>> parsedElements) {
         return nestedAttributeName.elements()
                                   .stream()
-                                  .map(attributeToSanitizedMap::get)
+                                  .map(element -> {
+                                      Pair<String, String> baseNameAndSuffix = parsedElements.get(element);
+                                      return attributeToSanitizedMap.get(baseNameAndSuffix.left())
+                                             + baseNameAndSuffix.right();
+                                  })
                                   .collect(Collectors.joining("."));
+    }
+
+    /**
+     * Parses a path element into its base attribute name and any trailing list-dereference suffix such as {@code [0]}
+     * or {@code [1][2]}.
+     *
+     * @return a {@link Pair} where {@link Pair#left()} is the base attribute name and {@link Pair#right()} is the
+     *         list-dereference suffix (empty when the element has no trailing list indexes)
+     */
+    private static Pair<String, String> parseTrailingListDereferences(String attributeName) {
+        // Fast path: no ']' means there cannot be a trailing list-dereference suffix.
+        if (attributeName.indexOf(']') < 0) {
+            return Pair.of(attributeName, "");
+        }
+        int suffixStart = trailingListDereferenceStart(attributeName);
+        if (suffixStart == -1) {
+            return Pair.of(attributeName, "");
+        }
+        return Pair.of(attributeName.substring(0, suffixStart), attributeName.substring(suffixStart));
+    }
+
+    /**
+     * Finds the start index of a trailing sequence of list dereferences such as {@code [0]} or {@code [1][2]}.
+     * Returns -1 if the name does not end in a valid list-dereference suffix.
+     */
+    private static int trailingListDereferenceStart(String attributeName) {
+        int position = attributeName.length();
+        int suffixStart = position;
+
+        while (position > 0 && attributeName.charAt(position - 1) == ']') {
+            int openBracketIndex = attributeName.lastIndexOf('[', position - 1);
+            if (openBracketIndex == -1 ||
+                !isValidListIndex(attributeName, openBracketIndex + 1, position - 1)) {
+                return -1;
+            }
+            suffixStart = openBracketIndex;
+            position = openBracketIndex;
+        }
+
+        return suffixStart == attributeName.length() ? -1 : suffixStart;
+    }
+
+    /**
+     * Returns true when {@code value[beginIndex, endIndex)} is a DynamoDB list index: one or more ASCII digits
+     * {@code '0'..'9'} with no leading zeros (except the single digit {@code 0}).
+     */
+    private static boolean isValidListIndex(String value, int beginIndex, int endIndex) {
+        if (beginIndex >= endIndex) {
+            return false;
+        }
+        char first = value.charAt(beginIndex);
+        if (first < '0' || first > '9') {
+            return false;
+        }
+        if (first == '0' && endIndex - beginIndex > 1) {
+            return false;
+        }
+        for (int i = beginIndex + 1; i < endIndex; i++) {
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
 }

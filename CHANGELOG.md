@@ -1,78 +1,191 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
-# __2.60.0__ __2026-12-04__
-## __AWS Control Catalog__
+# __2.61.1__ __2026-12-15__
+## __AWS DevOps Agent Service__
   - ### Features
-    - Documentation update release for AWS service
+    - Adds notification policies. Set notificationPolicy on AssociateService or UpdateAssociation to turn off an integration's notifications or filter them by priority, triage outcome and source.
 
-## __AWS Elemental MediaLive__
+## __AWS Glue__
   - ### Features
-    - AWS Elemental MediaLive adds a visibility mask (Vmask) profile with presets for Irdeto AB watermarking on CMAF Ingest and MediaPackage v2 outputs, adds frequency mode and initial offset controls to the Custom profile, and adds support for Dolby Vision profile 8.4 (HLG) in H.265 outputs.
+    - Adds NullCount and TailCount to DistributionData in AWS Glue Data Quality results. NullCount reports the number of null values in the column, and TailCount reports the number of values outside the listed categories of a categorical distribution.
 
-## __AWS Ground Station__
+## __AWS IAM CODA__
   - ### Features
-    - Documentation update release for AWS service
+    - Introducing AWS IAM CODA, a multi-account access service that lets service providers operate across customer accounts and AWS Organizations through customer-approved delegations.
 
-## __AWS Health Imaging__
+## __AWS IAM CODA Access__
   - ### Features
-    - Documentation update release for AWS service
+    - Introducing AWS IAM CODA Access, which gives service providers scoped, short-term access to the customer accounts delegated to them, with CloudTrail audit visibility.
 
-## __AWS Invoicing__
+## __AWS Marketplace Agreement Service__
   - ### Features
-    - Add Zip as an AWS-supported 3rd party procurement portal.
+    - Support for PrincipalPurchaseAgreement type and Commitment term
 
 ## __AWS Marketplace Catalog Service__
   - ### Features
-    - This release enhances the ListEntities API to support new filter value of Amend for TargetAgreementIntent for the Offer entity type.
+    - This release enhances the ListEntities API to support  EntityId, Name, ReleaseDate, AvailabilityEndDate, BuyerAccounts, State, LastModifiedDate, TargetAgreementId, TargetAgreementIntent, AcceptanceStrategy  filters for the Principal Offer entity type.
 
-## __AWS Marketplace Reporting Service__
+## __AWS Marketplace Discovery__
   - ### Features
-    - This release adds data subscription APIs to Marketplace Reporting. Sellers can create and manage subscriptions that deliver their marketplace reporting datasets to an Amazon S3 bucket they own.
+    - Added GetPrincipalOffer and GetPrincipalOfferTerms APIs to retrieve principal offers and their terms, and BatchGetProduct and BatchGetOffer APIs for batch retrieval.ListPurchaseOptions now returns principal offers, GetOfferTerms added commitment terms, and ListFulfillmentOptions added access models.
 
 ## __AWS SDK for Java v2__
   - ### Features
     - Updated endpoint and partition metadata.
+    - Upgrade Netty to 4.1.140
 
   - ### Bugfixes
-    - Fixed an issue where `ResponseInputStream` could abort the connection after reading had started, which could result in a truncated response body. Reads from a stream that was aborted by its first-read timeout now throw an `IOException` that names the timeout. Previously the result depended on the HTTP client.
-    - Fixed an issue where an async client could apply a late response from a timed-out request attempt to its retry.
+    - Fixed an issue where retrying a request with a body from `AsyncRequestBody.fromInputStream` could reset the stream while the previous attempt was still reading it. A retry now waits up to 10 seconds for that read to finish, and fails with `NonRetryableException` if it does not.
 
-## __AWS Wickr Admin API__
+## __AWS SecurityHub__
   - ### Features
-    - Adds support for tagging AWS Wickr networks through the Wickr Admin SDK, including tag-on-create and operations to add, remove, and list resource tags.
+    - This release adds the UpdateSecurityHubV2 operation to change a  Security Hub plan, and adds the SecurityHubPlan parameter to the EnableSecurityHubV2 and DescribeSecurityHubV2 operations.
 
-## __Amazon CloudWatch Application Insights__
+## __AWS Systems Manager for SAP__
   - ### Features
-    - Documentation update release for AWS service
+    - Deprecated the AppRegistryArn field in the GetApplication request and in the Application object. Use ApplicationId or ApplicationArn in requests, and Id or Arn in responses.
 
-## __Amazon Connect Customer Profiles__
+## __Amazon AppStream__
   - ### Features
-    - Amazon Connect Customer Profiles now supports domain replication for Amazon Connect Global Resiliency. Use CreateDomainReplicaDefinition, GetDomainReplicaDefinition, UpdateDomainReplicaDefinition, and ListDomainReplicaDefinitions to replicate a domain's configuration to the paired Region.
+    - Adds WNO (Workspace Network Optimizer) Stack Level Setting to Workspaces Applications
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Adds enableScopeDiscovery to the shared OAuth credential provider configuration. Scope discovery isn't supported for outbound authentication from a harness to a gateway.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Adds listingFailureMode to gateway MCP configurations to skip targets that fail during list operations. Adds enableScopeDiscovery to discover the OAuth scopes that an MCP server target requires.
 
 ## __Amazon Connect Service__
   - ### Features
-    - Updating workspace visibility in docs for end customer workspace launch
+    - This release adds ChannelsConfig to UpdateTrafficDistribution and GetTrafficDistribution, and CaseReferenceId, a unique identifier for a case, to the CaseEntry object in the Cases field of the Contact object returned by DescribeContact.
 
-## __Amazon Elastic File System__
-  - ### Features
-    - We are changing the encryption controls for new file systems to always create encrypted file systems. Starting in December 2026, all new file systems created will be encrypted.
-
-## __Amazon QuickSight__
-  - ### Features
-    - Adds support for new capability configurations.
-
-## __Apache 5 HTTP Client__
+## __Amazon DynamoDB Enhanced Client__
   - ### Bugfixes
-    - Stop including the request's Content-Type header value in the warning logged when it cannot be parsed.
+    - Fix projection expressions for nested paths containing list indexes so ExpressionAttributeNames map base attribute names and list dereferences remain in the projection expression.
 
-## __AppFabric__
+## __Amazon Pinpoint SMS Voice V2__
+  - ### Features
+    - Added the PartiallyApproved value to RegistrationVersionStatus, which indicates that some, but not all, carriers approved the registration. Added the Archived value to RegistrationStatus, which is used to mark a registration which has not had any activity for a long period of time.
+
+## __Amazon Relational Database Service__
+  - ### Features
+    - Adds the KmsKeyId parameter to RestoreDbInstanceFromDbSnapshot and RestoreDbInstanceToPointInTime RDS APIs. This will allow for applicable source snapshot resources to specify a different encryption context onto the restoring target instance, independent of the original encryption context and key.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds EventBridgeConfiguration to the ApplicationConfig of SageMaker Partner AI Apps, so customers can choose the Amazon EventBridge event bus that a Comet app publishes alert events to.
+
+## __CloudWatch Observability Admin Service__
+  - ### Features
+    - Enablement for AWS Config Configuration Recorder via Observability Admin Telemetry Rule for account and organization level.
+
+# __2.61.0__ __2026-12-14__
+## __AWS CRT HTTP Client__
+  - ### Bugfixes
+    - Report a failure to open a socket for an HTTP/1.1 connection because the process has run out of file descriptors (`AWS_ERROR_MAX_FDS_EXCEEDED`) as an `IOException`, like other connection failures that happen before the request is sent. The message now suggests reusing SDK clients, closing response streams, lowering `maxConcurrency`, or raising the process file descriptor limit. The `HttpException` is now the cause of that `IOException` instead of the direct cause, so code that checks only the direct cause for `HttpException` should check the full cause chain.
+
+## __AWS Continuum__
+  - ### Features
+    - Adds support for Continuum for penetration testing in the Continuum SDK
+
+## __AWS Cost Explorer Service__
+  - ### Features
+    - Adds the SERVICE dimension and product attributes to Cost Category rules, for categorizing costs by service name and by Amazon Bedrock model, provider, inference type, and feature.
+
+## __AWS License Manager__
   - ### Features
     - Documentation update release for AWS service
 
-## __Connect Health__
+## __AWS License Manager Linux Subscriptions__
   - ### Features
-    - Documentation update for EncounterContext.unstructuredContext. The description now covers its two uses, background context the service uses to generate the clinical documentation after the session, and the optional periodontal exam setup block for real-time periodontal chart events (preview).
+    - Documentation update release for AWS service
 
-## __Partner Central Analytics API__
+## __AWS Network Firewall__
   - ### Features
-    - This release adds the Partner Central Analytics API. AWS Partners can create and manage data subscriptions that deliver Partner Central analytics datasets to an Amazon S3 bucket they own.
+    - Adds support for Logical Operators in Container Associations. Customer can now combine conditions with AND, OR and NOT to build more precise filters and rules.
+
+## __AWS Resilience Hub V2__
+  - ### Features
+    - Adding support for custom test templates and on-demand test reports in AWS Resilience Hub.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Added `IdentityProvider.invalidate(identity)`, a default no-op that the SDK calls when a service rejects the identity with an authentication error; the SDK's caching credential providers mark matching credentials for refresh, and wrapper providers should delegate it. `SelectedAuthScheme` now carries the resolving `IdentityProvider` and has a builder; its three-argument constructor is deprecated.
+    - Because credentials are resolved again for each retry attempt, `CoreMetric.CREDENTIALS_FETCH_DURATION` and `TOKEN_FETCH_DURATION` are now reported once per attempt rather than once per API call, and async clients run retry attempts on the `FUTURE_COMPLETION_EXECUTOR` instead of the client's scheduled executor. Custom credential providers that do not cache are called once per attempt.
+    - Credential provider refresh configuration: `prefetchTime()` on `StsCredentialsProvider`, `SsoCredentialsProvider` and `LoginCredentialsProvider` now returns `null` when not configured, because the advisory refresh window is computed from the credential lifetime. These providers, `InstanceProfileCredentialsProvider`, `ContainerCredentialsProvider` and `ProcessCredentialsProvider` now reject a `staleTime` greater than `prefetchTime` with `IllegalArgumentException`. Added `InstanceProfileCredentialsProvider.Builder.prefetchTime`, `ContainerCredentialsProvider.Builder.staleTime`/`prefetchTime` and `ProcessCredentialsProvider.Builder.staleTime`/`prefetchTime`; `ProcessCredentialsProvider.Builder.credentialRefreshThreshold` is deprecated in favor of `prefetchTime`.
+    - Supported AWS credential providers now continue using cached credentials after refresh failures and retry refresh with backoff. Requests rejected with `ExpiredToken` or `ExpiredTokenException` now invalidate cached credentials and are retried, with credentials resolved again for each retry attempt. This improves resilience to temporary credential source outages. Credential refresh also uses standard refresh windows. During an outage, requests may reach the service and return authentication errors instead of failing client-side during credential refresh. See https://docs.aws.amazon.com/sdkref/latest/guide/feature-credential-refresh.html for details and the full list of providers.
+    - Updated endpoint and partition metadata.
+
+  - ### Performance Improvements
+    - Improved the performance of SigV4 request signing.
+
+## __AWS Sign-In Service__
+  - ### Bugfixes
+    - `LoginCredentialsProvider` now defaults `asyncCredentialUpdateEnabled` to false, matching its documented behavior and the other credential providers. Credential refreshes happen on the calling thread unless the option is enabled explicitly.
+
+## __AWSDeadlineCloud__
+  - ### Features
+    - Adds support for multi-Region fleets. Service-managed fleets can launch workers in additional AWS Regions when Amazon EC2 capacity is unavailable, queues can store job attachments in those Regions, and usage statistics can be grouped by Region.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Update the documentation of the point-in-time recover feature.
+
+## __Amazon Detective__
+  - ### Features
+    - Documentation update release for AWS service
+
+## __Amazon Elastic Kubernetes Service__
+  - ### Features
+    - Adds the PlatformVersionUpdate update type and the PreviousPlatformVersion update parameter to the Amazon EKS ListUpdates and DescribeUpdate APIs.
+
+## __Amazon Interactive Video Service Chat__
+  - ### Features
+    - Documentation update release for AWS service
+
+## __Amazon Kinesis Analytics__
+  - ### Features
+    - Documentation update release for AWS service
+
+## __Amazon Omics__
+  - ### Features
+    - Amazon HealthOmics adds support for task level VPC Configurations
+
+## __Amazon Route 53__
+  - ### Features
+    - Add paginator for ListHostedZonesByVPC API
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Add support for DetailedObservabilityConfig in SageMaker AI Training Jobs to publish detailed GPU (DCGM), host, network, and NCCL OpenTelemetry metrics from training instances to Amazon CloudWatch
+
+## __Amazon Simple Storage Service__
+  - ### Features
+    - Update the GetPart API reference, that objects in Archive Access tier or Deep Archive Access tier of the Intelligent Tiering storage class specifically are not supported.
+
+## __Amazon VPC Lattice__
+  - ### Features
+    - Amazon VPC Lattice now supports mutable max request duration on VPC Lattice Services
+
+## __CloudWatch Observability Admin Service__
+  - ### Features
+    - Added new TagFieldSpecifications field support in VPCFlowLogParameters for Observability Admin Telemetry Rule for account and organization level
+
+## __Inspector Scan__
+  - ### Features
+    - Adds optional scanDuplicates, truncated, and useVendorAdvisories parameters to the ScanSbom request.
+
+## __Netty NIO HTTP Client__
+  - ### Bugfixes
+    - Fail a request with the underlying error, instead of a connection acquire timeout, when the first connection to an endpoint fails immediately, for example because a socket cannot be opened. With more than one event loop thread, this happened only when the failure was reported on the connection pool's own event loop thread.
+    - Report a failure to open or configure a socket, such as `ChannelException: Failed to open a socket.` caused by `Too many open files`, as an `IOException`, like other connection failures that happen before the request is sent. The message now suggests reusing SDK clients, closing response streams, lowering `maxConcurrency`, or raising the process file descriptor limit. The `ChannelException` is now the cause of that `IOException` instead of the direct cause, so code that checks only the direct cause for `ChannelException` should check the full cause chain.
+
+## __Payment Cryptography Control Plane__
+  - ### Features
+    - Adds new TR-31 key usage 11 to CreateKey and ImportKey, for keys used to derive DK (ZKA) PIN, MAC and data session keys.
+
+## __Payment Cryptography Data Plane__
+  - ### Features
+    - Adds support for DK (ZKA) session key derivation to the GenerateMac, VerifyMac, EncryptData and DecryptData APIs, and DK (ZKA) PAC session key derivation to the TranslatePinData API.
 

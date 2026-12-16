@@ -10207,6 +10207,10 @@
         "CaseReferenceNumber":{
           "shape":"CaseReferenceNumber",
           "documentation":"<p>A friendly number for the case. Reference numbers are not guaranteed to be unique.</p>"
+        },
+        "CaseReferenceId":{
+          "shape":"CaseReferenceId",
+          "documentation":"<p>The unique identifier of the case. Use this field to reference the case; it is stable and unique.</p>"
         }
       },
       "documentation":"<p>Information about a case associated with a contact.</p>"
@@ -10214,6 +10218,11 @@
     "CaseId":{
       "type":"string",
       "max":36,
+      "min":1
+    },
+    "CaseReferenceId":{
+      "type":"string",
+      "max":50,
       "min":1
     },
     "CaseReferenceNumber":{
@@ -10314,6 +10323,39 @@
       "type":"list",
       "member":{"shape":"Channel"},
       "max":4
+    },
+    "ChannelsConfig":{
+      "type":"structure",
+      "required":["Distributions"],
+      "members":{
+        "Distributions":{
+          "shape":"ChannelsDistributionList",
+          "documentation":"<p>The two Amazon Web Services Regions of the traffic distribution group and whether each one is enabled. The list must include each Region exactly once, and at least one Region must be enabled.</p>"
+        }
+      },
+      "documentation":"<p>The distribution of all channels, including queued callbacks, across the Amazon Web Services Regions of the default traffic distribution group. Each Region is marked enabled or disabled.</p> <note> <p>The <code>ChannelsConfig</code> distribution is available only on a default <code>TrafficDistributionGroup</code>.</p> </note>"
+    },
+    "ChannelsDistribution":{
+      "type":"structure",
+      "required":[
+        "Region",
+        "Enabled"
+      ],
+      "members":{
+        "Region":{
+          "shape":"AwsRegion",
+          "documentation":"<p>The Amazon Web Services Region that this channels distribution applies to.</p>"
+        },
+        "Enabled":{
+          "shape":"Boolean",
+          "documentation":"<p>Specifies whether the Region is enabled. At least one Region must be enabled. The result depends on how many Regions you enable:</p> <ul> <li> <p>If you enable only one Region, that Region receives all telephony and agent traffic, and agent sign-in uses only that Region. That Region also handles customer first callbacks that haven't been dialed yet, and new ones.</p> </li> <li> <p>If you enable both Regions, telephony and agent traffic are split evenly, and agent sign-in uses both Regions. Queued callbacks don't shift. Each one stays in the Region that's handling it.</p> </li> </ul>"
+        }
+      },
+      "documentation":"<p>Specifies whether an Amazon Web Services Region receives traffic for all channels, including queued callbacks.</p>"
+    },
+    "ChannelsDistributionList":{
+      "type":"list",
+      "member":{"shape":"ChannelsDistribution"}
     },
     "ChatContactMetrics":{
       "type":"structure",
@@ -23166,6 +23208,10 @@
           "shape":"AgentConfig",
           "documentation":"<p>The distribution of agents between the instance and its replica(s).</p>"
         },
+        "ChannelsConfig":{
+          "shape":"ChannelsConfig",
+          "documentation":"<p>The Amazon Web Services Regions that are enabled for all channels, including queued callbacks.</p>"
+        },
         "LastFailoverTime":{
           "shape":"Timestamp",
           "documentation":"<p>The timestamp of the most recent failover for the traffic distribution group. This value is updated each time <code>UpdateTrafficDistribution</code> is called to change the traffic distribution.</p>"
@@ -24204,7 +24250,8 @@
         "ENHANCED_CONTACT_MONITORING",
         "ENHANCED_CHAT_MONITORING",
         "MULTI_PARTY_CHAT_CONFERENCE",
-        "MESSAGE_STREAMING"
+        "MESSAGE_STREAMING",
+        "LIVE_SCREEN_MONITORING"
       ]
     },
     "InstanceAttributeValue":{
@@ -32917,6 +32964,10 @@
         "ReplicationStatusReason":{
           "shape":"ReplicationStatusReason",
           "documentation":"<p>A description of the replication status. Use this information to resolve any issues that are preventing the successful replication of your Connect Customer instance to another Region.</p>"
+        },
+        "RegionalAccessUrl":{
+          "shape":"Url",
+          "documentation":"<p>The URL that you use to access your Connect Customer instance in this Region. This value is returned only when <code>ReplicationStatus</code> is <code>INSTANCE_REPLICATION_COMPLETE</code>.</p>"
         }
       },
       "documentation":"<p>Status information about the replication process, where you use the <a href=\"https://docs.aws.amazon.com/connect/latest/APIReference/API_ReplicateInstance.html\">ReplicateInstance</a> API to create a replica of your Connect Customer instance in another Amazon Web Services Region. For more information, see <a href=\"https://docs.aws.amazon.com/connect/latest/adminguide/setup-connect-global-resiliency.html\">Set up Connect Customer Global Resiliency</a> in the <i>Connect Customer Administrator Guide</i>. </p>"
@@ -40061,7 +40112,7 @@
         },
         "AttributeType":{
           "shape":"InstanceAttributeType",
-          "documentation":"<p>The type of attribute.</p> <note> <p>Only allowlisted customers can consume USE_CUSTOM_TTS_VOICES. To access this feature, contact Amazon Web Services Support for allowlisting.</p> </note> <note> <p>If you set the attribute type as <code>MESSAGE_STREAMING</code>, you need to update the Lex bot alias resource based policy to include the <code>lex:RecognizeMessageAsync</code> action for the connect instance ARN resource.</p> </note> <note> <p>If you set the attribute type <code>AUTO_MUTE_AGENT_ON_HOLD</code> to <code>true</code>, the system automatically mutes agents while they're on hold and unmutes them when they resume the contact. Agents can't change their mute state while on hold.</p> </note>",
+          "documentation":"<p>The type of attribute.</p> <note> <p>Only allowlisted customers can consume USE_CUSTOM_TTS_VOICES. To access this feature, contact Amazon Web Services Support for allowlisting.</p> </note> <note> <p>If you set the attribute type as <code>MESSAGE_STREAMING</code>, you need to update the Lex bot alias resource based policy to include the <code>lex:RecognizeMessageAsync</code> action for the connect instance ARN resource.</p> </note> <note> <p>If you set the attribute type <code>AUTO_MUTE_AGENT_ON_HOLD</code> to <code>true</code>, the system automatically mutes agents while they're on hold and unmutes them when they resume the contact. Agents can't change their mute state while on hold.</p> </note> <note> <p>If you set the attribute type <code>LIVE_SCREEN_MONITORING</code> to <code>true</code>, Amazon Connect records live screen monitoring sessions. The instance must also have a storage configuration for the <code>SCREEN_RECORDINGS</code> resource type.</p> <p>For more information about storage configurations, see <a href=\"https://docs.aws.amazon.com/connect/latest/APIReference/API_AssociateInstanceStorageConfig.html\">AssociateInstanceStorageConfig</a>.</p> </note>",
           "location":"uri",
           "locationName":"AttributeType"
         },
@@ -41162,6 +41213,10 @@
         "AgentConfig":{
           "shape":"AgentConfig",
           "documentation":"<p>The distribution of agents between the instance and its replica(s).</p>"
+        },
+        "ChannelsConfig":{
+          "shape":"ChannelsConfig",
+          "documentation":"<p>Specifies the distribution of every channel, including queued callbacks, in one request. If you also include <code>TelephonyConfig</code>, <code>AgentConfig</code>, or <code>SignInConfig</code>, Amazon Connect uses that distribution for its channel and applies <code>ChannelsConfig</code> to the remaining channels.</p> <p>Use <code>ChannelsConfig</code> to shift customer first callbacks between Regions. It doesn't affect agent first callbacks. You can use it only on a default <code>TrafficDistributionGroup</code>. If you call <code>UpdateTrafficDistribution</code> with <code>ChannelsConfig</code> on a non-default <code>TrafficDistributionGroup</code>, you get an <code>InvalidRequestException</code>.</p>"
         }
       }
     },

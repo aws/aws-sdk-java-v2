@@ -16,13 +16,17 @@
 package software.amazon.awssdk.authcrt.signer.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -209,6 +213,77 @@ public class CrtHttpRequestConverterTest {
         String result = new String(BinaryUtils.copyBytesFrom(byteBuffer), StandardCharsets.UTF_8);
         assertThat(result.length()).isEqualTo(144);
         assertThat(result).containsPattern("^\\*+$");
+    }
+
+    @Test
+    public void crtRequestToHttp_withVariousQueryForms_parsesQueryParameters() {
+        Map<String, List<String>> params = convertQuery("%41&a=1&b=&c&a=2&x=1=2&d=%2F&&e=3&");
+
+        assertThat(params).hasSize(8);
+        assertThat(params).containsEntry("a", Arrays.asList("1", "2"));
+        assertThat(params).containsEntry("b", Collections.singletonList(""));
+        assertThat(params).containsEntry("c", Collections.singletonList(null));
+        assertThat(params).containsEntry("x", Collections.singletonList("1=2"));
+        assertThat(params).containsEntry("d", Collections.singletonList("/"));
+        assertThat(params).containsEntry("", Collections.singletonList(null));
+        assertThat(params).containsEntry("e", Collections.singletonList("3"));
+        assertThat(params).containsEntry("A", Collections.singletonList(null));
+    }
+
+    @Test
+    public void crtRequestToHttp_withValuelessParamsAndNoLaterAssign_returnsNullValues() {
+        Map<String, List<String>> params = convertQuery("a&b");
+
+        assertThat(params).hasSize(2);
+        assertThat(params).containsEntry("a", Collections.singletonList(null));
+        assertThat(params).containsEntry("b", Collections.singletonList(null));
+    }
+
+    @Test
+    public void crtRequestToHttp_withManyQueryParams_completesInLinearTime() {
+        int count = 300_000;
+        StringBuilder query = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            query.append(i == 0 ? "" : "&").append('k').append(i).append('=').append(i);
+        }
+        String queryString = query.toString();
+
+        Map<String, List<String>> params =
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> convertQuery(queryString));
+
+        assertThat(params).hasSize(count);
+        assertThat(params).containsEntry("k0", Collections.singletonList("0"));
+        assertThat(params).containsEntry("k" + (count - 1), Collections.singletonList(String.valueOf(count - 1)));
+    }
+
+    @Test
+    public void crtRequestToHttp_withManyValuelessQueryParams_completesInLinearTime() {
+        int count = 300_000;
+        StringBuilder query = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            query.append('k').append(i).append('&');
+        }
+        query.append("z=1");
+        String queryString = query.toString();
+
+        Map<String, List<String>> params =
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> convertQuery(queryString));
+
+        assertThat(params).hasSize(count + 1);
+        assertThat(params).containsEntry("k0", Collections.singletonList(null));
+        assertThat(params).containsEntry("z", Collections.singletonList("1"));
+    }
+
+    private Map<String, List<String>> convertQuery(String query) {
+        SdkHttpFullRequest request = SdkHttpFullRequest.builder()
+                                                       .method(SdkHttpMethod.GET)
+                                                       .putHeader("Host", "demo.us-east-1.amazonaws.com")
+                                                       .encodedPath("/path")
+                                                       .uri(URI.create("https://demo.us-east-1.amazonaws.com"))
+                                                       .build();
+        HttpHeader[] headers = {new HttpHeader("Host", "demo.us-east-1.amazonaws.com")};
+        HttpRequest crtRequest = new HttpRequest("GET", "/path?" + query, headers, null);
+        return converter.crtRequestToHttp(request, crtRequest).rawQueryParameters();
     }
 
     private void assertHttpRequestSame(SdkHttpFullRequest originalRequest, HttpRequest crtRequest) {

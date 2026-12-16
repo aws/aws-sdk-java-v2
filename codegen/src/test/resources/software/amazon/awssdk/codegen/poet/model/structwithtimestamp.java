@@ -91,7 +91,10 @@ public final class StructWithTimestamp implements SdkPojo, Serializable,
             return false;
         }
         StructWithTimestamp other = (StructWithTimestamp) obj;
-        return Objects.equals(nestedTimestamp(), other.nestedTimestamp());
+        if (!Objects.equals(nestedTimestamp(), other.nestedTimestamp())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -100,7 +103,9 @@ public final class StructWithTimestamp implements SdkPojo, Serializable,
      */
     @Override
     public final String toString() {
-        return ToString.builder("StructWithTimestamp").add("NestedTimestamp", nestedTimestamp()).build();
+        ToString toStringBuilder = ToString.builder("StructWithTimestamp");
+        toStringBuilder.add("NestedTimestamp", nestedTimestamp());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
