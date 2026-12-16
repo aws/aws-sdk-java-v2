@@ -1,4 +1,76 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.2__ __2026-12-16__
+## __AWS Billing__
+  - ### Features
+    - Adds ServiceQuotaExceededException to TagResource, returned when a resource has too many tags. Updates the ListBillingViewSegments documentation to list the supported billing view types.
+
+## __AWS Certificate Manager__
+  - ### Features
+    - AWS Certificate Manager now supports the Automatic Certificate Management Environment (ACME) protocol in the AWS China (Beijing) and AWS China (Ningxia) Regions.
+
+## __AWS Clean Rooms Service__
+  - ### Features
+    - This release adds support for the CR.8X worker type for PySpark jobs (32 vCPU).
+
+## __AWS CodeBuild__
+  - ### Features
+    - Adding Lambda MicroVM as a new compute Option in AWS CodeBuild
+
+## __AWS Lambda__
+  - ### Features
+    - AWS Lambda durable functions now supports stopping durable executions in bulk. The new StopDurableExecutionsByFunction API starts a background job that you can track with GetDurableExecutionJob and ListDurableExecutionJobs and cancel with CancelDurableExecutionJob.
+
+## __AWS Proton__
+  - ### Removals
+    - Remove end-of-life service client: `proton`
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - Generate equalsBySdkFields and toString methods as separate statements, preventing Java compiler stack overflows for large service structures.
+
+## __AWSDeadlineCloud__
+  - ### Features
+    - AWS Deadline Cloud now tracks worker compute costs that accrue outside of job sessions, including worker startup, shutdown, and idle time between sessions. Customer can see idle worker costs shown separately from in-session costs in Usage Explorer.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - You can now configure when AgentCore Identity refreshes access tokens for custom OAuth2 credential providers based on the configured refreshBeforeExpirySeconds value.
+
+## __Amazon CloudWatch Logs__
+  - ### Features
+    - Adds OTLP endpoint support for CloudWatch Logs subscription filters which enables users to deliver Logs and Traces stored in CloudWatch to OTLP compatible endpoints
+
+## __Amazon EC2 Container Service__
+  - ### Features
+    - Managed Instances now lets you configure the volume type, IOPS, and throughput of the Amazon EBS data volume on each instance. Match storage performance to your containerized workloads, speeding up I-O-intensive apps while avoiding paying for performance you don't need.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Amazon EC2 adds support for setting the maximum number of inbound or outbound rules for each security group, overriding the account-level quota. Set the MaxRules parameter with CreateSecurityGroup or the new ModifySecurityGroupAttribute API, and use ResetSecurityGroupAttribute to remove it.
+
+## __Amazon Lookout for Equipment__
+  - ### Removals
+    - Remove end-of-life service client: `lookoutequipment`
+
+## __Amazon Route 53__
+  - ### Features
+    - Amazon Route 53 now supports the South America (Chile) Region (sa-west-1) for latency records, geoproximity records, and private DNS for Amazon VPCs in that region.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds numeric performance targets to SageMaker AI recommendation jobs. In CreateAIRecommendationJob, set a target for latency, throughput or cost per million tokens and cap accelerators per instance type. Each recommendation reports whether it meets the target, its estimated cost and routing.
+
+## __Amazon Simple Email Service__
+  - ### Features
+    - Adds the GetHealth, GetRecommendation, UpdateRecommendation, ListRecommendationEvents and CreateDnsSetupUrl APIs, adds contact attribute schemas to the CreateContactList and UpdateContactList APIs, and adds contact attribute filters to the ListContacts API.
+
+## __Payment Cryptography Data Plane__
+  - ### Features
+    - Adds a stored PIN block comparison method to VerifyPinData, which verifies a PIN by comparing the incoming encrypted PIN block with a stored encrypted PIN block. Supports ISO Format 0, 3, and 4 PIN blocks, including mixed formats.
+
 # __2.61.1__ __2026-12-15__
 ## __AWS DevOps Agent Service__
   - ### Features
