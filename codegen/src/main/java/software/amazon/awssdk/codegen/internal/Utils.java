@@ -363,6 +363,19 @@ public final class Utils {
 
     }
 
+    public static boolean hasEventStreamOutput(ServiceModel serviceModel, Operation operation) {
+        if (operation.getOutput() == null) {
+            return false;
+        }
+        Shape output = serviceModel.getShapes().get(operation.getOutput().getShape());
+        if (output == null || output.getMembers() == null) {
+            return false;
+        }
+        return output.getMembers().values().stream()
+                     .map(m -> serviceModel.getShapes().get(m.getShape()))
+                     .anyMatch(s -> s != null && s.isEventstream());
+    }
+
     /**
      * Create the ShapeMarshaller to the input shape from the specified Operation.
      * The input shape in the operation could be empty.

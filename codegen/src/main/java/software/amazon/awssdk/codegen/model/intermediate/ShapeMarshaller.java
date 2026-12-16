@@ -33,6 +33,8 @@ public class ShapeMarshaller {
 
     private String protocol;
 
+    private Boolean hasEventStreamOutput = Boolean.FALSE;
+
     public String getAction() {
         return action;
     }
@@ -135,5 +137,13 @@ public class ShapeMarshaller {
     public ShapeMarshaller withProtocol(String protocol) {
         setProtocol(protocol);
         return this;
+    }
+
+    public Boolean getHasEventStreamOutput() {
+        return hasEventStreamOutput;
+    }
+
+    public void setHasEventStreamOutput(Boolean hasEventStreamOutput) {
+        this.hasEventStreamOutput = hasEventStreamOutput;
     }
 }
