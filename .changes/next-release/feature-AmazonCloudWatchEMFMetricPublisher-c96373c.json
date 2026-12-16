@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon CloudWatch EMF Metric Publisher",
+    "description": "Add dimensionSets to EmfMetricLoggingPublisher.Builder to publish multiple CloudWatch dimension sets in a single EMF log event.",
+    "contributor": "Maxerns"
+}
