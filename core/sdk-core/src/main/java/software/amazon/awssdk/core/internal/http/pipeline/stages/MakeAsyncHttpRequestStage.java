@@ -22,6 +22,7 @@ import static software.amazon.awssdk.http.Header.TRANSFER_ENCODING;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -29,10 +30,12 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.core.Response;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption;
@@ -83,11 +86,23 @@ public final class MakeAsyncHttpRequestStage<OutputT>
     private final Duration apiCallAttemptTimeout;
     private final CompletableFuture<Void> abortSignal;
     private final AtomicInteger attemptCount = new AtomicInteger();
+    private final HttpClientDependencies dependencies;
+    private final Supplier<Instant> currentTime;
 
     public MakeAsyncHttpRequestStage(TransformingAsyncResponseHandler<Response<OutputT>> responseHandler,
                                      HttpClientDependencies dependencies,
                                      CompletableFuture<Void> abortSignal) {
+        this(responseHandler, dependencies, abortSignal, dependencies.clock()::instant);
+    }
+
+    @SdkTestInternalApi
+    MakeAsyncHttpRequestStage(TransformingAsyncResponseHandler<Response<OutputT>> responseHandler,
+                              HttpClientDependencies dependencies,
+                              CompletableFuture<Void> abortSignal,
+                              Supplier<Instant> currentTime) {
         this.responseHandler = responseHandler;
+        this.dependencies = dependencies;
+        this.currentTime = currentTime;
         this.futureCompletionExecutor =
                 dependencies.clientConfiguration().option(SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR);
         this.sdkAsyncHttpClient = dependencies.clientConfiguration().option(SdkClientOption.ASYNC_HTTP_CLIENT);
@@ -214,16 +229,22 @@ public final class MakeAsyncHttpRequestStage<OutputT>
                                                          Attempt attempt) {
         MetricCollector metricCollector = context.attemptMetricCollector();
         AtomicBoolean responseBodyComplete = new AtomicBoolean(false);
+        AtomicReference<Instant> requestSentTime = new AtomicReference<>();
         StaleAttemptFilteringResponseHandler<Response<OutputT>> wrappedResponseHandler =
             new StaleAttemptFilteringResponseHandler<>(
                 new ReadMetricsTrackingResponseHandler<>(
-                    new BodyCompletionTrackingResponseHandler<>(responseHandler, responseBodyComplete), context),
+                    new BodyCompletionTrackingResponseHandler<>(responseHandler, responseBodyComplete),
+                    context,
+                    dependencies,
+                    requestSentTime,
+                    currentTime),
                 attempt);
 
         AsyncExecuteRequest executeRequest = executeRequestBuilder.responseHandler(wrappedResponseHandler)
                                                                   .build();
 
         long startTime = MetricUtils.resetApiCallAttemptStartNanoTime(context);
+        requestSentTime.set(currentTime.get());
         CompletableFuture<Void> httpClientFuture = sdkAsyncHttpClient.execute(executeRequest);
         abortSignal.whenComplete((ignored, cause) -> {
             if (responseBodyComplete.get()) {
@@ -465,21 +486,35 @@ public final class MakeAsyncHttpRequestStage<OutputT>
     private static final class ReadMetricsTrackingResponseHandler<ResultT>
         extends FilterTransformingAsyncHttpResponseHandler<ResultT> {
         private final RequestExecutionContext context;
+        private final HttpClientDependencies dependencies;
+        private final AtomicReference<Instant> requestSentTime;
+        private final Supplier<Instant> currentTime;
 
         private ReadMetricsTrackingResponseHandler(TransformingAsyncResponseHandler<ResultT> delegate,
-                                                   RequestExecutionContext context) {
+                                                   RequestExecutionContext context,
+                                                   HttpClientDependencies dependencies,
+                                                   AtomicReference<Instant> requestSentTime,
+                                                   Supplier<Instant> currentTime) {
             super(delegate);
             this.context = context;
+            this.dependencies = dependencies;
+            this.requestSentTime = requestSentTime;
+            this.currentTime = currentTime;
         }
 
         @Override
         public void onHeaders(SdkHttpResponse headers) {
+            Instant responseReceivedTime = currentTime.get();
             long startTime = MetricUtils.apiCallAttemptStartNanoTime(context).getAsLong();
             long now = System.nanoTime();
             context.executionAttributes().putAttribute(SdkInternalExecutionAttribute.HEADERS_READ_END_NANO_TIME, now);
 
             long d = now - startTime;
             context.attemptMetricCollector().reportMetric(CoreMetric.TIME_TO_FIRST_BYTE, Duration.ofNanos(d));
+            dependencies.updateClockSkew(headers,
+                                         requestSentTime.get(),
+                                         responseReceivedTime,
+                                         context.executionAttributes());
             super.onHeaders(headers);
         }
 

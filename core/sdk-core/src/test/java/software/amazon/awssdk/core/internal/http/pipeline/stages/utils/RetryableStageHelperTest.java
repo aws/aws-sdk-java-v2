@@ -48,6 +48,7 @@ import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.retry.SdkDefaultRetryStrategy;
@@ -132,6 +133,52 @@ public class RetryableStageHelperTest {
         ArgumentCaptor<RefreshRetryTokenRequest> captor = refreshOnce(makeTestHelper(attributes), true);
 
         assertThat(captor.getValue().operationName()).hasValue("SubscribeToShard");
+    }
+
+    @Test
+    void constructor_whenLegacyOffsetExists_seedsAttemptOffsetWithoutChangingLegacyOffset() {
+        ExecutionAttributes attributes =
+            ExecutionAttributes.builder()
+                               .put(SdkExecutionAttribute.TIME_OFFSET, 123)
+                               .build();
+
+        makeTestHelper(attributes);
+
+        assertThat(attributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET))
+            .isEqualTo(Duration.ofSeconds(123));
+        assertThat(attributes.getAttribute(SdkExecutionAttribute.TIME_OFFSET)).isEqualTo(123);
+    }
+
+    @Test
+    void constructor_whenAttemptOffsetExists_preservesAttemptAndLegacyOffsets() {
+        ExecutionAttributes attributes =
+            ExecutionAttributes.builder()
+                               .put(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, Duration.ofMillis(123_456))
+                               .put(SdkExecutionAttribute.TIME_OFFSET, 7)
+                               .build();
+
+        makeTestHelper(attributes);
+
+        assertThat(attributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET))
+            .isEqualTo(Duration.ofMillis(123_456));
+        assertThat(attributes.getAttribute(SdkExecutionAttribute.TIME_OFFSET)).isEqualTo(7);
+    }
+
+    @Test
+    void startingAttempt_clearsResponseCandidateAndPreservesAttemptOffset() {
+        Duration attemptTimeOffset = Duration.ofMinutes(5);
+        ExecutionAttributes attributes =
+            ExecutionAttributes.builder()
+                               .put(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, attemptTimeOffset)
+                               .put(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW, Duration.ofMinutes(4))
+                               .build();
+        RetryableStageHelper helper = makeTestHelper(attributes);
+
+        helper.startingAttempt();
+
+        assertThat(attributes.getAttribute(InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW)).isNull();
+        assertThat(attributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET))
+            .isEqualTo(attemptTimeOffset);
     }
 
     private ArgumentCaptor<RefreshRetryTokenRequest> refreshOnce(RetryableStageHelper helper, boolean async) {

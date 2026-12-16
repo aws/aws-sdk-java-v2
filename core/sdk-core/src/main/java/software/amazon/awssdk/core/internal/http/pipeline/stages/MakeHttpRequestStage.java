@@ -101,6 +101,7 @@ public class MakeHttpRequestStage
         context.apiCallAttemptTimeoutTracker().abortable(requestCallable);
 
         long start = updateMetricCollectionAttributes(context);
+        Instant requestSentTime = dependencies.clock().instant();
         Pair<HttpExecuteResponse, Duration> measuredExecute = MetricUtils.measureDurationUnsafe(requestCallable, start);
         Instant responseReceivedTime = Optional.ofNullable(responseHeadersReceivedTime.get())
                                                .orElseGet(() -> dependencies.clock().instant());
@@ -113,6 +114,11 @@ public class MakeHttpRequestStage
                                                    start + executeDuration.toNanos());
         context.executionAttributes().putAttribute(InternalCoreExecutionAttribute.RESPONSE_RECEIVED_TIME,
                                                    responseReceivedTime);
+        dependencies.updateClockSkew(
+            measuredExecute.left().httpResponse(),
+            requestSentTime,
+            context.executionAttributes().getAttribute(InternalCoreExecutionAttribute.RESPONSE_RECEIVED_TIME),
+            context.executionAttributes());
 
         return measuredExecute.left();
     }

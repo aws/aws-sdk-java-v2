@@ -18,19 +18,17 @@ package software.amazon.awssdk.core;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 
 /**
- * Used for clock skew adjustment between the client JVM where the SDK is run,
- * and the server side.
+ * Configures the initial process-wide clock offset for SDK clients created afterward. Clock-skew corrections learned from
+ * responses are kept on the client and are not written back to this value.
+ *
+ * @deprecated There is no direct replacement. The SDK manages clock-skew corrections separately for each client.
  */
 @SdkProtectedApi
+@Deprecated
 public final class SdkGlobalTime {
 
     /**
-     * globalTimeOffset is a time difference in seconds between the running JVM
-     * and AWS. Used to globally adjust the client clock skew. Java SDK already
-     * provides timeOffset and accessor methods in <code>Request</code> class but
-     * those are used per request, whereas this variable will adjust clock skew
-     * globally. Java SDK detects clock skew errors and adjusts global clock
-     * skew automatically.
+     * The time difference in seconds between the running JVM and AWS.
      */
     private static volatile int globalTimeOffset;
 
@@ -38,22 +36,19 @@ public final class SdkGlobalTime {
     }
 
     /**
-     * Gets the global time difference in seconds between the running JVM and
-     * AWS. See <code>Request#getTimeOffset()</code> if global time offset is
-     * not set.
+     * Returns the initial clock offset used by SDK clients created afterward.
+     *
+     * @return The initial clock offset, in seconds.
      */
     public static int getGlobalTimeOffset() {
         return globalTimeOffset;
     }
 
     /**
-     * Sets the global time difference in seconds between the running JVM and
-     * AWS. If this value is set then all the subsequent instantiation of an
-     * <code>AmazonHttpClient</code> will start using this
-     * value to generate timestamps.
+     * Sets the initial clock offset used by SDK clients created afterward. Existing clients are unaffected, and corrections
+     * learned from responses are not written back to this value.
      *
-     * @param timeOffset
-     *            the time difference in seconds between the running JVM and AWS
+     * @param timeOffset The time difference in seconds between the running JVM and AWS.
      */
     public static void setGlobalTimeOffset(int timeOffset) {
         globalTimeOffset = timeOffset;

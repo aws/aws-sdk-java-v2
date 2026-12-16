@@ -16,6 +16,7 @@
 package software.amazon.awssdk.core.internal.http.pipeline.stages.utils;
 
 import static software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute.EXECUTION_ATTEMPT;
+import static software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute.RESPONSE_CLOCK_SKEW;
 import static software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute.RETRY_TOKEN;
 import static software.amazon.awssdk.core.metrics.CoreMetric.RETRY_COUNT;
 
@@ -26,7 +27,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import software.amazon.awssdk.annotations.SdkInternalApi;
-import software.amazon.awssdk.core.Response;
 import software.amazon.awssdk.core.SdkStandardLogger;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.exception.SdkClientException;
@@ -36,7 +36,6 @@ import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
-import software.amazon.awssdk.core.internal.retry.ClockSkewAdjuster;
 import software.amazon.awssdk.core.internal.retry.RetryPolicyAdapter;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
@@ -72,7 +71,6 @@ public final class RetryableStageHelper {
     private final RequestExecutionContext context;
     private RetryPolicyAdapter retryPolicyAdapter;
     private final RetryStrategy retryStrategy;
-    private final HttpClientDependencies dependencies;
     private final List<String> exceptionMessageHistory = new ArrayList<>();
     private int attemptNumber = 0;
     private SdkHttpResponse lastResponse;
@@ -96,7 +94,7 @@ public final class RetryableStageHelper {
             retryPolicyAdapter = (RetryPolicyAdapter) retryStrategy;
         }
         this.retryStrategy = retryStrategy;
-        this.dependencies = dependencies;
+        dependencies.seedAttemptTimeOffset(context.executionAttributes());
     }
 
     /**
@@ -118,6 +116,7 @@ public final class RetryableStageHelper {
      * Invoke when starting a request attempt, before querying the retry policy.
      */
     public void startingAttempt() {
+        context.executionAttributes().putAttribute(RESPONSE_CLOCK_SKEW, null);
         ++attemptNumber;
         context.executionAttributes().putAttribute(EXECUTION_ATTEMPT, attemptNumber);
     }
@@ -332,17 +331,6 @@ public final class RetryableStageHelper {
     public void logSendingRequest() {
         SdkStandardLogger.REQUEST_LOGGER.debug(() -> LogSanitizer.escapeControlCharacters(
             (isInitialAttempt() ? "Sending" : "Retrying") + " Request: " + request));
-    }
-
-    /**
-     * Adjust the client-side clock skew if the provided response indicates that there is a large skew between the client and
-     * service. This will allow a retried request to be signed with what is likely to be a more accurate time.
-     */
-    public void adjustClockIfClockSkew(Response<?> response) {
-        ClockSkewAdjuster clockSkewAdjuster = dependencies.clockSkewAdjuster();
-        if (!response.isSuccess() && clockSkewAdjuster.shouldAdjust(response.exception())) {
-            dependencies.updateTimeOffset(clockSkewAdjuster.getAdjustmentInSeconds(response.httpResponse()));
-        }
     }
 
     /**

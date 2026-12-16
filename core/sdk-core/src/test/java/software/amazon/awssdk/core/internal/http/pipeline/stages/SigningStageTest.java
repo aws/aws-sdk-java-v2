@@ -25,9 +25,12 @@ import static org.mockito.Mockito.when;
 import static software.amazon.awssdk.core.interceptor.SdkExecutionAttribute.TIME_OFFSET;
 import static software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute.CHECKSUM_STORE;
 import static software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME;
+import static software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET;
+import static software.amazon.awssdk.core.internal.http.HttpClientDependencies.legacyTimeOffset;
 import static software.amazon.awssdk.core.metrics.CoreMetric.SIGNING_DURATION;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -48,6 +51,7 @@ import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.InterceptorContext;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.signer.Signer;
@@ -94,9 +98,7 @@ public class SigningStageTest {
         httpClientDependencies = HttpClientDependencies.builder()
                                                        .clientConfiguration(SdkClientConfiguration.builder().build())
                                                        .build();
-        // when tests update TimeOffset to non-zero value, it also sets SdkGlobalTime.setGlobalTimeOffset,
-        // so explicitly setting this to default value before each test.
-        httpClientDependencies.updateTimeOffset(0);
+        httpClientDependencies.updateTimeOffset(Duration.ZERO);
         stage = new SigningStage(httpClientDependencies);
     }
 
@@ -121,7 +123,7 @@ public class SigningStageTest {
         SdkHttpFullRequest request = ValidSdkObjects.sdkHttpFullRequest().build();
         SdkHttpFullRequest result = stage.execute(request, context);
         assertThat(context.executionAttributes().getAttribute(TIME_OFFSET))
-            .isEqualTo(httpClientDependencies.timeOffset());
+            .isEqualTo(legacyTimeOffset(httpClientDependencies.timeOffset()));
 
         assertThat(result).usingRecursiveComparison().isEqualTo(signedRequest);
         // assert that interceptor context is updated with result
@@ -156,7 +158,7 @@ public class SigningStageTest {
         RequestExecutionContext context = createContext(selectedAuthScheme, null);
 
         // Setup the timeoffset to test that the clock is setup properly.
-        httpClientDependencies.updateTimeOffset(TEST_TIME_OFFSET);
+        httpClientDependencies.updateTimeOffset(Duration.ofSeconds(TEST_TIME_OFFSET));
 
         SdkHttpRequest signedRequest = ValidSdkObjects.sdkHttpFullRequest().build();
         when(httpSigner.sign(ArgumentMatchers.<SignRequest<? extends Identity>>any()))
@@ -167,7 +169,7 @@ public class SigningStageTest {
         SdkHttpFullRequest request = ValidSdkObjects.sdkHttpFullRequest().build();
         SdkHttpFullRequest result = stage.execute(request, context);
         assertThat(context.executionAttributes().getAttribute(TIME_OFFSET))
-            .isEqualTo(httpClientDependencies.timeOffset());
+            .isEqualTo(legacyTimeOffset(httpClientDependencies.timeOffset()));
 
         assertThat(result).usingRecursiveComparison().isEqualTo(signedRequest);
         // Assert that interceptor context is updated with result
@@ -193,6 +195,35 @@ public class SigningStageTest {
     }
 
     @Test
+    public void execute_operationOffsetSeeded_clientOffsetChanges_preservesOperationOffset() throws Exception {
+        Instant rawTime = Instant.parse("2026-01-01T00:00:00Z");
+        HttpClientDependencies dependencies = dependenciesWithClock(Clock.fixed(rawTime, ZoneId.of("UTC")));
+        dependencies.updateTimeOffset(Duration.ofMillis(40_500));
+        SigningStage signingStage = new SigningStage(dependencies);
+        SelectedAuthScheme<Identity> selectedAuthScheme = new SelectedAuthScheme<>(
+            CompletableFuture.completedFuture(identity),
+            httpSigner,
+            AuthSchemeOption.builder().schemeId("my.auth#myAuth").build());
+        RequestExecutionContext context = createContext(selectedAuthScheme, null);
+        dependencies.seedAttemptTimeOffset(context.executionAttributes());
+        dependencies.updateTimeOffset(Duration.ofSeconds(90));
+
+        when(httpSigner.sign(ArgumentMatchers.<SignRequest<? extends Identity>>any()))
+            .thenReturn(SignedRequest.builder()
+                                     .request(ValidSdkObjects.sdkHttpFullRequest().build())
+                                     .build());
+
+        signingStage.execute(ValidSdkObjects.sdkHttpFullRequest().build(), context);
+
+        verify(httpSigner).sign(signRequestCaptor.capture());
+        assertThat(context.executionAttributes().getAttribute(ATTEMPT_TIME_OFFSET))
+            .isEqualTo(Duration.ofMillis(40_500));
+        assertThat(context.executionAttributes().getAttribute(TIME_OFFSET)).isEqualTo(40);
+        assertThat(signRequestCaptor.getValue().property(HttpSigner.SIGNING_CLOCK).instant())
+            .isEqualTo(rawTime.minusMillis(40_500));
+    }
+
+    @Test
     public void execute_selectedAuthScheme_nullSigner_doesSraSignAndDoesNotOverrideAuthSchemeOptionClock() throws Exception {
         // Set up a scheme with a signer property and the signing clock set
         Clock clock = testClock();
@@ -206,6 +237,8 @@ public class SigningStageTest {
                             .putSignerProperty(HttpSigner.SIGNING_CLOCK, clock)
                             .build());
         RequestExecutionContext context = createContext(selectedAuthScheme, null);
+        context.executionAttributes().putAttribute(ATTEMPT_TIME_OFFSET, Duration.ofHours(1));
+        context.executionAttributes().putAttribute(TIME_OFFSET, 3_600);
 
         SdkHttpRequest signedRequest = ValidSdkObjects.sdkHttpFullRequest().build();
         when(httpSigner.sign(ArgumentMatchers.<SignRequest<? extends Identity>>any()))
@@ -216,7 +249,7 @@ public class SigningStageTest {
         SdkHttpFullRequest request = ValidSdkObjects.sdkHttpFullRequest().build();
         SdkHttpFullRequest result = stage.execute(request, context);
         assertThat(context.executionAttributes().getAttribute(TIME_OFFSET))
-            .isEqualTo(httpClientDependencies.timeOffset());
+            .isEqualTo(3_600);
 
         assertThat(result).usingRecursiveComparison().isEqualTo(signedRequest);
         // assert that interceptor context is updated with result
@@ -259,7 +292,7 @@ public class SigningStageTest {
         SdkHttpFullRequest request = ValidSdkObjects.sdkHttpFullRequest().build();
         SdkHttpFullRequest result = stage.execute(request, context);
         assertThat(context.executionAttributes().getAttribute(TIME_OFFSET))
-            .isEqualTo(httpClientDependencies.timeOffset());
+            .isEqualTo(legacyTimeOffset(httpClientDependencies.timeOffset()));
 
         assertThat(result).usingRecursiveComparison().isEqualTo(signedRequest);
         // assert that interceptor context is updated with result
@@ -291,7 +324,11 @@ public class SigningStageTest {
 
         SdkHttpFullRequest signedRequest = ValidSdkObjects.sdkHttpFullRequest().build();
         // Creating a copy because original executionAttributes may be directly mutated by SigningStage, e.g., timeOffset
-        when(oldSigner.sign(request, context.executionAttributes().copy().putAttribute(TIME_OFFSET, 0))).thenReturn(signedRequest);
+        when(oldSigner.sign(request,
+                            context.executionAttributes().copy()
+                                   .putAttribute(ATTEMPT_TIME_OFFSET, Duration.ZERO)
+                                   .putAttribute(TIME_OFFSET, 0)))
+            .thenReturn(signedRequest);
 
         SdkHttpFullRequest result = stage.execute(request, context);
 
@@ -325,19 +362,22 @@ public class SigningStageTest {
 
     @Test
     public void execute_nullSelectedAuthScheme_signer_usesTimeOffset() throws Exception {
-        httpClientDependencies.updateTimeOffset(100);
+        httpClientDependencies.updateTimeOffset(Duration.ofSeconds(100));
 
         RequestExecutionContext context = createContext(null, oldSigner);
 
         SdkHttpFullRequest request = ValidSdkObjects.sdkHttpFullRequest().build();
 
         SdkHttpFullRequest signedRequest = ValidSdkObjects.sdkHttpFullRequest().build();
-        // Creating a copy because original executionAttributes may be directly mutated by SigningStage, e.g., timeOffset
-        when(oldSigner.sign(request, context.executionAttributes().copy().putAttribute(TIME_OFFSET, 100))).thenReturn(signedRequest);
+        when(oldSigner.sign(eq(request), any(ExecutionAttributes.class))).thenReturn(signedRequest);
 
         SdkHttpFullRequest result = stage.execute(request, context);
 
         assertThat(result).isSameAs(signedRequest);
+        ArgumentCaptor<ExecutionAttributes> attributesCaptor = ArgumentCaptor.forClass(ExecutionAttributes.class);
+        verify(oldSigner).sign(eq(request), attributesCaptor.capture());
+        assertThat(attributesCaptor.getValue().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ofSeconds(100));
+        assertThat(attributesCaptor.getValue().getAttribute(TIME_OFFSET)).isEqualTo(100);
         // assert that interceptor context is updated with result
         assertThat(context.executionContext().interceptorContext().httpRequest()).isSameAs(result);
 
@@ -361,7 +401,11 @@ public class SigningStageTest {
 
         SdkHttpFullRequest signedRequest = ValidSdkObjects.sdkHttpFullRequest().build();
         // Creating a copy because original executionAttributes may be directly mutated by SigningStage, e.g., timeOffset
-        when(oldSigner.sign(request, context.executionAttributes().copy().putAttribute(TIME_OFFSET, 0))).thenReturn(signedRequest);
+        when(oldSigner.sign(request,
+                            context.executionAttributes().copy()
+                                   .putAttribute(ATTEMPT_TIME_OFFSET, Duration.ZERO)
+                                   .putAttribute(TIME_OFFSET, 0)))
+            .thenReturn(signedRequest);
 
         SdkHttpFullRequest result = stage.execute(request, context);
 
@@ -433,6 +477,14 @@ public class SigningStageTest {
                                                                  .build();
         context.attemptMetricCollector(metricCollector);
         return context;
+    }
+
+    private HttpClientDependencies dependenciesWithClock(Clock clock) {
+        SdkClientConfiguration configuration =
+            SdkClientConfiguration.builder()
+                                  .option(SdkInternalTestAdvancedClientOption.CLIENT_CLOCK, clock)
+                                  .build();
+        return HttpClientDependencies.builder().clientConfiguration(configuration).build();
     }
 
     public static Clock testClock() {
