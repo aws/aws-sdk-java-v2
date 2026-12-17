@@ -33,7 +33,6 @@ import software.amazon.awssdk.enhanced.dynamodb.DefaultAttributeConverterProvide
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.ExecutionContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
-import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 
 /**
  * Implementation of {@link TableSchema} that builds a schema based on directly declared attributes and methods to
@@ -289,10 +288,10 @@ public final class StaticTableSchema<T> extends WrappedTableSchema<T, StaticImmu
         public StaticTableSchema<T> build(ExecutionContext context) {
             StaticTableSchema staticTableSchema = new StaticTableSchema<>(this);
             if (context == ExecutionContext.ROOT) {
+                // TTL baseField name/type checks are not run here so a flattened child built with public build()
+                // can reference a parent attribute. BeanTableSchema / ImmutableTableSchema ROOT builds and
+                // TimeToLiveConfiguration.validateForMappedTable validate the final mapped schema.
                 IndexValidator.validateAllIndices(staticTableSchema.tableMetadata().indices());
-                TimeToLiveConfiguration.validateBaseFieldAgainstAttributeNames(
-                    staticTableSchema.tableMetadata(), staticTableSchema.attributeNames());
-                TimeToLiveConfiguration.validateBaseFieldType(staticTableSchema);
             }
             return staticTableSchema;
         }

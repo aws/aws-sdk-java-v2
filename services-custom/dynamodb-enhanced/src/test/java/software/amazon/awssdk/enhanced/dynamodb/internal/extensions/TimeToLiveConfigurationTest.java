@@ -34,9 +34,11 @@ import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbT
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithTTL;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithTTLImmutable;
 import software.amazon.awssdk.enhanced.dynamodb.internal.client.ExtensionResolver;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticImmutableTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbImmutable;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.SimpleBean;
 
@@ -73,7 +75,73 @@ public class TimeToLiveConfigurationTest {
 
         assertThatThrownBy(() -> TimeToLiveConfiguration.validateForMappedTable(schema, null))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("TimeToLiveExtension is not registered");
+            .hasMessageContaining("TimeToLiveExtension is not registered")
+            .hasMessageContaining("read-only clients")
+            .hasMessageContaining("wrapping extension");
+    }
+
+    @Test
+    public void validateForMappedTable_staticImmutableUnknownBaseField_throws() {
+        TableSchema<ImmutableRecordWithTtl> schema =
+            StaticImmutableTableSchema.builder(ImmutableRecordWithTtl.class, ImmutableRecordWithTtl.Builder.class)
+                                      .newItemBuilder(ImmutableRecordWithTtl::builder,
+                                                      ImmutableRecordWithTtl.Builder::build)
+                                      .addAttribute(String.class, a -> a.name("id")
+                                                                        .getter(ImmutableRecordWithTtl::id)
+                                                                        .setter(ImmutableRecordWithTtl.Builder::id)
+                                                                        .tags(primaryPartitionKey()))
+                                      .addAttribute(Instant.class, a -> a.name("updatedDate")
+                                                                         .getter(ImmutableRecordWithTtl::updatedDate)
+                                                                         .setter(ImmutableRecordWithTtl.Builder::updatedDate))
+                                      .addAttribute(Long.class, a -> a.name("expirationDate")
+                                                                      .getter(ImmutableRecordWithTtl::expirationDate)
+                                                                      .setter(ImmutableRecordWithTtl.Builder::expirationDate)
+                                                                      .tags(timeToLiveAttribute("missingField",
+                                                                                                30,
+                                                                                                ChronoUnit.DAYS)))
+                                      .build();
+
+        assertThatThrownBy(() -> TimeToLiveConfiguration.validateForMappedTable(schema, TTL_ONLY))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField 'missingField'")
+            .hasMessageContaining("not an attribute");
+    }
+
+    @Test
+    public void validateForMappedTable_staticImmutableIntegerBaseField_throws() {
+        TableSchema<ImmutableRecordWithIntegerBase> schema =
+            StaticImmutableTableSchema.builder(ImmutableRecordWithIntegerBase.class,
+                                               ImmutableRecordWithIntegerBase.Builder.class)
+                                      .newItemBuilder(ImmutableRecordWithIntegerBase::builder,
+                                                      ImmutableRecordWithIntegerBase.Builder::build)
+                                      .addAttribute(String.class, a -> a.name("id")
+                                                                        .getter(ImmutableRecordWithIntegerBase::id)
+                                                                        .setter(ImmutableRecordWithIntegerBase.Builder::id)
+                                                                        .tags(primaryPartitionKey()))
+                                      .addAttribute(Integer.class, a -> a.name("updatedDate")
+                                                                         .getter(ImmutableRecordWithIntegerBase::updatedDate)
+                                                                         .setter(ImmutableRecordWithIntegerBase.Builder::updatedDate))
+                                      .addAttribute(Long.class, a -> a.name("expirationDate")
+                                                                      .getter(ImmutableRecordWithIntegerBase::expirationDate)
+                                                                      .setter(ImmutableRecordWithIntegerBase.Builder::expirationDate)
+                                                                      .tags(timeToLiveAttribute("updatedDate",
+                                                                                                30,
+                                                                                                ChronoUnit.DAYS)))
+                                      .build();
+
+        assertThatThrownBy(() -> TimeToLiveConfiguration.validateForMappedTable(schema, TTL_ONLY))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField 'updatedDate'")
+            .hasMessageContaining(Integer.class.getName())
+            .hasMessageContaining("Supported base field types");
+    }
+
+    @Test
+    public void immutableTableSchema_withUnknownBaseField_rejectsSchema() {
+        assertThatThrownBy(() -> TableSchema.fromImmutableClass(ImmutableWithUnknownBaseField.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("baseField 'missingField'")
+            .hasMessageContaining("not an attribute");
     }
 
     @Test
@@ -156,11 +224,18 @@ public class TimeToLiveConfigurationTest {
 
     @Test
     public void validateForUpdateTimeToLive_whenExtensionMissing_throwsExtensionGuidance() {
+        // Blank baseField: table() does not require the extension, but updateTimeToLive still does.
         TableSchema<RecordWithTTLImmutable> schema = TableSchema.fromImmutableClass(RecordWithTTLImmutable.class);
+
+        assertThatCode(() -> TimeToLiveConfiguration.validateForMappedTable(schema, null))
+            .doesNotThrowAnyException();
 
         assertThatThrownBy(() -> TimeToLiveConfiguration.validateForUpdateTimeToLive(schema, null))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("TimeToLiveExtension is not registered");
+            .hasMessageContaining("updateTimeToLive requires TimeToLiveExtension")
+            .hasMessageContaining("wrapping extension")
+            .hasMessageNotContaining("auto-computation")
+            .hasMessageNotContaining("read-only clients");
     }
 
     @Test
@@ -227,6 +302,156 @@ public class TimeToLiveConfigurationTest {
                                                                                           30,
                                                                                           ChronoUnit.DAYS)))
                                 .build();
+    }
+
+    public static final class ImmutableRecordWithTtl {
+        private final String id;
+        private final Instant updatedDate;
+        private final Long expirationDate;
+
+        private ImmutableRecordWithTtl(Builder builder) {
+            this.id = builder.id;
+            this.updatedDate = builder.updatedDate;
+            this.expirationDate = builder.expirationDate;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public Instant updatedDate() {
+            return updatedDate;
+        }
+
+        public Long expirationDate() {
+            return expirationDate;
+        }
+
+        public static final class Builder {
+            private String id;
+            private Instant updatedDate;
+            private Long expirationDate;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder updatedDate(Instant updatedDate) {
+                this.updatedDate = updatedDate;
+                return this;
+            }
+
+            public Builder expirationDate(Long expirationDate) {
+                this.expirationDate = expirationDate;
+                return this;
+            }
+
+            public ImmutableRecordWithTtl build() {
+                return new ImmutableRecordWithTtl(this);
+            }
+        }
+    }
+
+    public static final class ImmutableRecordWithIntegerBase {
+        private final String id;
+        private final Integer updatedDate;
+        private final Long expirationDate;
+
+        private ImmutableRecordWithIntegerBase(Builder builder) {
+            this.id = builder.id;
+            this.updatedDate = builder.updatedDate;
+            this.expirationDate = builder.expirationDate;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public Integer updatedDate() {
+            return updatedDate;
+        }
+
+        public Long expirationDate() {
+            return expirationDate;
+        }
+
+        public static final class Builder {
+            private String id;
+            private Integer updatedDate;
+            private Long expirationDate;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder updatedDate(Integer updatedDate) {
+                this.updatedDate = updatedDate;
+                return this;
+            }
+
+            public Builder expirationDate(Long expirationDate) {
+                this.expirationDate = expirationDate;
+                return this;
+            }
+
+            public ImmutableRecordWithIntegerBase build() {
+                return new ImmutableRecordWithIntegerBase(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableWithUnknownBaseField.Builder.class)
+    public static final class ImmutableWithUnknownBaseField {
+        private final String id;
+        private final Long expirationDate;
+
+        private ImmutableWithUnknownBaseField(Builder builder) {
+            this.id = builder.id;
+            this.expirationDate = builder.expirationDate;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        @DynamoDbTimeToLiveAttribute(baseField = "missingField", duration = 1, unit = ChronoUnit.DAYS)
+        public Long expirationDate() {
+            return expirationDate;
+        }
+
+        public static final class Builder {
+            private String id;
+            private Long expirationDate;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder expirationDate(Long expirationDate) {
+                this.expirationDate = expirationDate;
+                return this;
+            }
+
+            public ImmutableWithUnknownBaseField build() {
+                return new ImmutableWithUnknownBaseField(this);
+            }
+        }
     }
 
     public static final class RecordWithBase {

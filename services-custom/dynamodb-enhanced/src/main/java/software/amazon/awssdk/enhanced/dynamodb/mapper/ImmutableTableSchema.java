@@ -374,19 +374,15 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
                 b -> b.preserveEmptyObject(attributeConfiguration.preserveEmptyObject())
                       .ignoreNulls(attributeConfiguration.ignoreNulls());
             if (clazz.getAnnotation(DynamoDbImmutable.class) != null) {
-                return EnhancedType.documentOf(
-                    (Class<Object>) clazz,
-                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz,
-                                                                               lookup,
-                                                                               metaTableSchemaCache),
-                    attrConfiguration);
+                TableSchema<Object> nestedSchema =
+                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache);
+                TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentSchema(nestedSchema);
+                return EnhancedType.documentOf((Class<Object>) clazz, nestedSchema, attrConfiguration);
             } else if (clazz.getAnnotation(DynamoDbBean.class) != null) {
-                return EnhancedType.documentOf(
-                    (Class<Object>) clazz,
-                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz,
-                                                                          lookup,
-                                                                          metaTableSchemaCache),
-                    attrConfiguration);
+                TableSchema<Object> nestedSchema =
+                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache);
+                TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentSchema(nestedSchema);
+                return EnhancedType.documentOf((Class<Object>) clazz, nestedSchema, attrConfiguration);
             }
         }
 

@@ -203,6 +203,12 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
         this.attributeConverterProvider =
                 ConverterProviderResolver.resolveProviders(builder.attributeConverterProviders);
 
+        // Reject TTL on nested document attributes (not flatten). Flattened schemas merge into this tableMetadata.
+        if (builder.attributes != null) {
+            builder.attributes.forEach(
+                attribute -> TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentType(attribute.type()));
+        }
+
         // Resolve declared attributes and find converters for them
         Stream<ResolvedImmutableAttribute<T, B>> attributesStream = builder.attributes == null ?
             Stream.empty() : builder.attributes.stream().map(a -> a.resolve(this.attributeConverterProvider));
@@ -269,8 +275,8 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
         this.buildItemFunction = builder.buildItemFunction;
         this.tableMetadata = tableMetadataBuilder.build();
         this.itemType = builder.itemType;
-        // baseField name/type checks run on the final root schema (see StaticTableSchema / ImmutableTableSchema
-        // and TimeToLiveConfiguration.validateForMappedTable) so a flattened TTL can reference a parent attribute.
+        // baseField name/type checks run in TimeToLiveConfiguration.validateForMappedTable (and on annotated
+        // ImmutableTableSchema ROOT builds) so a flattened TTL can reference a parent attribute.
         TimeToLiveConfiguration.validateNoWriteIfNotExistsOnTtlAttribute(this.tableMetadata);
     }
 

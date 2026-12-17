@@ -190,6 +190,15 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
 
         BeanTableSchema<T> newTableSchema =
             new BeanTableSchema<>(createStaticTableSchema(params.beanClass(), params.lookup(), metaTableSchemaCache, context));
+
+        if (context == ExecutionContext.ROOT) {
+            // StaticTableSchema.build() does not run these (flattened children use public build()); validate the
+            // final annotated bean schema here, matching ImmutableTableSchema.
+            TimeToLiveConfiguration.validateBaseFieldAgainstAttributeNames(
+                newTableSchema.tableMetadata(), newTableSchema.attributeNames());
+            TimeToLiveConfiguration.validateBaseFieldType(newTableSchema);
+        }
+
         metaTableSchema.initialize(newTableSchema);
         return newTableSchema;
     }
@@ -461,15 +470,15 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
                       .ignoreNulls(attributeConfiguration.ignoreNulls());
 
             if (clazz.getAnnotation(DynamoDbImmutable.class) != null) {
-                return EnhancedType.documentOf(
-                    (Class<Object>) clazz,
-                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache),
-                    attrConfiguration);
+                TableSchema<Object> nestedSchema =
+                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache);
+                TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentSchema(nestedSchema);
+                return EnhancedType.documentOf((Class<Object>) clazz, nestedSchema, attrConfiguration);
             } else if (clazz.getAnnotation(DynamoDbBean.class) != null) {
-                return EnhancedType.documentOf(
-                    (Class<Object>) clazz,
-                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache),
-                    attrConfiguration);
+                TableSchema<Object> nestedSchema =
+                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache);
+                TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentSchema(nestedSchema);
+                return EnhancedType.documentOf((Class<Object>) clazz, nestedSchema, attrConfiguration);
             }
         }
 

@@ -16,6 +16,7 @@
 package software.amazon.awssdk.enhanced.dynamodb.extensions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.extensions.TimeToLiveExtension.AttributeTags.timeToLiveAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
@@ -23,13 +24,16 @@ import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTag
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.junit.Test;
-import software.amazon.awssdk.enhanced.dynamodb.ExecutionContext;
+import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbTimeToLiveAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithDefaultTTL;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.RecordWithSimpleTTL;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticImmutableTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.UpdateBehavior;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
@@ -163,6 +167,7 @@ public class TimeToLiveSchemaValidationTest {
 
     @Test
     public void staticTableSchema_flattenedTtlWithParentBaseField_buildsSuccessfully() {
+        // Public build() (ROOT) must succeed for a flattened child whose baseField lives on the parent.
         TableSchema<FlattenedNestedBeanWithTtlReferencingParentBase> nested =
             StaticTableSchema.builder(FlattenedNestedBeanWithTtlReferencingParentBase.class)
                              .newItemSupplier(FlattenedNestedBeanWithTtlReferencingParentBase::new)
@@ -170,7 +175,7 @@ public class TimeToLiveSchemaValidationTest {
                                                              .getter(FlattenedNestedBeanWithTtlReferencingParentBase::getNestedExpiration)
                                                              .setter(FlattenedNestedBeanWithTtlReferencingParentBase::setNestedExpiration)
                                                              .tags(timeToLiveAttribute("updatedDate", 1, ChronoUnit.DAYS)))
-                             .build(ExecutionContext.FLATTENED);
+                             .build();
 
         TableSchema<StaticParentWithFlattenedTtl> parent =
             StaticTableSchema.builder(StaticParentWithFlattenedTtl.class)
@@ -192,6 +197,8 @@ public class TimeToLiveSchemaValidationTest {
 
         assertThat(metadata.attributeName()).isEqualTo("nestedExpiration");
         assertThat(metadata.baseField()).isEqualTo("updatedDate");
+        assertThatCode(() -> TimeToLiveConfiguration.validateForMappedTable(parent, TimeToLiveExtension.create()))
+            .doesNotThrowAnyException();
     }
 
     @Test
@@ -199,6 +206,94 @@ public class TimeToLiveSchemaValidationTest {
         assertThatThrownBy(() -> TableSchema.fromImmutableClass(ImmutableWithTtlOnFlattenProperty.class))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property");
+    }
+
+    @Test
+    public void beanTableSchema_rejectsTtlOnNestedDocumentAttribute() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithNestedDocumentTtl.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("not supported on nested document attributes")
+            .hasMessageContaining("@DynamoDbFlatten");
+    }
+
+    @Test
+    public void beanTableSchema_rejectsTtlOnNestedDocumentListAttribute() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanWithNestedDocumentTtlList.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("not supported on nested document attributes");
+    }
+
+    @Test
+    public void immutableTableSchema_rejectsTtlOnNestedDocumentAttribute() {
+        assertThatThrownBy(() -> TableSchema.fromImmutableClass(ImmutableWithNestedDocumentTtl.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("not supported on nested document attributes")
+            .hasMessageContaining("@DynamoDbFlatten");
+    }
+
+    @Test
+    public void nestedDocumentClass_withTtl_buildsSuccessfullyAsRootSchema() {
+        assertThatCode(() -> TableSchema.fromBean(FlattenedNestedBeanWithTtl.class))
+            .doesNotThrowAnyException();
+    }
+
+    @Test
+    public void staticTableSchema_rejectsTtlOnNestedDocumentAttribute() {
+        TableSchema<FlattenedNestedBeanWithTtl> nested =
+            StaticTableSchema.builder(FlattenedNestedBeanWithTtl.class)
+                             .newItemSupplier(FlattenedNestedBeanWithTtl::new)
+                             .addAttribute(String.class, a -> a.name("nestedAttribute")
+                                                               .getter(FlattenedNestedBeanWithTtl::getNestedAttribute)
+                                                               .setter(FlattenedNestedBeanWithTtl::setNestedAttribute))
+                             .addAttribute(Long.class, a -> a.name("nestedExpiration")
+                                                             .getter(FlattenedNestedBeanWithTtl::getNestedExpiration)
+                                                             .setter(FlattenedNestedBeanWithTtl::setNestedExpiration)
+                                                             .tags(timeToLiveAttribute("", 0, ChronoUnit.SECONDS)))
+                             .build();
+
+        assertThatThrownBy(() -> StaticTableSchema.builder(StaticParentWithNestedDocumentTtl.class)
+                                                  .newItemSupplier(StaticParentWithNestedDocumentTtl::new)
+                                                  .addAttribute(String.class, a -> a.name("id")
+                                                                                    .getter(StaticParentWithNestedDocumentTtl::getId)
+                                                                                    .setter(StaticParentWithNestedDocumentTtl::setId)
+                                                                                    .tags(primaryPartitionKey()))
+                                                  .addAttribute(EnhancedType.documentOf(FlattenedNestedBeanWithTtl.class,
+                                                                                        nested),
+                                                                a -> a.name("nested")
+                                                                      .getter(StaticParentWithNestedDocumentTtl::getNested)
+                                                                      .setter(StaticParentWithNestedDocumentTtl::setNested))
+                                                  .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("not supported on nested document attributes");
+    }
+
+    @Test
+    public void staticImmutableTableSchema_rejectsTtlOnNestedDocumentAttribute() {
+        TableSchema<ImmutableNestedWithTtl> nested =
+            StaticImmutableTableSchema.builder(ImmutableNestedWithTtl.class, ImmutableNestedWithTtl.Builder.class)
+                                      .newItemBuilder(ImmutableNestedWithTtl::builder, ImmutableNestedWithTtl.Builder::build)
+                                      .addAttribute(Long.class, a -> a.name("nestedExpiration")
+                                                                      .getter(ImmutableNestedWithTtl::nestedExpiration)
+                                                                      .setter(ImmutableNestedWithTtl.Builder::nestedExpiration)
+                                                                      .tags(timeToLiveAttribute("", 0, ChronoUnit.SECONDS)))
+                                      .build();
+
+        assertThatThrownBy(() ->
+            StaticImmutableTableSchema.builder(ImmutableParentWithNestedDocumentTtl.class,
+                                               ImmutableParentWithNestedDocumentTtl.Builder.class)
+                                      .newItemBuilder(ImmutableParentWithNestedDocumentTtl::builder,
+                                                      ImmutableParentWithNestedDocumentTtl.Builder::build)
+                                      .addAttribute(String.class, a -> a.name("id")
+                                                                        .getter(ImmutableParentWithNestedDocumentTtl::id)
+                                                                        .setter(ImmutableParentWithNestedDocumentTtl.Builder::id)
+                                                                        .tags(primaryPartitionKey()))
+                                      .addAttribute(EnhancedType.documentOf(ImmutableNestedWithTtl.class, nested),
+                                                    a -> a.name("nested")
+                                                          .getter(ImmutableParentWithNestedDocumentTtl::nested)
+                                                          .setter(ImmutableParentWithNestedDocumentTtl.Builder::nested))
+                                      .build())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("not supported on nested document attributes");
     }
 
     @Test
@@ -229,22 +324,25 @@ public class TimeToLiveSchemaValidationTest {
 
     @Test
     public void staticTableSchema_rejectsIntegerBaseFieldType() {
-        assertThatThrownBy(() -> StaticTableSchema.builder(RecordWithIntegerBase.class)
-                                                  .newItemSupplier(RecordWithIntegerBase::new)
-                                                  .addAttribute(String.class, a -> a.name("id")
-                                                                                    .getter(RecordWithIntegerBase::getId)
-                                                                                    .setter(RecordWithIntegerBase::setId)
-                                                                                    .tags(primaryPartitionKey()))
-                                                  .addAttribute(Integer.class, a -> a.name("updatedDate")
-                                                                                     .getter(RecordWithIntegerBase::getUpdatedDate)
-                                                                                     .setter(RecordWithIntegerBase::setUpdatedDate))
-                                                  .addAttribute(Long.class, a -> a.name("expirationDate")
-                                                                                  .getter(RecordWithIntegerBase::getExpirationDate)
-                                                                                  .setter(RecordWithIntegerBase::setExpirationDate)
-                                                                                  .tags(timeToLiveAttribute("updatedDate",
-                                                                                                            1,
-                                                                                                            ChronoUnit.DAYS)))
-                                                  .build())
+        TableSchema<RecordWithIntegerBase> schema =
+            StaticTableSchema.builder(RecordWithIntegerBase.class)
+                             .newItemSupplier(RecordWithIntegerBase::new)
+                             .addAttribute(String.class, a -> a.name("id")
+                                                               .getter(RecordWithIntegerBase::getId)
+                                                               .setter(RecordWithIntegerBase::setId)
+                                                               .tags(primaryPartitionKey()))
+                             .addAttribute(Integer.class, a -> a.name("updatedDate")
+                                                                .getter(RecordWithIntegerBase::getUpdatedDate)
+                                                                .setter(RecordWithIntegerBase::setUpdatedDate))
+                             .addAttribute(Long.class, a -> a.name("expirationDate")
+                                                             .getter(RecordWithIntegerBase::getExpirationDate)
+                                                             .setter(RecordWithIntegerBase::setExpirationDate)
+                                                             .tags(timeToLiveAttribute("updatedDate",
+                                                                                       1,
+                                                                                       ChronoUnit.DAYS)))
+                             .build();
+
+        assertThatThrownBy(() -> TimeToLiveConfiguration.validateForMappedTable(schema, TimeToLiveExtension.create()))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("baseField 'updatedDate'")
             .hasMessageContaining(Integer.class.getName())
@@ -860,6 +958,188 @@ public class TimeToLiveSchemaValidationTest {
 
             public ImmutableWithTtlOnFlattenProperty build() {
                 return new ImmutableWithTtlOnFlattenProperty(this);
+            }
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithNestedDocumentTtl {
+        private String id;
+        private FlattenedNestedBeanWithTtl nested;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public FlattenedNestedBeanWithTtl getNested() {
+            return nested;
+        }
+
+        public void setNested(FlattenedNestedBeanWithTtl nested) {
+            this.nested = nested;
+        }
+    }
+
+    @DynamoDbBean
+    public static class BeanWithNestedDocumentTtlList {
+        private String id;
+        private List<FlattenedNestedBeanWithTtl> nestedList;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public List<FlattenedNestedBeanWithTtl> getNestedList() {
+            return nestedList;
+        }
+
+        public void setNestedList(List<FlattenedNestedBeanWithTtl> nestedList) {
+            this.nestedList = nestedList;
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableWithNestedDocumentTtl.Builder.class)
+    public static class ImmutableWithNestedDocumentTtl {
+        private final String id;
+        private final ImmutableNestedWithTtl nested;
+
+        private ImmutableWithNestedDocumentTtl(Builder builder) {
+            this.id = builder.id;
+            this.nested = builder.nested;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        public ImmutableNestedWithTtl nested() {
+            return nested;
+        }
+
+        public static final class Builder {
+            private String id;
+            private ImmutableNestedWithTtl nested;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder nested(ImmutableNestedWithTtl nested) {
+                this.nested = nested;
+                return this;
+            }
+
+            public ImmutableWithNestedDocumentTtl build() {
+                return new ImmutableWithNestedDocumentTtl(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableNestedWithTtl.Builder.class)
+    public static class ImmutableNestedWithTtl {
+        private final Long nestedExpiration;
+
+        private ImmutableNestedWithTtl(Builder builder) {
+            this.nestedExpiration = builder.nestedExpiration;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbTimeToLiveAttribute
+        public Long nestedExpiration() {
+            return nestedExpiration;
+        }
+
+        public static final class Builder {
+            private Long nestedExpiration;
+
+            public Builder nestedExpiration(Long nestedExpiration) {
+                this.nestedExpiration = nestedExpiration;
+                return this;
+            }
+
+            public ImmutableNestedWithTtl build() {
+                return new ImmutableNestedWithTtl(this);
+            }
+        }
+    }
+
+    public static final class StaticParentWithNestedDocumentTtl {
+        private String id;
+        private FlattenedNestedBeanWithTtl nested;
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public FlattenedNestedBeanWithTtl getNested() {
+            return nested;
+        }
+
+        public void setNested(FlattenedNestedBeanWithTtl nested) {
+            this.nested = nested;
+        }
+    }
+
+    public static final class ImmutableParentWithNestedDocumentTtl {
+        private final String id;
+        private final ImmutableNestedWithTtl nested;
+
+        private ImmutableParentWithNestedDocumentTtl(Builder builder) {
+            this.id = builder.id;
+            this.nested = builder.nested;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public ImmutableNestedWithTtl nested() {
+            return nested;
+        }
+
+        public static final class Builder {
+            private String id;
+            private ImmutableNestedWithTtl nested;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder nested(ImmutableNestedWithTtl nested) {
+                this.nested = nested;
+                return this;
+            }
+
+            public ImmutableParentWithNestedDocumentTtl build() {
+                return new ImmutableParentWithNestedDocumentTtl(this);
             }
         }
     }

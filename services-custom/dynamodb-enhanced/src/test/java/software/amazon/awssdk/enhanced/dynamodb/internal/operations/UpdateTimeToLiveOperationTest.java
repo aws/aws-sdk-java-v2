@@ -111,7 +111,7 @@ public class UpdateTimeToLiveOperationTest {
             updateTimeToLiveOperation.generateRequest(TABLE_SCHEMA, PRIMARY_CONTEXT, null);
             throw new AssertionError("Expected IllegalStateException");
         } catch (IllegalStateException e) {
-            assertThat(e.getMessage(), containsString("TimeToLiveExtension is not registered"));
+            assertThat(e.getMessage(), containsString("updateTimeToLive requires TimeToLiveExtension"));
         }
     }
 
