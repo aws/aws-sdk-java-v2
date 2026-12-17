@@ -1,4 +1,61 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.3__ __2026-12-17__
+## __AWS CodeDeploy__
+  - ### Features
+    - Adds support for queuing CodeDeploy deployments when a deployment group already has a deployment in progress.
+
+## __AWS Continuum__
+  - ### Features
+    - Minor model reformatting, no functional change
+
+## __AWS DevOps Agent Service__
+  - ### Features
+    - AWS DevOps Agent is now AWS Ops Agent. This release updates the service name in the SDK and API documentation. Service identifiers, endpoints, and SDK client names are unchanged.
+
+## __AWS Identity and Access Management__
+  - ### Features
+    - Add `IamClient.create()` and `IamAsyncClient.create()`, which build a client using the default region and credentials provider chains, as other service clients do.
+    - Documentation update - AcquireRole returns an existing role created from the same template, or creates one if none exists.
+
+## __AWS Invoicing__
+  - ### Features
+    - Add Jaggaer as an AWS-supported 3rd party procurement portal.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - Improved redaction of sensitive data in the `toString()` output of generated model classes.
+
+## __AWS Single Sign-On Admin__
+  - ### Features
+    - AWS IAM Identity Center now returns DelegatedAdministrator information in the DescribeInstance response, providing the account ID of the delegated administrator registered for an organization instance.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Added support for Amazon Aurora DSQL multi-Region clusters across three Regions, with no witness Region. Adds the multiRegionEnabled parameter to multiRegionProperties in CreateCluster and UpdateCluster.
+
+## __Amazon CloudFront__
+  - ### Features
+    - CloudFront now returns StatusReasonCode and StatusReason on the domains of a distribution tenant, which explain why a domain is active or inactive and which certificate, if any, CloudFront uses to serve it over HTTPS.
+
+## __Amazon CloudWatch Logs__
+  - ### Features
+    - Adds OTLP endpoint support for CloudWatch Logs subscription filters which enables users to deliver Logs and Traces stored in CloudWatch to OTLP compatible endpoints.
+
+## __Amazon Connect Cases__
+  - ### Features
+    - This release lets you use names in place of IDs for fields, templates, layouts, and case rules, and reference IDs in place of case IDs. CreateCase and UpdateCase now accept top-level title, status, and customerId, GetCase can return all fields, and SLAs can have up to 50 target values.
+
+## __Amazon GameLift__
+  - ### Features
+    - Amazon GameLift Servers now adds support for server SDK 5 and managed container fleets in the Amazon Web Services China Regions.
+
+## __IAM Toolbox__
+  - ### Features
+    - AWS IAM adds the TestRequestAuthorizationPolicies operation to test the effect of IAM policy updates in Access Troubleshooter.
+
 # __2.61.2__ __2026-12-16__
 ## __AWS Billing__
   - ### Features
