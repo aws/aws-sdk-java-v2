@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "IAM Toolbox",
+    "contributor": "",
+    "description": "AWS IAM adds the TestRequestAuthorizationPolicies operation to test the effect of IAM policy updates in Access Troubleshooter."
+}
