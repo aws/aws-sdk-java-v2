@@ -80,6 +80,8 @@ public class ShapeModel extends DocumentationModel implements HasDeprecation {
     private boolean retryable;
     private boolean throttling;
 
+    private boolean sensitive;
+
     public ShapeModel() {
     }
 
@@ -686,6 +688,14 @@ public class ShapeModel extends DocumentationModel implements HasDeprecation {
         return this;
     }
 
+    public boolean isSensitive() {
+        return sensitive;
+    }
+
+    public void setSensitive(boolean sensitive) {
+        this.sensitive = sensitive;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) {
@@ -711,6 +721,7 @@ public class ShapeModel extends DocumentationModel implements HasDeprecation {
                && union == that.union
                && retryable == that.retryable
                && throttling == that.throttling
+               && sensitive == that.sensitive
                && Objects.equals(c2jName, that.c2jName)
                && Objects.equals(shapeName, that.shapeName)
                && Objects.equals(deprecatedMessage, that.deprecatedMessage)
@@ -765,6 +776,7 @@ public class ShapeModel extends DocumentationModel implements HasDeprecation {
         result = 31 * result + Boolean.hashCode(union);
         result = 31 * result + Boolean.hashCode(retryable);
         result = 31 * result + Boolean.hashCode(throttling);
+        result = 31 * result + Boolean.hashCode(sensitive);
         return result;
     }
 }

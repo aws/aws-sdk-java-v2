@@ -93,6 +93,7 @@ public final class SharedModelsValidator implements ModelValidator {
                && m1.isUnion() == m2.isUnion()
                && m1.isRetryable() == m2.isRetryable()
                && m1.isThrottling() == m2.isThrottling()
+               && m1.isSensitive() == m2.isSensitive()
                && Objects.equals(m1.getC2jName(), m2.getC2jName())
                && Objects.equals(m1.getShapeName(), m2.getShapeName())
                && Objects.equals(m1.getDeprecatedMessage(), m2.getDeprecatedMessage())
