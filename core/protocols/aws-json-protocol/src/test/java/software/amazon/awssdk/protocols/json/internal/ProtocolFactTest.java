@@ -24,15 +24,31 @@ import software.amazon.awssdk.protocols.json.AwsJsonProtocol;
 public class ProtocolFactTest {
 
     @Test
-    public void generatesBody_rpcV2CborEventWithoutPayloadMembers_returnsFalse() {
+    public void generatesBody_rpcV2CborEventWithoutMembers_returnsFalse() {
         OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(false).build();
 
         assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isFalse();
     }
 
     @Test
-    public void generatesBody_rpcV2CborEventWithPayloadMembers_returnsTrue() {
+    public void generatesBody_rpcV2CborEventWithOnlyHeaderMembers_returnsFalse() {
         OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(true).build();
+
+        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isFalse();
+    }
+
+    @Test
+    public void generatesBody_rpcV2CborEventWithImplicitPayloadMembers_returnsTrue() {
+        OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(true)
+                                           .hasImplicitPayloadMembers(true).build();
+
+        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isTrue();
+    }
+
+    @Test
+    public void generatesBody_rpcV2CborEventWithExplicitPayloadMember_returnsTrue() {
+        OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(true)
+                                           .hasExplicitPayloadMember(true).build();
 
         assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isTrue();
     }

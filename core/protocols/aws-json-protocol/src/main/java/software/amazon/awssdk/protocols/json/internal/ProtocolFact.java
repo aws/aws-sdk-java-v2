@@ -63,7 +63,7 @@ public interface ProtocolFact {
          */
         @Override
         public boolean generatesBody(OperationInfo info) {
-            return !info.hasEvent() || info.hasPayloadMembers();
+            return !info.hasEvent() || info.hasExplicitPayloadMember() || info.hasImplicitPayloadMembers();
         }
 
         /**
