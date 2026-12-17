@@ -286,10 +286,12 @@ public final class TransactWriteItemsEnhancedRequest {
          * <p>
          * <b>Optimistic locking:</b> If the table schema sets {@code useVersionOnDelete} to {@code true}, a version condition
          * is applied from {@code keyItem} the same way as {@link DynamoDbTable#deleteItem(Object)}. A null version attribute
-         * then fails with {@link IllegalStateException}. If the item is absent or the version does not match, the transaction
-         * fails with a conditional check failure. When the flag is unset or {@code false}, this method delegates to
-         * {@link #addDeleteItem(MappedTableResource, Key)} so the delete stays unconditional on the legacy key-only path. For
-         * explicit version-checked key deletes, build a {@link TransactDeleteItemEnhancedRequest} with {@code optimisticLocking}.
+         * then fails with {@link IllegalStateException}. If the item is missing or its version does not match, executing the
+         * transaction throws {@link software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException} with
+         * cancellation reason {@code ConditionalCheckFailed} for this delete. When the flag is unset or {@code false}, this
+         * method delegates to {@link #addDeleteItem(MappedTableResource, Key)} so the delete stays unconditional on the legacy
+         * key-only path. For explicit version-checked key deletes, build a {@link TransactDeleteItemEnhancedRequest} with
+         * {@code optimisticLocking}.
          *
          * @param mappedTableResource the table where the item is located
          * @param keyItem             the modeled item to be deleted as part of the transaction
