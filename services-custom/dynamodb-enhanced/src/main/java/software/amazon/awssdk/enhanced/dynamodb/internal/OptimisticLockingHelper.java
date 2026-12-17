@@ -87,7 +87,7 @@ public final class OptimisticLockingHelper {
      * @return {@code true} when a version attribute is present and {@code useVersionOnDelete} is {@code true}
      */
     public static boolean isOptimisticLockingOnDeleteEnabled(TableSchema<?> tableSchema) {
-        if (!getVersionAttributeName(tableSchema).isPresent()) {
+        if (tableSchema == null || !getVersionAttributeName(tableSchema).isPresent()) {
             return false;
         }
         return tableSchema.tableMetadata()

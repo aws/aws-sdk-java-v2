@@ -18,6 +18,9 @@ package software.amazon.awssdk.enhanced.dynamodb.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.BDDAssertions.entry;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static software.amazon.awssdk.enhanced.dynamodb.extensions.VersionedRecordExtension.AttributeTags.versionAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.numberValue;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.conditionallyApplyOptimisticLocking;
@@ -37,6 +40,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
@@ -333,6 +337,18 @@ public class OptimisticLockingHelperTest {
     public void isOptimisticLockingOnDeleteEnabled_withoutVersionAttribute_returnsFalse() {
         TableSchema<RecordForUpdateExpressions> tableSchema = TableSchema.fromClass(RecordForUpdateExpressions.class);
         assertThat(isOptimisticLockingOnDeleteEnabled(tableSchema)).isFalse();
+    }
+
+    @Test
+    void addDeleteItem_whenTableSchemaIsNull_usesKeyFromItem() {
+        @SuppressWarnings("unchecked")
+        DynamoDbTable<OptimisticLockingTestItem> table = mock(DynamoDbTable.class);
+        OptimisticLockingTestItem item = new OptimisticLockingTestItem();
+        when(table.keyFrom(item)).thenReturn(Key.builder().partitionValue("id").build());
+        TransactWriteItemsEnhancedRequest.Builder builder = TransactWriteItemsEnhancedRequest.builder();
+
+        assertThat(builder.addDeleteItem(table, item)).isSameAs(builder);
+        verify(table).keyFrom(item);
     }
 
     @Test
