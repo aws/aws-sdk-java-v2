@@ -21,8 +21,13 @@ import java.util.regex.Pattern;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.regions.Region;
 
+/**
+ * Parses the signing region from an AWS endpoint host name.
+ *
+ * <p>This class is not actively maintained. Use with caution.
+ */
 @SdkProtectedApi
-//TODO This isn't used for as many services as it supports. Can we simplify or remove it?
+// Do not remove: this class is used outside the SDK, see https://github.com/aws/aws-sdk-java-v2/issues/6544
 public final class AwsHostNameUtils {
 
     private static final Pattern S3_ENDPOINT_PATTERN =
