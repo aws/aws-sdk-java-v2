@@ -1,4 +1,157 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.2__ __2026-12-16__
+## __AWS Billing__
+  - ### Features
+    - Adds ServiceQuotaExceededException to TagResource, returned when a resource has too many tags. Updates the ListBillingViewSegments documentation to list the supported billing view types.
+
+## __AWS Certificate Manager__
+  - ### Features
+    - AWS Certificate Manager now supports the Automatic Certificate Management Environment (ACME) protocol in the AWS China (Beijing) and AWS China (Ningxia) Regions.
+
+## __AWS Clean Rooms Service__
+  - ### Features
+    - This release adds support for the CR.8X worker type for PySpark jobs (32 vCPU).
+
+## __AWS CodeBuild__
+  - ### Features
+    - Adding Lambda MicroVM as a new compute Option in AWS CodeBuild
+
+## __AWS Lambda__
+  - ### Features
+    - AWS Lambda durable functions now supports stopping durable executions in bulk. The new StopDurableExecutionsByFunction API starts a background job that you can track with GetDurableExecutionJob and ListDurableExecutionJobs and cancel with CancelDurableExecutionJob.
+
+## __AWS Proton__
+  - ### Removals
+    - Remove end-of-life service client: `proton`
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - Generate equalsBySdkFields and toString methods as separate statements, preventing Java compiler stack overflows for large service structures.
+
+## __AWSDeadlineCloud__
+  - ### Features
+    - AWS Deadline Cloud now tracks worker compute costs that accrue outside of job sessions, including worker startup, shutdown, and idle time between sessions. Customer can see idle worker costs shown separately from in-session costs in Usage Explorer.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - You can now configure when AgentCore Identity refreshes access tokens for custom OAuth2 credential providers based on the configured refreshBeforeExpirySeconds value.
+
+## __Amazon CloudWatch Logs__
+  - ### Features
+    - Adds OTLP endpoint support for CloudWatch Logs subscription filters which enables users to deliver Logs and Traces stored in CloudWatch to OTLP compatible endpoints
+
+## __Amazon EC2 Container Service__
+  - ### Features
+    - Managed Instances now lets you configure the volume type, IOPS, and throughput of the Amazon EBS data volume on each instance. Match storage performance to your containerized workloads, speeding up I-O-intensive apps while avoiding paying for performance you don't need.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Amazon EC2 adds support for setting the maximum number of inbound or outbound rules for each security group, overriding the account-level quota. Set the MaxRules parameter with CreateSecurityGroup or the new ModifySecurityGroupAttribute API, and use ResetSecurityGroupAttribute to remove it.
+
+## __Amazon Lookout for Equipment__
+  - ### Removals
+    - Remove end-of-life service client: `lookoutequipment`
+
+## __Amazon Route 53__
+  - ### Features
+    - Amazon Route 53 now supports the South America (Chile) Region (sa-west-1) for latency records, geoproximity records, and private DNS for Amazon VPCs in that region.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds numeric performance targets to SageMaker AI recommendation jobs. In CreateAIRecommendationJob, set a target for latency, throughput or cost per million tokens and cap accelerators per instance type. Each recommendation reports whether it meets the target, its estimated cost and routing.
+
+## __Amazon Simple Email Service__
+  - ### Features
+    - Adds the GetHealth, GetRecommendation, UpdateRecommendation, ListRecommendationEvents and CreateDnsSetupUrl APIs, adds contact attribute schemas to the CreateContactList and UpdateContactList APIs, and adds contact attribute filters to the ListContacts API.
+
+## __Payment Cryptography Data Plane__
+  - ### Features
+    - Adds a stored PIN block comparison method to VerifyPinData, which verifies a PIN by comparing the incoming encrypted PIN block with a stored encrypted PIN block. Supports ISO Format 0, 3, and 4 PIN blocks, including mixed formats.
+
+# __2.61.1__ __2026-12-15__
+## __AWS DevOps Agent Service__
+  - ### Features
+    - Adds notification policies. Set notificationPolicy on AssociateService or UpdateAssociation to turn off an integration's notifications or filter them by priority, triage outcome and source.
+
+## __AWS Glue__
+  - ### Features
+    - Adds NullCount and TailCount to DistributionData in AWS Glue Data Quality results. NullCount reports the number of null values in the column, and TailCount reports the number of values outside the listed categories of a categorical distribution.
+
+## __AWS IAM CODA__
+  - ### Features
+    - Introducing AWS IAM CODA, a multi-account access service that lets service providers operate across customer accounts and AWS Organizations through customer-approved delegations.
+
+## __AWS IAM CODA Access__
+  - ### Features
+    - Introducing AWS IAM CODA Access, which gives service providers scoped, short-term access to the customer accounts delegated to them, with CloudTrail audit visibility.
+
+## __AWS Marketplace Agreement Service__
+  - ### Features
+    - Support for PrincipalPurchaseAgreement type and Commitment term
+
+## __AWS Marketplace Catalog Service__
+  - ### Features
+    - This release enhances the ListEntities API to support  EntityId, Name, ReleaseDate, AvailabilityEndDate, BuyerAccounts, State, LastModifiedDate, TargetAgreementId, TargetAgreementIntent, AcceptanceStrategy  filters for the Principal Offer entity type.
+
+## __AWS Marketplace Discovery__
+  - ### Features
+    - Added GetPrincipalOffer and GetPrincipalOfferTerms APIs to retrieve principal offers and their terms, and BatchGetProduct and BatchGetOffer APIs for batch retrieval.ListPurchaseOptions now returns principal offers, GetOfferTerms added commitment terms, and ListFulfillmentOptions added access models.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+    - Upgrade Netty to 4.1.140
+
+  - ### Bugfixes
+    - Fixed an issue where retrying a request with a body from `AsyncRequestBody.fromInputStream` could reset the stream while the previous attempt was still reading it. A retry now waits up to 10 seconds for that read to finish, and fails with `NonRetryableException` if it does not.
+
+## __AWS SecurityHub__
+  - ### Features
+    - This release adds the UpdateSecurityHubV2 operation to change a  Security Hub plan, and adds the SecurityHubPlan parameter to the EnableSecurityHubV2 and DescribeSecurityHubV2 operations.
+
+## __AWS Systems Manager for SAP__
+  - ### Features
+    - Deprecated the AppRegistryArn field in the GetApplication request and in the Application object. Use ApplicationId or ApplicationArn in requests, and Id or Arn in responses.
+
+## __Amazon AppStream__
+  - ### Features
+    - Adds WNO (Workspace Network Optimizer) Stack Level Setting to Workspaces Applications
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Adds enableScopeDiscovery to the shared OAuth credential provider configuration. Scope discovery isn't supported for outbound authentication from a harness to a gateway.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Adds listingFailureMode to gateway MCP configurations to skip targets that fail during list operations. Adds enableScopeDiscovery to discover the OAuth scopes that an MCP server target requires.
+
+## __Amazon Connect Service__
+  - ### Features
+    - This release adds ChannelsConfig to UpdateTrafficDistribution and GetTrafficDistribution, and CaseReferenceId, a unique identifier for a case, to the CaseEntry object in the Cases field of the Contact object returned by DescribeContact.
+
+## __Amazon DynamoDB Enhanced Client__
+  - ### Bugfixes
+    - Fix projection expressions for nested paths containing list indexes so ExpressionAttributeNames map base attribute names and list dereferences remain in the projection expression.
+
+## __Amazon Pinpoint SMS Voice V2__
+  - ### Features
+    - Added the PartiallyApproved value to RegistrationVersionStatus, which indicates that some, but not all, carriers approved the registration. Added the Archived value to RegistrationStatus, which is used to mark a registration which has not had any activity for a long period of time.
+
+## __Amazon Relational Database Service__
+  - ### Features
+    - Adds the KmsKeyId parameter to RestoreDbInstanceFromDbSnapshot and RestoreDbInstanceToPointInTime RDS APIs. This will allow for applicable source snapshot resources to specify a different encryption context onto the restoring target instance, independent of the original encryption context and key.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds EventBridgeConfiguration to the ApplicationConfig of SageMaker Partner AI Apps, so customers can choose the Amazon EventBridge event bus that a Comet app publishes alert events to.
+
+## __CloudWatch Observability Admin Service__
+  - ### Features
+    - Enablement for AWS Config Configuration Recorder via Observability Admin Telemetry Rule for account and organization level.
+
 # __2.61.0__ __2026-12-14__
 ## __AWS CRT HTTP Client__
   - ### Bugfixes

@@ -71,7 +71,8 @@ public final class EventStreamOperationResponse extends JsonProtocolTestsRespons
      */
     @Override
     public final String toString() {
-        return ToString.builder("EventStreamOperationResponse").build();
+        ToString toStringBuilder = ToString.builder("EventStreamOperationResponse");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

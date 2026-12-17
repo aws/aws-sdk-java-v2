@@ -317,17 +317,40 @@ public final class QueryParameterOperationRequest extends JsonProtocolTestsReque
       return false;
     }
     QueryParameterOperationRequest other = (QueryParameterOperationRequest) obj;
-    return Objects.equals(pathParam(), other.pathParam()) && Objects.equals(queryParamOne(), other.queryParamOne())
-           && Objects.equals(queryParamTwo(), other.queryParamTwo())
-           && Objects.equals(stringHeaderMember(), other.stringHeaderMember())
-           && Objects.equals(nestedQueryParameterOperation(), other.nestedQueryParameterOperation())
-           && hasRequiredListQueryParams() == other.hasRequiredListQueryParams()
-           && Objects.equals(requiredListQueryParams(), other.requiredListQueryParams())
-           && hasOptionalListQueryParams() == other.hasOptionalListQueryParams()
-           && Objects.equals(optionalListQueryParams(), other.optionalListQueryParams())
-           && Objects.equals(statusCodeOnInput(), other.statusCodeOnInput())
-           && Objects.equals(payloadMemberWithCustomName(), other.payloadMemberWithCustomName());
-  }
+    if (!Objects.equals(pathParam(), other.pathParam())) {
+        return false;
+    }
+    if (!Objects.equals(queryParamOne(), other.queryParamOne())) {
+        return false;
+    }
+    if (!Objects.equals(queryParamTwo(), other.queryParamTwo())) {
+        return false;
+    }
+    if (!Objects.equals(stringHeaderMember(), other.stringHeaderMember())) {
+        return false;
+    }
+    if (!Objects.equals(nestedQueryParameterOperation(), other.nestedQueryParameterOperation())) {
+        return false;
+    }
+    if (hasRequiredListQueryParams() != other.hasRequiredListQueryParams()) {
+        return false;
+    }
+    if (!Objects.equals(requiredListQueryParams(), other.requiredListQueryParams())) {
+        return false;
+    }
+    if (hasOptionalListQueryParams() != other.hasOptionalListQueryParams()) {
+        return false;
+    }
+    if (!Objects.equals(optionalListQueryParams(), other.optionalListQueryParams())) {
+        return false;
+    }
+    if (!Objects.equals(statusCodeOnInput(), other.statusCodeOnInput())) {
+        return false;
+    }
+    if (!Objects.equals(payloadMemberWithCustomName(), other.payloadMemberWithCustomName())) {
+        return false;
+    }
+    return true;}
 
   /**
    * Returns a string representation of this object. This is useful for testing and debugging. Sensitive data will be
@@ -335,14 +358,17 @@ public final class QueryParameterOperationRequest extends JsonProtocolTestsReque
    */
   @Override
   public final String toString() {
-    return ToString.builder("QueryParameterOperationRequest").add("PathParam", pathParam())
-                   .add("QueryParamOne", queryParamOne()).add("QueryParamTwo", queryParamTwo())
-                   .add("StringHeaderMember", stringHeaderMember())
-                   .add("NestedQueryParameterOperation", nestedQueryParameterOperation())
-                   .add("RequiredListQueryParams", hasRequiredListQueryParams() ? requiredListQueryParams() : null)
-                   .add("OptionalListQueryParams", hasOptionalListQueryParams() ? optionalListQueryParams() : null)
-                   .add("StatusCodeOnInput", statusCodeOnInput()).add("PayloadMemberWithCustomName", payloadMemberWithCustomName())
-                   .build();
+      ToString toStringBuilder = ToString.builder("QueryParameterOperationRequest");
+      toStringBuilder.add("PathParam", pathParam());
+      toStringBuilder.add("QueryParamOne", queryParamOne());
+      toStringBuilder.add("QueryParamTwo", queryParamTwo());
+      toStringBuilder.add("StringHeaderMember", stringHeaderMember());
+      toStringBuilder.add("NestedQueryParameterOperation", nestedQueryParameterOperation());
+      toStringBuilder.add("RequiredListQueryParams", hasRequiredListQueryParams() ? requiredListQueryParams() : null);
+      toStringBuilder.add("OptionalListQueryParams", hasOptionalListQueryParams() ? optionalListQueryParams() : null);
+      toStringBuilder.add("StatusCodeOnInput", statusCodeOnInput());
+      toStringBuilder.add("PayloadMemberWithCustomName", payloadMemberWithCustomName());
+      return toStringBuilder.build();
   }
 
   public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

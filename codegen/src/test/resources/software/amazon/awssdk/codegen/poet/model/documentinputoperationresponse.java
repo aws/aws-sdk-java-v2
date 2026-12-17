@@ -65,7 +65,8 @@ public final class DocumentInputOperationResponse extends JsonProtocolTestsRespo
      */
     @Override
     public final String toString() {
-        return ToString.builder("DocumentInputOperationResponse").build();
+        ToString toStringBuilder = ToString.builder("DocumentInputOperationResponse");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

@@ -134,9 +134,16 @@ public final class OperationWithDeprecatedMemberResponse extends JsonProtocolTes
             return false;
         }
         OperationWithDeprecatedMemberResponse other = (OperationWithDeprecatedMemberResponse) obj;
-        return Objects.equals(memberModeledAsDeprecated(), other.memberModeledAsDeprecated())
-               && Objects.equals(memberModifiedAsDeprecated(), other.memberModifiedAsDeprecated())
-               && Objects.equals(undeprecatedMember(), other.undeprecatedMember());
+        if (!Objects.equals(memberModeledAsDeprecated(), other.memberModeledAsDeprecated())) {
+            return false;
+        }
+        if (!Objects.equals(memberModifiedAsDeprecated(), other.memberModifiedAsDeprecated())) {
+            return false;
+        }
+        if (!Objects.equals(undeprecatedMember(), other.undeprecatedMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -145,10 +152,11 @@ public final class OperationWithDeprecatedMemberResponse extends JsonProtocolTes
      */
     @Override
     public final String toString() {
-        return ToString.builder("OperationWithDeprecatedMemberResponse")
-                       .add("MemberModeledAsDeprecated", memberModeledAsDeprecated())
-                       .add("MemberModifiedAsDeprecated", memberModifiedAsDeprecated()).add("UndeprecatedMember", undeprecatedMember())
-                       .build();
+        ToString toStringBuilder = ToString.builder("OperationWithDeprecatedMemberResponse");
+        toStringBuilder.add("MemberModeledAsDeprecated", memberModeledAsDeprecated());
+        toStringBuilder.add("MemberModifiedAsDeprecated", memberModifiedAsDeprecated());
+        toStringBuilder.add("UndeprecatedMember", undeprecatedMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
