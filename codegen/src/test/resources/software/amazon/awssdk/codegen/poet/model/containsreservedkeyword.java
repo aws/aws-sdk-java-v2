@@ -89,7 +89,10 @@ public final class ContainsReservedKeyword implements SdkPojo, Serializable,
             return false;
         }
         ContainsReservedKeyword other = (ContainsReservedKeyword) obj;
-        return Objects.equals(nul(), other.nul());
+        if (!Objects.equals(nul(), other.nul())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -98,7 +101,9 @@ public final class ContainsReservedKeyword implements SdkPojo, Serializable,
      */
     @Override
     public final String toString() {
-        return ToString.builder("ContainsReservedKeyword").add("NUL", nul()).build();
+        ToString toStringBuilder = ToString.builder("ContainsReservedKeyword");
+        toStringBuilder.add("NUL", nul());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

@@ -88,7 +88,10 @@ public final class SimpleStruct implements SdkPojo, Serializable, ToCopyableBuil
             return false;
         }
         SimpleStruct other = (SimpleStruct) obj;
-        return Objects.equals(stringMember(), other.stringMember());
+        if (!Objects.equals(stringMember(), other.stringMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -97,7 +100,9 @@ public final class SimpleStruct implements SdkPojo, Serializable, ToCopyableBuil
      */
     @Override
     public final String toString() {
-        return ToString.builder("SimpleStruct").add("StringMember", stringMember()).build();
+        ToString toStringBuilder = ToString.builder("SimpleStruct");
+        toStringBuilder.add("StringMember", stringMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

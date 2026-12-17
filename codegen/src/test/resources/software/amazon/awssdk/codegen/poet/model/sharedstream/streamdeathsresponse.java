@@ -71,7 +71,8 @@ public final class StreamDeathsResponse extends SharedEventStreamResponse implem
      */
     @Override
     public final String toString() {
-        return ToString.builder("StreamDeathsResponse").build();
+        ToString toStringBuilder = ToString.builder("StreamDeathsResponse");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
