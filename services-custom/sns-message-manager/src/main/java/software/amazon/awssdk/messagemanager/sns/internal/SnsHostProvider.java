@@ -111,6 +111,7 @@ public class SnsHostProvider {
             case "ap-southeast-7":
             case "me-south-1":
             case "me-central-1":
+            case "me-west-1":
             case "eu-south-1":
             case "eu-south-2":
             case "eu-central-2":
@@ -120,6 +121,7 @@ public class SnsHostProvider {
             case "il-central-1":
             case "ca-west-1":
             case "mx-central-1":
+            case "sa-west-1":
                 return "sns-signing." + regionId + ".amazonaws.com";
             default:
                 return "sns.amazonaws.com";
