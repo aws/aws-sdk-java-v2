@@ -45,17 +45,17 @@ import software.amazon.awssdk.utils.CollectionUtils;
  * <p>
  * <b>{@link UpdateExpressionMergeStrategy} (integration-level cases exercised here)</b>
  * <ul>
- *   <li>LEGACY, same scalar, POJO + request → DynamoDB overlap error</li>
- *   <li>PRIORITIZE_HIGHER_SOURCE, same scalar, POJO + request → request value stored</li>
- *   <li>LEGACY, document root vs nested path, POJO + request → overlap error</li>
- *   <li>PRIORITIZE_HIGHER_SOURCE, document root vs nested → nested request path stored</li>
- *   <li>PRIORITIZE_HIGHER_SOURCE, list, POJO + extension + request → non-overlapping indices compose (e.g. ext[0] + req[1])</li>
- *   <li>PRIORITIZE_HIGHER_SOURCE, list of maps, three sources → request and extension sibling paths both apply when
+ *   <li>LEGACY, same scalar, POJO + request -> DynamoDB overlap error</li>
+ *   <li>PRIORITIZE_HIGHER_SOURCE, same scalar, POJO + request -> request value stored</li>
+ *   <li>LEGACY, document root vs nested path, POJO + request -> overlap error</li>
+ *   <li>PRIORITIZE_HIGHER_SOURCE, document root vs nested -> nested request path stored</li>
+ *   <li>PRIORITIZE_HIGHER_SOURCE, list, POJO + extension + request -> non-overlapping indices compose (e.g. ext[0] + req[1])</li>
+ *   <li>PRIORITIZE_HIGHER_SOURCE, list of maps, three sources -> request and extension sibling paths both apply when
  *   non-overlapping</li>
- *   <li>LEGACY, extension + request same scalar → overlap error</li>
- *   <li>PRIORITIZE_HIGHER_SOURCE, extension + request same scalar → request wins</li>
- *   <li>PRIORITIZE_HIGHER_SOURCE, disjoint top-level names → both mutations apply</li>
- *   <li>Default merge strategy, extension + request same scalar → same overlap error as LEGACY</li>
+ *   <li>LEGACY, extension + request same scalar -> overlap error</li>
+ *   <li>PRIORITIZE_HIGHER_SOURCE, extension + request same scalar -> request wins</li>
+ *   <li>PRIORITIZE_HIGHER_SOURCE, disjoint top-level names -> both mutations apply</li>
+ *   <li>Default merge strategy, extension + request same scalar -> same overlap error as LEGACY</li>
  * </ul>
  */
 public class UpdateExpressionTest extends LocalDynamoDbSyncTestBase {
@@ -160,6 +160,75 @@ public class UpdateExpressionTest extends LocalDynamoDbSyncTestBase {
 
         RecordForUpdateExpressions persistedRecord = mappedTable.getItem(keyRecord);
         assertThat(persistedRecord.getIncrementedAttribute()).isEqualTo(40L);
+    }
+
+    /**
+     * Expression-only / key-only updates must opt into {@code ignoreNulls(true)} (or {@code IgnoreNullsMode.MAPS_ONLY}) so
+     * null modelled attributes do not generate REMOVE actions for unrelated stored fields.
+     */
+    @Test
+    public void updateItem_givenKeyOnlyItemAndRequestExpression_whenIgnoreNullsTrue_thenOtherAttributesSurvive() {
+        initClientWithExtensions();
+        RecordForUpdateExpressions initialRecord = createFullRecord();
+        initialRecord.setId("keyOnlyPreserve");
+        initialRecord.setExtensionNumberAttribute(7L);
+        mappedTable.putItem(initialRecord);
+
+        UpdateExpression updateExpression =
+            UpdateExpression.builder()
+                            .addAction(
+                                SetAction.builder()
+                                         .path("incrementedAttribute")
+                                         .value("if_not_exists(incrementedAttribute, :zero) + :increment")
+                                         .putExpressionValue(":zero", AttributeValue.builder().n("0").build())
+                                         .putExpressionValue(":increment", AttributeValue.builder().n("5").build())
+                                         .build())
+                            .build();
+
+        RecordForUpdateExpressions keyRecord = createKeyOnlyRecord();
+        keyRecord.setId("keyOnlyPreserve");
+        mappedTable.updateItem(r -> r.item(keyRecord)
+                                     .ignoreNulls(true)
+                                     .updateExpression(updateExpression));
+
+        RecordForUpdateExpressions persistedRecord = mappedTable.getItem(keyRecord);
+        assertThat(persistedRecord.getIncrementedAttribute()).isEqualTo(5L);
+        assertThat(persistedRecord.getStringAttribute()).isEqualTo("init");
+        assertThat(persistedRecord.getExtensionNumberAttribute()).isEqualTo(7L);
+        assertThat(persistedRecord.getRequestAttributeList()).isEqualTo(REQUEST_ATTRIBUTES);
+    }
+
+    /**
+     * Default ignoreNulls with a key-only item removes stored attributes that are null on the request POJO and are not
+     * referenced by the request expression.
+     */
+    @Test
+    public void updateItem_givenKeyOnlyItemAndRequestExpression_whenIgnoreNullsDefault_thenUnreferencedAttributesRemoved() {
+        initClientWithExtensions();
+        RecordForUpdateExpressions initialRecord = createFullRecord();
+        initialRecord.setId("keyOnlyRemove");
+        initialRecord.setExtensionNumberAttribute(7L);
+        mappedTable.putItem(initialRecord);
+
+        UpdateExpression updateExpression =
+            UpdateExpression.builder()
+                            .addAction(
+                                SetAction.builder()
+                                         .path("incrementedAttribute")
+                                         .value(":increment")
+                                         .putExpressionValue(":increment", AttributeValue.builder().n("5").build())
+                                         .build())
+                            .build();
+
+        RecordForUpdateExpressions keyRecord = createKeyOnlyRecord();
+        keyRecord.setId("keyOnlyRemove");
+        mappedTable.updateItem(r -> r.item(keyRecord).updateExpression(updateExpression));
+
+        RecordForUpdateExpressions persistedRecord = mappedTable.getItem(keyRecord);
+        assertThat(persistedRecord.getIncrementedAttribute()).isEqualTo(5L);
+        assertThat(persistedRecord.getStringAttribute()).isNull();
+        assertThat(persistedRecord.getExtensionNumberAttribute()).isNull();
+        assertThat(persistedRecord.getRequestAttributeList()).isNull();
     }
 
     // --- Extension vs POJO: preserving / filtering extensions ---
@@ -561,6 +630,10 @@ public class UpdateExpressionTest extends LocalDynamoDbSyncTestBase {
             .hasMessageContaining("Two document paths");
     }
 
+    /**
+     * Extension-managed scalar path: PRIORITIZE_HIGHER_SOURCE lets the request replace the extension write on the same
+     * attribute (same precedence as VersionedRecordExtension / atomic-counter overlaps).
+     */
     @Test
     public void updateItem_givenPrioritizeHigherSourceMerge_whenExtensionAndRequestSetSameScalar_thenRequestValuePersists() {
         initClientWithExtensions(new ItemPreservingUpdateExtension());

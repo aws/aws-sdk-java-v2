@@ -357,5 +357,108 @@ public class UpdateExpressionUtilsTest {
     public void resolveDocumentPath_whenPathNull_returnsNull() {
         assertThat(UpdateExpressionUtils.resolveDocumentPath(null, Collections.singletonMap("#a", "a"))).isNull();
     }
+
+    @Test
+    public void resolvePathSegments_whenSinglePlaceholder_resolvesOneMapKeySegment() {
+        Map<String, String> names = Collections.singletonMap("#a", "a");
+
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#a", names))
+            .containsExactly(DocumentPathSegment.mapKey("a"));
+    }
+
+    @Test
+    public void resolvePathSegments_whenPlaceholderMapsToDottedName_keepsSingleSegment() {
+        Map<String, String> names = Collections.singletonMap("#ab", "a.b");
+
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#ab", names))
+            .containsExactly(DocumentPathSegment.mapKey("a.b"));
+    }
+
+    @Test
+    public void resolvePathSegments_whenNestedPlaceholders_resolvesEachSegment() {
+        Map<String, String> names = new HashMap<>();
+        names.put("#p", "profile");
+        names.put("#n", "name");
+
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#p.#n", names))
+            .containsExactly(DocumentPathSegment.mapKey("profile"), DocumentPathSegment.mapKey("name"));
+    }
+
+    @Test
+    public void resolvePathSegments_whenDottedParentWithNestedChild_resolvesParentAsOneSegment() {
+        Map<String, String> names = new HashMap<>();
+        names.put("#p", "a.b");
+        names.put("#c", "child");
+
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#p.#c", names))
+            .containsExactly(DocumentPathSegment.mapKey("a.b"), DocumentPathSegment.mapKey("child"));
+    }
+
+    @Test
+    public void resolvePathSegments_whenListIndexAndNestedField_resolvesMapIndexMap() {
+        Map<String, String> names = new HashMap<>();
+        names.put("#nested", "nested");
+        names.put("#name", "name");
+
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#nested[0].#name", names))
+            .containsExactly(DocumentPathSegment.mapKey("nested"),
+                             DocumentPathSegment.listIndex(0),
+                             DocumentPathSegment.mapKey("name"));
+    }
+
+    @Test
+    public void resolvePathSegments_whenBareNestedPath_splitsOnDot() {
+        assertThat(UpdateExpressionUtils.resolvePathSegments("parent.child", null))
+            .containsExactly(DocumentPathSegment.mapKey("parent"), DocumentPathSegment.mapKey("child"));
+    }
+
+    @Test
+    public void resolvePathSegments_whenMissingExpressionName_keepsPlaceholderToken() {
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#missing", Collections.emptyMap()))
+            .containsExactly(DocumentPathSegment.mapKey("#missing"));
+    }
+
+    @Test
+    public void resolvePathSegments_whenShorterTokenPrefixesLongerToken_replacesWholeTokensOnly() {
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("#attr", "x");
+        names.put("#attribute", "attribute");
+
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#attribute.#attr", names))
+            .containsExactly(DocumentPathSegment.mapKey("attribute"), DocumentPathSegment.mapKey("x"));
+    }
+
+    @Test
+    public void documentPathsOverlap_whenEqualOrPrefix_returnsTrue() {
+        List<DocumentPathSegment> parent = Collections.singletonList(DocumentPathSegment.mapKey("profile"));
+        List<DocumentPathSegment> child = Arrays.asList(DocumentPathSegment.mapKey("profile"),
+                                                        DocumentPathSegment.mapKey("name"));
+        List<DocumentPathSegment> listRoot = Collections.singletonList(DocumentPathSegment.mapKey("items"));
+        List<DocumentPathSegment> listElement = Arrays.asList(DocumentPathSegment.mapKey("items"),
+                                                             DocumentPathSegment.listIndex(0));
+
+        assertThat(UpdateExpressionUtils.documentPathsOverlap(parent, parent)).isTrue();
+        assertThat(UpdateExpressionUtils.documentPathsOverlap(parent, child)).isTrue();
+        assertThat(UpdateExpressionUtils.documentPathsOverlap(child, parent)).isTrue();
+        assertThat(UpdateExpressionUtils.documentPathsOverlap(listRoot, listElement)).isTrue();
+    }
+
+    @Test
+    public void documentPathsOverlap_whenSiblingsOrDottedLiteralNames_returnsFalse() {
+        List<DocumentPathSegment> name = Arrays.asList(DocumentPathSegment.mapKey("profile"),
+                                                       DocumentPathSegment.mapKey("name"));
+        List<DocumentPathSegment> city = Arrays.asList(DocumentPathSegment.mapKey("profile"),
+                                                       DocumentPathSegment.mapKey("city"));
+        List<DocumentPathSegment> a = Collections.singletonList(DocumentPathSegment.mapKey("a"));
+        List<DocumentPathSegment> aDotB = Collections.singletonList(DocumentPathSegment.mapKey("a.b"));
+        List<DocumentPathSegment> index0 = Arrays.asList(DocumentPathSegment.mapKey("items"),
+                                                        DocumentPathSegment.listIndex(0));
+        List<DocumentPathSegment> index1 = Arrays.asList(DocumentPathSegment.mapKey("items"),
+                                                        DocumentPathSegment.listIndex(1));
+
+        assertThat(UpdateExpressionUtils.documentPathsOverlap(name, city)).isFalse();
+        assertThat(UpdateExpressionUtils.documentPathsOverlap(a, aDotB)).isFalse();
+        assertThat(UpdateExpressionUtils.documentPathsOverlap(index0, index1)).isFalse();
+    }
 }
 

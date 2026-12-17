@@ -20,19 +20,35 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClientExtension;
 import software.amazon.awssdk.enhanced.dynamodb.update.UpdateExpression;
 
 /**
- * Controls how update actions from the POJO item, {@link DynamoDbEnhancedClientExtension extensions}, and the request’s
+ * Controls how update actions from the POJO item, {@link DynamoDbEnhancedClientExtension extensions}, and the request's
  * {@link UpdateExpression} are merged into a single update expression for DynamoDB.
  *
  * <p><b>{@link #LEGACY}</b> (default) &mdash; Concatenate all actions. DynamoDB fails the request if any document paths overlap.
  * Additionally, when a POJO field is {@code null}, its {@code REMOVE} is omitted if that attribute name also appears in an
  * extension or request expression, so the same name is not both removed and set in one call.
  *
- * <p><b>{@link #PRIORITIZE_HIGHER_SOURCE}</b> &mdash; Omits lower-priority actions whose <em>resolved</em> path overlaps a
- * higher-priority path, using the same overlap rules as DynamoDB. Expression name placeholders ({@code #token}) are resolved
- * first. Two paths overlap if they are equal or one continues the other at {@code .} (map segment) or {@code [} (list index).
- * Sibling map keys or different list indices do not overlap.
+ * <p><b>{@link #PRIORITIZE_HIGHER_SOURCE}</b> &mdash; Omits lower-priority actions whose <em>resolved document path</em>
+ * overlaps a higher-priority path, using DynamoDB-style path segments. The action path is tokenized first ({@code #}
+ * placeholders, {@code .} map access, and {@code [n]} list indexes). Each expression-name placeholder maps to
+ * <em>one</em> path segment even when the attribute name contains {@code '.'}, {@code '['}, or {@code ']'}. Two paths
+ * overlap if their segment lists are equal or one is a proper prefix of the other (parent/child). Sibling map keys and
+ * different list indexes do not overlap.
  *
  * <p><b>When paths overlap:</b> the request wins over the extension over the POJO.
+ *
+ * <p><b>Extension-managed attributes:</b> With {@link #PRIORITIZE_HIGHER_SOURCE}, a request action that overlaps a path
+ * written by an extension (for example {@link software.amazon.awssdk.enhanced.dynamodb.extensions.VersionedRecordExtension}
+ * version increments or atomic-counter updates) replaces that extension action without an error. The extension's
+ * condition expression, if any, is still applied separately. Prefer not to set the same attributes in the request
+ * expression when you rely on those extensions; under {@link #LEGACY}, the same overlap is typically rejected by
+ * DynamoDB ({@code Two document paths overlap}).
+ *
+ * <p><b>Placeholders and overlaps within one source:</b> Path resolution for {@link #PRIORITIZE_HIGHER_SOURCE} uses only
+ * the expression attribute names map on <em>each individual action</em>. Placeholders are not inherited across actions in
+ * the same {@link UpdateExpression}, and overlapping paths <em>within</em> one source (request, extension, or POJO) are
+ * not removed by this strategy. An action whose {@code #token} is missing from its own names map is left unresolved for
+ * overlap checks (for example {@code #m} does not match attribute {@code m}), which can leave conflicting actions in the
+ * merged expression for DynamoDB to reject. Put the name mapping on every action that uses the placeholder.
  *
  * <p><b>How the merged expression is built:</b>
  * <ol>
@@ -49,6 +65,8 @@ import software.amazon.awssdk.enhanced.dynamodb.update.UpdateExpression;
  *   <li>{@code profile} and {@code profile.name} &mdash; overlap; the lower-priority action is omitted.</li>
  *   <li>{@code items[0]} and {@code items[1]} &mdash; no overlap; both may appear in the merged expression.</li>
  *   <li>Two actions on {@code items[0]} &mdash; overlap; only the higher-priority source contributes its action.</li>
+ *   <li>Top-level attributes {@code a} and {@code a.b} (via placeholders mapping to those names) &mdash; no overlap; a
+ *       literal name that contains a dot is one segment, not a child of {@code a}.</li>
  * </ul>
  *
  * <p>Default: {@link #LEGACY}.

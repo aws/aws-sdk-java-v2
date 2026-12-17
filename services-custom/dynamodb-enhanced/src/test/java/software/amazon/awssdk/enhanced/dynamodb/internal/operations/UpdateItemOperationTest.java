@@ -424,6 +424,21 @@ public class UpdateItemOperationTest {
     }
 
     @Test
+    public void generateRequest_emptyRequestUpdateExpression_omitsUpdateExpression() {
+        FakeItem item = createUniqueFakeItem();
+        UpdateItemOperation<FakeItem> updateItemOperation =
+            UpdateItemOperation.create(requestFakeItem(item,
+                                                       b -> b.ignoreNulls(true)
+                                                             .updateExpression(UpdateExpression.builder().build())));
+
+        UpdateItemRequest request = updateItemOperation.generateRequest(FakeItem.getTableSchema(),
+                                                                        PRIMARY_CONTEXT,
+                                                                        null);
+
+        assertThat(request.updateExpression(), nullValue());
+    }
+
+    @Test
     public void generateRequest_extensionAndRequest_mergeStrategyLegacy_mergesExpressions() {
         Map<String, AttributeValue> deleteActionMap = singletonMap(":val", AttributeValue.builder().s("s").build());
         DeleteAction deleteAction = DeleteAction.builder().path("attr1")
@@ -499,6 +514,10 @@ public class UpdateItemOperationTest {
                                                                                  singletonMap(":v2", numberValue(1)))));
     }
 
+    /**
+     * Documents that PRIORITIZE_HIGHER_SOURCE replaces extension actions on the same path (including extension-managed
+     * attributes such as version or atomic counters) with the request action, without failing the merge.
+     */
     @Test
     public void generateRequest_extensionAndRequest_mergeStrategyPrioritize_requestWinsOnSamePath() {
         UpdateExpression extensionExpression =

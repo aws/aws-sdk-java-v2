@@ -47,13 +47,15 @@ class UpdateExpressionConverterTest {
     private static final String VALUE_TOKEN = ":PRE_";
 
     @Test
-    void convert_emptyExpression() {
+    void convert_emptyExpression_returnsNull() {
         UpdateExpression updateExpression = UpdateExpression.builder().build();
-        Expression expression = UpdateExpressionConverter.toExpression(updateExpression);
 
-        assertThat(expression.expression()).isEmpty();
-        assertThat(expression.expressionNames()).isEmpty();
-        assertThat(expression.expressionValues()).isEmpty();
+        assertThat(UpdateExpressionConverter.toExpression(updateExpression)).isNull();
+    }
+
+    @Test
+    void convert_nullExpression_returnsNull() {
+        assertThat(UpdateExpressionConverter.toExpression(null)).isNull();
     }
 
     @Test

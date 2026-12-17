@@ -30,6 +30,9 @@ import org.junit.runner.RunWith;
 import org.mockito.junit.MockitoJUnitRunner;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.FakeItem;
+import software.amazon.awssdk.enhanced.dynamodb.update.SetAction;
+import software.amazon.awssdk.enhanced.dynamodb.update.UpdateExpression;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.ReturnItemCollectionMetrics;
 import software.amazon.awssdk.services.dynamodb.model.ReturnValuesOnConditionCheckFailure;
@@ -189,6 +192,38 @@ public class UpdateItemEnhancedRequestTest {
     }
 
     @Test
+    public void equals_updateExpressionNotEqual() {
+        UpdateExpression updateExpression1 =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("attr")
+                                                .value(":v1")
+                                                .putExpressionValue(":v1", AttributeValue.builder().s("one").build())
+                                                .build())
+                            .build();
+        UpdateExpression updateExpression2 =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("attr")
+                                                .value(":v2")
+                                                .putExpressionValue(":v2", AttributeValue.builder().s("two").build())
+                                                .build())
+                            .build();
+
+        UpdateItemEnhancedRequest<FakeItem> builtObject1 =
+            UpdateItemEnhancedRequest.builder(FakeItem.class)
+                                     .updateExpression(updateExpression1)
+                                     .build();
+        UpdateItemEnhancedRequest<FakeItem> builtObject2 =
+            UpdateItemEnhancedRequest.builder(FakeItem.class)
+                                     .updateExpression(updateExpression2)
+                                     .build();
+
+        assertThat(builtObject1, not(equalTo(builtObject2)));
+        assertThat(builtObject1.hashCode(), not(equalTo(builtObject2.hashCode())));
+    }
+
+    @Test
     public void equals_returnConsumedCapacityNotEqual() {
         UpdateItemEnhancedRequest<FakeItem> builtObject1 = UpdateItemEnhancedRequest.builder(FakeItem.class)
                                                                                     .returnConsumedCapacity("return1")
@@ -334,5 +369,31 @@ public class UpdateItemEnhancedRequestTest {
 
         assertThat(unset, equalTo(explicitLegacy));
         assertThat(unset.hashCode(), equalTo(explicitLegacy.hashCode()));
+    }
+
+    @Test
+    public void builder_updateExpressionMergeStrategyNull_storesLegacy() {
+        UpdateItemEnhancedRequest<FakeItem> request =
+            UpdateItemEnhancedRequest.builder(FakeItem.class)
+                                     .updateExpressionMergeStrategy(null)
+                                     .build();
+
+        assertThat(request.updateExpressionMergeStrategy(), is(LEGACY));
+        assertThat(request, equalTo(UpdateItemEnhancedRequest.builder(FakeItem.class).build()));
+    }
+
+    @Test
+    public void equals_whenMergeStrategyDiffers_areNotEqual() {
+        UpdateItemEnhancedRequest<FakeItem> legacy =
+            UpdateItemEnhancedRequest.builder(FakeItem.class)
+                                     .updateExpressionMergeStrategy(LEGACY)
+                                     .build();
+        UpdateItemEnhancedRequest<FakeItem> prioritize =
+            UpdateItemEnhancedRequest.builder(FakeItem.class)
+                                     .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                     .build();
+
+        assertThat(legacy, not(equalTo(prioritize)));
+        assertThat(legacy.hashCode(), not(equalTo(prioritize.hashCode())));
     }
 }

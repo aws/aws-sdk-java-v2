@@ -17,6 +17,7 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.update;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.operations.UpdateItemOperation.NESTED_OBJECT_UPDATE;
 import static software.amazon.awssdk.enhanced.dynamodb.model.UpdateExpressionMergeStrategy.LEGACY;
 import static software.amazon.awssdk.enhanced.dynamodb.model.UpdateExpressionMergeStrategy.PRIORITIZE_HIGHER_SOURCE;
 
@@ -39,9 +40,9 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  * <p>
  * Naming convention (merge strategy is reflected in each test name):
  * <ul>
- *   <li>{@code resolve_legacy_*} — {@link software.amazon.awssdk.enhanced.dynamodb.model.UpdateExpressionMergeStrategy#LEGACY}
+ *   <li>{@code resolve_legacy_*} - {@link software.amazon.awssdk.enhanced.dynamodb.model.UpdateExpressionMergeStrategy#LEGACY}
  *       (default; also when merge strategy is unset or {@code null})</li>
- *   <li>{@code resolve_prioritizeHigherSource_*} —
+ *   <li>{@code resolve_prioritizeHigherSource_*} -
  *       {@link software.amazon.awssdk.enhanced.dynamodb.model.UpdateExpressionMergeStrategy#PRIORITIZE_HIGHER_SOURCE}</li>
  * </ul>
  */
@@ -80,7 +81,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // --------------------------------------------------------------
-    // LEGACY — default merge strategy (order map, extension, request)
+    // LEGACY - default merge strategy (order map, extension, request)
     // --------------------------------------------------------------
 
     @Test
@@ -369,7 +370,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // ---------------------------------------------------------
-    // LEGACY — no non-key order map / no request expression (extension only)
+    // LEGACY - no non-key order map / no request expression (extension only)
     // ---------------------------------------------------------
 
     @Test
@@ -393,7 +394,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // LEGACY — overlapping paths are concatenated
+    // LEGACY - overlapping paths are concatenated
     // -------------------------------------------------------
 
     @Test
@@ -513,7 +514,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — three-source list overlap
+    // PRIORITIZE_HIGHER_SOURCE - three-source list overlap
     // -------------------------------------------------------
 
     @Test
@@ -562,7 +563,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — sibling list indices (same top-level name)
+    // PRIORITIZE_HIGHER_SOURCE - sibling list indices (same top-level name)
     // -------------------------------------------------------
 
     @Test
@@ -607,7 +608,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — exact same scalar path
+    // PRIORITIZE_HIGHER_SOURCE - exact same scalar path
     // -------------------------------------------------------
 
     @Test
@@ -647,7 +648,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — object parent/child overlap
+    // PRIORITIZE_HIGHER_SOURCE - object parent/child overlap
     // -------------------------------------------------------
 
     @Test
@@ -687,7 +688,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — list-of-objects parent/child
+    // PRIORITIZE_HIGHER_SOURCE - list-of-objects parent/child
     // -------------------------------------------------------
 
     @Test
@@ -727,7 +728,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — nested object paths under same top-level name
+    // PRIORITIZE_HIGHER_SOURCE - nested object paths under same top-level name
     // -------------------------------------------------------
 
     @Test
@@ -772,7 +773,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — POJO-extension only (no request)
+    // PRIORITIZE_HIGHER_SOURCE - POJO-extension only (no request)
     // -------------------------------------------------------
 
     @Test
@@ -806,7 +807,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — extension-request only (no POJO)
+    // PRIORITIZE_HIGHER_SOURCE - extension-request only (no POJO)
     // -------------------------------------------------------
 
     @Test
@@ -846,7 +847,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — completely disjoint sources
+    // PRIORITIZE_HIGHER_SOURCE - completely disjoint sources
     // -------------------------------------------------------
 
     @Test
@@ -901,7 +902,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — POJO REMOVE vs request SET
+    // PRIORITIZE_HIGHER_SOURCE - POJO REMOVE vs request SET
     // -------------------------------------------------------
 
     @Test
@@ -936,7 +937,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — three-source exact same path
+    // PRIORITIZE_HIGHER_SOURCE - three-source exact same path
     // -------------------------------------------------------
 
     @Test
@@ -980,8 +981,121 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — expression attribute names (#list → list)
+    // PRIORITIZE_HIGHER_SOURCE - expression attribute names (#list -> list)
     // -------------------------------------------------------
+
+    /**
+     * Each action that uses a placeholder must carry its own expression-names entry. When both request actions map
+     * {@code #m}, the POJO path {@code m} is detected as overlapping and dropped.
+     */
+    @Test
+    public void resolve_prioritizeHigherSource_whenEachActionMapsSharedPlaceholder_dropsOverlappingPojoPath() {
+        Map<String, AttributeValue> itemMap = new HashMap<>();
+        itemMap.put("m", AttributeValue.builder().s("from-pojo").build());
+        itemMap.put("other", AttributeValue.builder().s("keep-me").build());
+
+        UpdateExpression requestExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("#m")
+                                                .value(":v1")
+                                                .putExpressionName("#m", "m")
+                                                .putExpressionValue(":v1", AttributeValue.builder().s("req-1").build())
+                                                .build())
+                            .addAction(SetAction.builder()
+                                                .path("#m")
+                                                .value(":v2")
+                                                .putExpressionName("#m", "m")
+                                                .putExpressionValue(":v2", AttributeValue.builder().s("req-2").build())
+                                                .build())
+                            .build();
+
+        UpdateExpression result = UpdateExpressionResolver.builder()
+                                                          .tableMetadata(TABLE_METADATA)
+                                                          .nonKeyAttributes(itemMap)
+                                                          .requestExpression(requestExpression)
+                                                          .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                                          .build()
+                                                          .resolve();
+
+        assertThat(result.setActions()).hasSize(3);
+        assertThat(result.setActions()).filteredOn(a -> "m".equals(a.expressionNames().get("#m"))
+                                                         || "m".equals(a.expressionNames().get("#AMZN_MAPPED_m")))
+                                       .hasSize(2);
+        assertThat(result.setActions()).anySatisfy(action ->
+                                                       assertThat(action.expressionNames().values()).contains("other"));
+    }
+
+    /**
+     * Documents that placeholders are resolved only from each action's own names map: an unresolved {@code #m} does not
+     * overlap POJO attribute {@code m}, so the POJO action is kept (DynamoDB may later reject the combined expression).
+     */
+    @Test
+    public void resolve_prioritizeHigherSource_whenRequestPlaceholderLacksNames_doesNotDropOverlappingPojoPath() {
+        Map<String, AttributeValue> itemMap = new HashMap<>();
+        itemMap.put("m", AttributeValue.builder().s("from-pojo").build());
+
+        UpdateExpression requestExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("#m")
+                                                .value(":v1")
+                                                .putExpressionValue(":v1", AttributeValue.builder().s("req-1").build())
+                                                .build())
+                            .build();
+
+        UpdateExpression result = UpdateExpressionResolver.builder()
+                                                          .tableMetadata(TABLE_METADATA)
+                                                          .nonKeyAttributes(itemMap)
+                                                          .requestExpression(requestExpression)
+                                                          .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                                          .build()
+                                                          .resolve();
+
+        assertThat(result.setActions()).hasSize(2);
+        assertThat(result.setActions()).anySatisfy(action -> assertThat(action.path()).isEqualTo("#m"));
+        assertThat(result.setActions()).anySatisfy(action ->
+                                                       assertThat(action.expressionNames().values()).contains("m"));
+    }
+
+    /**
+     * A later request action that reuses {@code #m} without its own names map stays unresolved for that action; the first
+     * action's mapping still drops the POJO path, but both request actions remain (no intra-source dedupe).
+     */
+    @Test
+    public void resolve_prioritizeHigherSource_whenLaterActionOmitsSharedPlaceholderNames_keepsBothRequestActions() {
+        Map<String, AttributeValue> itemMap = new HashMap<>();
+        itemMap.put("m", AttributeValue.builder().s("from-pojo").build());
+
+        UpdateExpression requestExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("#m")
+                                                .value(":v1")
+                                                .putExpressionName("#m", "m")
+                                                .putExpressionValue(":v1", AttributeValue.builder().s("req-1").build())
+                                                .build())
+                            .addAction(SetAction.builder()
+                                                .path("#m")
+                                                .value(":v2")
+                                                .putExpressionValue(":v2", AttributeValue.builder().s("req-2").build())
+                                                .build())
+                            .build();
+
+        UpdateExpression result = UpdateExpressionResolver.builder()
+                                                          .tableMetadata(TABLE_METADATA)
+                                                          .nonKeyAttributes(itemMap)
+                                                          .requestExpression(requestExpression)
+                                                          .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                                          .build()
+                                                          .resolve();
+
+        assertThat(result.setActions()).hasSize(2);
+        assertThat(result.setActions()).allMatch(action -> "#m".equals(action.path()));
+        assertThat(result.setActions().stream()
+                         .filter(a -> a.expressionNames() == null || a.expressionNames().isEmpty())
+                         .count()).isEqualTo(1);
+    }
 
     @Test
     public void resolve_prioritizeHigherSource_expressionNamePlaceholder_nonOverlappingListIndices_keepsExtensionAndRequest() {
@@ -1027,7 +1141,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — multiple request actions on one top-level name
+    // PRIORITIZE_HIGHER_SOURCE - multiple request actions on one top-level name
     // -------------------------------------------------------
 
     @Test
@@ -1082,7 +1196,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — extension vs request on different nested paths (same first segment)
+    // PRIORITIZE_HIGHER_SOURCE - extension vs request on different nested paths (same first segment)
     // -------------------------------------------------------
 
     @Test
@@ -1127,7 +1241,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — sibling map paths under same root (profile.name vs profile.city)
+    // PRIORITIZE_HIGHER_SOURCE - sibling map paths under same root (profile.name vs profile.city)
     // -------------------------------------------------------
 
     @Test
@@ -1171,7 +1285,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — all sources null → returns null
+    // PRIORITIZE_HIGHER_SOURCE - all sources null -> returns null
     // -------------------------------------------------------
 
     @Test
@@ -1185,7 +1299,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — request only (no extension, no POJO)
+    // PRIORITIZE_HIGHER_SOURCE - request only (no extension, no POJO)
     // -------------------------------------------------------
 
     @Test
@@ -1215,7 +1329,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — DELETE action from extension vs SET from request on same attribute
+    // PRIORITIZE_HIGHER_SOURCE - DELETE action from extension vs SET from request on same attribute
     // -------------------------------------------------------
 
     @Test
@@ -1261,7 +1375,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — extension ADD vs request SET on same attribute
+    // PRIORITIZE_HIGHER_SOURCE - extension ADD vs request SET on same attribute
     // -------------------------------------------------------
 
     @Test
@@ -1301,7 +1415,7 @@ public class UpdateExpressionResolverTest {
     }
 
     // -------------------------------------------------------
-    // PRIORITIZE_HIGHER_SOURCE — POJO REMOVE vs extension SET (no request)
+    // PRIORITIZE_HIGHER_SOURCE - POJO REMOVE vs extension SET (no request)
     // -------------------------------------------------------
 
     @Test
@@ -1336,7 +1450,7 @@ public class UpdateExpressionResolverTest {
     }
 
     /*
-     * LEGACY: concatenate all SETs in order: item → extension → request (6 actions).
+     * LEGACY: concatenate all SETs in order: item -> extension -> request (6 actions).
      * attr1 appears in all three (3 SETs); attr2 in ext+req (2); attr3 only from pojo.
      */
     @Test
@@ -1419,7 +1533,7 @@ public class UpdateExpressionResolverTest {
     /*
      * PRIORITIZE_HIGHER_SOURCE: path overlap only; request beats extension beats item on overlapping paths.
      * Same data as the LEGACY test above (3 actions).
-     * Winners: attr1 & attr2 → request; attr3 → item only (no overlap with request/extension paths).
+     * Winners: attr1 & attr2 -> request; attr3 -> item only (no overlap with request/extension paths).
      */
     @Test
     public void resolve_prioritizeHigherSource_multiSourceOverlap_oneSetActionPerTopLevelName() {
@@ -1481,6 +1595,55 @@ public class UpdateExpressionResolverTest {
                      .putExpressionName("#AMZN_MAPPED_attr3", "attr3")
                      .putExpressionValue(":AMZN_MAPPED_attr3", AttributeValue.builder().s("value3_pojo").build())
                      .build());
+    }
+
+    /**
+     * Step 3 filters POJO actions only against request paths and <em>kept</em> extension paths. Request {@code a.b} drops
+     * extension {@code a}; POJO sibling {@code a.c} must still be kept. Filtering against the dropped extension path
+     * {@code a} would incorrectly remove {@code a.c}.
+     */
+    @Test
+    public void resolve_prioritizeHigherSource_whenExtensionDroppedByRequest_keepsNonOverlappingPojoSiblingPath() {
+        Map<String, AttributeValue> itemMap = new HashMap<>();
+        itemMap.put("a" + NESTED_OBJECT_UPDATE + "c", AttributeValue.builder().s("from-pojo").build());
+
+        UpdateExpression extensionExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("a")
+                                                .value(":ext")
+                                                .putExpressionValue(":ext",
+                                                                    AttributeValue.builder().m(Collections.emptyMap()).build())
+                                                .build())
+                            .build();
+        UpdateExpression requestExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("a.b")
+                                                .value(":req")
+                                                .putExpressionValue(":req", AttributeValue.builder().s("from-req").build())
+                                                .build())
+                            .build();
+
+        UpdateExpression result = UpdateExpressionResolver.builder()
+                                                          .tableMetadata(TABLE_METADATA)
+                                                          .nonKeyAttributes(itemMap)
+                                                          .extensionExpression(extensionExpression)
+                                                          .requestExpression(requestExpression)
+                                                          .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                                          .build()
+                                                          .resolve();
+
+        assertThat(result.setActions()).hasSize(2);
+        assertThat(result.setActions()).anySatisfy(action -> {
+            assertThat(action.path()).isEqualTo("a.b");
+            assertThat(action.value()).isEqualTo(":req");
+        });
+        assertThat(result.setActions()).anySatisfy(action -> {
+            assertThat(action.path()).contains("#AMZN_MAPPED_a").contains("#AMZN_MAPPED_c");
+            assertThat(action.expressionNames().values()).contains("a", "c");
+        });
+        assertThat(result.setActions()).extracting(SetAction::path).doesNotContain("a");
     }
 
     // Path overlap: candidatePath.startsWith(higher + ".") and startsWith(higher + "[")
@@ -1554,6 +1717,110 @@ public class UpdateExpressionResolverTest {
                      .path("items")
                      .value(":v")
                      .putExpressionValue(":v", AttributeValue.builder().l(AttributeValue.builder().s("req").build()).build())
+                     .build());
+    }
+
+    @Test
+    public void resolve_prioritizeHigherSource_literalDottedAttributeNameVersusParentName_keepsBoth() {
+        Map<String, AttributeValue> itemMap = new HashMap<>();
+        itemMap.put("a.b", AttributeValue.builder().s("from-pojo").build());
+
+        UpdateExpression requestExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("#a")
+                                                .value(":req")
+                                                .putExpressionName("#a", "a")
+                                                .putExpressionValue(":req", AttributeValue.builder().s("from-req").build())
+                                                .build())
+                            .build();
+
+        UpdateExpression result = UpdateExpressionResolver.builder()
+                                                          .tableMetadata(TABLE_METADATA)
+                                                          .nonKeyAttributes(itemMap)
+                                                          .requestExpression(requestExpression)
+                                                          .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                                          .build()
+                                                          .resolve();
+
+        assertThat(result.setActions()).hasSize(2);
+        assertThat(result.setActions()).anySatisfy(action -> {
+            assertThat(action.path()).isEqualTo("#a");
+            assertThat(action.expressionNames()).containsEntry("#a", "a");
+        });
+        assertThat(result.setActions()).anySatisfy(action ->
+                                                       assertThat(action.expressionNames().values()).contains("a.b"));
+    }
+
+    @Test
+    public void resolve_prioritizeHigherSource_requestDottedNameVersusPojoParentName_keepsBoth() {
+        Map<String, AttributeValue> itemMap = new HashMap<>();
+        itemMap.put("a", AttributeValue.builder().s("from-pojo").build());
+
+        UpdateExpression requestExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("#ab")
+                                                .value(":req")
+                                                .putExpressionName("#ab", "a.b")
+                                                .putExpressionValue(":req", AttributeValue.builder().s("from-req").build())
+                                                .build())
+                            .build();
+
+        UpdateExpression result = UpdateExpressionResolver.builder()
+                                                          .tableMetadata(TABLE_METADATA)
+                                                          .nonKeyAttributes(itemMap)
+                                                          .requestExpression(requestExpression)
+                                                          .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                                          .build()
+                                                          .resolve();
+
+        assertThat(result.setActions()).hasSize(2);
+        assertThat(result.setActions()).anySatisfy(action -> {
+            assertThat(action.path()).isEqualTo("#ab");
+            assertThat(action.expressionNames()).containsEntry("#ab", "a.b");
+        });
+        assertThat(result.setActions()).anySatisfy(action ->
+                                                       assertThat(action.expressionNames().values()).contains("a"));
+    }
+
+    @Test
+    public void resolve_prioritizeHigherSource_nestedChildUnderDottedParentName_dropsLowerPriorityChild() {
+        UpdateExpression requestExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("#p")
+                                                .value(":req")
+                                                .putExpressionName("#p", "a.b")
+                                                .putExpressionValue(":req",
+                                                                    AttributeValue.builder().m(Collections.emptyMap()).build())
+                                                .build())
+                            .build();
+        UpdateExpression extensionExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("#p.#c")
+                                                .value(":ext")
+                                                .putExpressionName("#p", "a.b")
+                                                .putExpressionName("#c", "child")
+                                                .putExpressionValue(":ext", AttributeValue.builder().s("from-ext").build())
+                                                .build())
+                            .build();
+
+        UpdateExpression result = UpdateExpressionResolver.builder()
+                                                          .tableMetadata(TABLE_METADATA)
+                                                          .extensionExpression(extensionExpression)
+                                                          .requestExpression(requestExpression)
+                                                          .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                                          .build()
+                                                          .resolve();
+
+        assertThat(result.setActions()).containsExactly(
+            SetAction.builder()
+                     .path("#p")
+                     .value(":req")
+                     .putExpressionName("#p", "a.b")
+                     .putExpressionValue(":req", AttributeValue.builder().m(Collections.emptyMap()).build())
                      .build());
     }
 

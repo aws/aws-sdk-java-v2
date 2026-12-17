@@ -17,9 +17,10 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.update;
 
 import static java.util.Objects.requireNonNull;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.attributesPresentInOtherExpressions;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.documentPathsOverlap;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.generateItemRemoveExpression;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.generateItemSetExpression;
-import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.resolveDocumentPath;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.resolvePathSegments;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -202,11 +203,11 @@ public final class UpdateExpressionResolver {
     private static UpdateExpression mergeWithPathPriority(UpdateExpression itemExpression,
                                                           UpdateExpression extensionExpression,
                                                           UpdateExpression requestExpression) {
-        Set<String> requestResolvedPaths = resolvedPaths(requestExpression);
+        Set<List<DocumentPathSegment>> requestResolvedPaths = resolvedPaths(requestExpression);
         UpdateExpression extensionExpressionFiltered =
             excludeOverlappingActions(extensionExpression, requestResolvedPaths);
 
-        Set<String> higherPriorityResolvedPaths = new HashSet<>(requestResolvedPaths);
+        Set<List<DocumentPathSegment>> higherPriorityResolvedPaths = new HashSet<>(requestResolvedPaths);
         higherPriorityResolvedPaths.addAll(resolvedPaths(extensionExpressionFiltered));
         UpdateExpression itemExpressionFiltered =
             excludeOverlappingActions(itemExpression, higherPriorityResolvedPaths);
@@ -225,7 +226,7 @@ public final class UpdateExpressionResolver {
                      .flatMap(Function.identity());
     }
 
-    private static Set<String> resolvedPaths(UpdateExpression expression) {
+    private static Set<List<DocumentPathSegment>> resolvedPaths(UpdateExpression expression) {
         if (expression == null) {
             return Collections.emptySet();
         }
@@ -239,7 +240,7 @@ public final class UpdateExpressionResolver {
      * {@code null} if nothing remains; unchanged when the path set is empty (or when {@code expression} is {@code null}).
      */
     private static UpdateExpression excludeOverlappingActions(UpdateExpression expression,
-                                                              Set<String> higherPriorityResolvedPaths) {
+                                                              Set<List<DocumentPathSegment>> higherPriorityResolvedPaths) {
         if (expression == null) {
             return null;
         }
@@ -253,37 +254,34 @@ public final class UpdateExpressionResolver {
         return retained.isEmpty() ? null : UpdateExpression.builder().actions(retained).build();
     }
 
-    private static String resolvePath(UpdateAction action) {
+    private static List<DocumentPathSegment> resolvePath(UpdateAction action) {
         if (action instanceof SetAction) {
             SetAction a = (SetAction) action;
-            return resolveDocumentPath(a.path(), a.expressionNames());
+            return resolvePathSegments(a.path(), a.expressionNames());
         }
         if (action instanceof RemoveAction) {
             RemoveAction a = (RemoveAction) action;
-            return resolveDocumentPath(a.path(), a.expressionNames());
+            return resolvePathSegments(a.path(), a.expressionNames());
         }
         if (action instanceof DeleteAction) {
             DeleteAction a = (DeleteAction) action;
-            return resolveDocumentPath(a.path(), a.expressionNames());
+            return resolvePathSegments(a.path(), a.expressionNames());
         }
         if (action instanceof AddAction) {
             AddAction a = (AddAction) action;
-            return resolveDocumentPath(a.path(), a.expressionNames());
+            return resolvePathSegments(a.path(), a.expressionNames());
         }
         throw new IllegalArgumentException("Unsupported UpdateAction: " + action.getClass());
     }
 
     /**
-     * Whether {@code candidatePath} overlaps any path in {@code higherPriorityPaths} in the DynamoDB document sense: same path,
-     * or one path is a prefix of the other at a {@code .} or {@code [} boundary.
+     * Whether {@code candidatePath} overlaps any path in {@code higherPriorityPaths}: equal segment lists, or one list is a
+     * proper prefix of the other (parent/child). Each expression-name placeholder is one segment even if the mapped name
+     * contains {@code '.'}.
      */
-    private static boolean conflictsWith(String candidatePath, Set<String> higherPriorityPaths) {
+    private static boolean conflictsWith(List<DocumentPathSegment> candidatePath,
+                                         Set<List<DocumentPathSegment>> higherPriorityPaths) {
         return higherPriorityPaths.stream()
-                                  .anyMatch(higher ->
-                                                candidatePath.equals(higher)
-                                                || candidatePath.startsWith(higher + ".")
-                                                || candidatePath.startsWith(higher + "[")
-                                                || higher.startsWith(candidatePath + ".")
-                                                || higher.startsWith(candidatePath + "["));
+                                  .anyMatch(higher -> documentPathsOverlap(candidatePath, higher));
     }
 }

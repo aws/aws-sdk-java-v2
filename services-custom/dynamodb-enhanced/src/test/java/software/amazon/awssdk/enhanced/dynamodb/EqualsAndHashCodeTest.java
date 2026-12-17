@@ -101,9 +101,11 @@ public class EqualsAndHashCodeTest {
     }
 
     private boolean isMainClass(File file) {
+        // Normalize separators so discovery works on Windows (target\classes) and Unix (target/classes).
+        String normalizedPath = file.getPath().replace('\\', '/');
         return file.getName().endsWith(".class")
-               && (file.getPath().contains("target/classes")
-                   || file.getPath().contains("build/classes/java/main"));
+               && (normalizedPath.contains("target/classes")
+                   || normalizedPath.contains("build/classes/java/main"));
     }
 
     private boolean isConcreteClass(Class<?> type) {
@@ -182,11 +184,18 @@ public class EqualsAndHashCodeTest {
                 break;
             }
             case "software.amazon.awssdk.enhanced.dynamodb.model.UpdateItemEnhancedRequest": {
-                verifier = verifier.withIgnoredFields("ignoreNullsMode");
+                verifier = verifier.withIgnoredFields("ignoreNullsMode")
+                                   .withNonnullFields("updateExpressionMergeStrategy");
                 break;
             }
             case "software.amazon.awssdk.enhanced.dynamodb.model.TransactUpdateItemEnhancedRequest": {
-                verifier = verifier.withIgnoredFields("ignoreNullsMode").usingGetClass();
+                verifier = verifier.withIgnoredFields("ignoreNullsMode")
+                                   .withNonnullFields("updateExpressionMergeStrategy")
+                                   .usingGetClass();
+                break;
+            }
+            case "software.amazon.awssdk.enhanced.dynamodb.internal.update.DocumentPathSegment$MapKey": {
+                verifier = verifier.withNonnullFields("name");
                 break;
             }
             default: {

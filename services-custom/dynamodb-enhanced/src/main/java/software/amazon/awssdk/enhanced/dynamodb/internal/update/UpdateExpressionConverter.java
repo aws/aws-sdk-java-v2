@@ -70,20 +70,27 @@ public final class UpdateExpressionConverter {
      * Returns an {@link Expression} where all update actions in the UpdateExpression have been concatenated according
      * to the rules of DDB Update Expressions, and all expression names and values have been combined into single maps,
      * respectively.
-     *
+     * <p>
      * Observe that the resulting expression string should never be joined with another expression string, independently
      * of whether it represents an update expression, conditional expression or another type of expression, since once
      * the string is generated that update expression is the final format accepted by DDB.
+     * <p>
+     * Returns {@code null} when {@code expression} is {@code null} or contains no actions, so callers do not send an empty
+     * update expression string to DynamoDB.
      *
-     * @return an Expression representing the concatenation of all actions in this UpdateExpression
+     * @return an Expression representing the concatenation of all actions, or {@code null} if there is nothing to update
      */
     public static Expression toExpression(UpdateExpression expression) {
         if (expression == null) {
             return null;
         }
+        List<String> groupExpressions = groupExpressions(expression);
+        // An UpdateExpression with no actions would otherwise become an empty string, which DynamoDB rejects.
+        if (groupExpressions.isEmpty()) {
+            return null;
+        }
         Map<String, AttributeValue> expressionValues = mergeExpressionValues(expression);
         Map<String, String> expressionNames = mergeExpressionNames(expression);
-        List<String> groupExpressions = groupExpressions(expression);
 
         return Expression.builder()
                          .expression(String.join(GROUP_SEPARATOR, groupExpressions))

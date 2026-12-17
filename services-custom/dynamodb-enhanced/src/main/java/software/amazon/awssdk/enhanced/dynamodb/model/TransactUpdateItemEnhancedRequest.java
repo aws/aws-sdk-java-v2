@@ -53,7 +53,9 @@ public class TransactUpdateItemEnhancedRequest<T> {
         this.ignoreNullsMode = builder.ignoreNullsMode;
         this.conditionExpression = builder.conditionExpression;
         this.updateExpression = builder.updateExpression;
-        this.updateExpressionMergeStrategy = builder.updateExpressionMergeStrategy;
+        this.updateExpressionMergeStrategy = builder.updateExpressionMergeStrategy != null
+                                             ? builder.updateExpressionMergeStrategy
+                                             : UpdateExpressionMergeStrategy.LEGACY;
         this.returnValuesOnConditionCheckFailure = builder.returnValuesOnConditionCheckFailure;
     }
 
@@ -121,13 +123,13 @@ public class TransactUpdateItemEnhancedRequest<T> {
     }
 
     /**
-     * Returns how POJO, extension, and request update actions are merged. Defaults to
-     * {@link UpdateExpressionMergeStrategy#LEGACY} when unset on the builder.
+     * Returns how POJO, extension, and request update actions are merged.
+     * <p>
+     * When unset on the builder, the constructed request stores and returns
+     * {@link UpdateExpressionMergeStrategy#LEGACY}.
      */
     public UpdateExpressionMergeStrategy updateExpressionMergeStrategy() {
-        return updateExpressionMergeStrategy == null
-               ? UpdateExpressionMergeStrategy.LEGACY
-               : updateExpressionMergeStrategy;
+        return updateExpressionMergeStrategy;
     }
 
     /**
@@ -181,7 +183,7 @@ public class TransactUpdateItemEnhancedRequest<T> {
         if (!Objects.equals(updateExpression, that.updateExpression)) {
             return false;
         }
-        if (updateExpressionMergeStrategy() != that.updateExpressionMergeStrategy()) {
+        if (updateExpressionMergeStrategy != that.updateExpressionMergeStrategy) {
             return false;
         }
         return Objects.equals(returnValuesOnConditionCheckFailure, that.returnValuesOnConditionCheckFailure);
@@ -193,7 +195,7 @@ public class TransactUpdateItemEnhancedRequest<T> {
         result = 31 * result + Objects.hashCode(ignoreNulls);
         result = 31 * result + Objects.hashCode(conditionExpression);
         result = 31 * result + Objects.hashCode(updateExpression);
-        result = 31 * result + Objects.hashCode(updateExpressionMergeStrategy());
+        result = 31 * result + Objects.hashCode(updateExpressionMergeStrategy);
         result = 31 * result + Objects.hashCode(returnValuesOnConditionCheckFailure);
         return result;
     }
@@ -280,6 +282,17 @@ public class TransactUpdateItemEnhancedRequest<T> {
          * Use {@link #updateExpressionMergeStrategy(UpdateExpressionMergeStrategy)} to control how conflicts between these
          * sources are resolved ({@link UpdateExpressionMergeStrategy#LEGACY} vs
          * {@link UpdateExpressionMergeStrategy#PRIORITIZE_HIGHER_SOURCE}).
+         * <p>
+         * With {@link UpdateExpressionMergeStrategy#PRIORITIZE_HIGHER_SOURCE}, request actions that overlap extension paths
+         * replace the extension actions (for example a request {@code SET} on a version or atomic-counter attribute replaces
+         * the extension's update for that path). Expression name placeholders are resolved per action; see
+         * {@link UpdateExpressionMergeStrategy} for placeholder and intra-source overlap limits.
+         * <p>
+         * When the item is key-only (or other modelled attributes are {@code null}) and {@link #ignoreNulls(Boolean)} /
+         * {@link #ignoreNullsMode(IgnoreNullsMode)} is left at the default, those null attributes generate {@code REMOVE}
+         * actions and are deleted from the stored item. Only attributes referenced by the request or extension expressions are
+         * excluded from that removal. For expression-only updates such as counters without reading the full item, set
+         * {@code ignoreNulls(true)} or {@link IgnoreNullsMode#MAPS_ONLY} so other attributes are preserved.
          *
          * @param updateExpression the update operations to perform
          * @return a builder of this type
@@ -292,7 +305,11 @@ public class TransactUpdateItemEnhancedRequest<T> {
 
         /**
          * Sets how update actions from POJO attributes, extensions, and this request's expression are combined. Defaults to
-         * {@link UpdateExpressionMergeStrategy#LEGACY}. See {@link UpdateExpressionMergeStrategy} for behavior of each mode.
+         * {@link UpdateExpressionMergeStrategy#LEGACY}. See {@link UpdateExpressionMergeStrategy} for behavior of each mode,
+         * including that {@link UpdateExpressionMergeStrategy#PRIORITIZE_HIGHER_SOURCE} lets a request action replace an
+         * overlapping extension-managed path (such as version or atomic-counter updates).
+         * <p>
+         * A {@code null} value is stored as {@link UpdateExpressionMergeStrategy#LEGACY}.
          *
          * @param updateExpressionMergeStrategy the merge strategy to use
          * @return a builder of this type
@@ -300,7 +317,9 @@ public class TransactUpdateItemEnhancedRequest<T> {
          */
         public Builder<T> updateExpressionMergeStrategy(
             UpdateExpressionMergeStrategy updateExpressionMergeStrategy) {
-            this.updateExpressionMergeStrategy = updateExpressionMergeStrategy;
+            this.updateExpressionMergeStrategy = updateExpressionMergeStrategy != null
+                                                 ? updateExpressionMergeStrategy
+                                                 : UpdateExpressionMergeStrategy.LEGACY;
             return this;
         }
 
