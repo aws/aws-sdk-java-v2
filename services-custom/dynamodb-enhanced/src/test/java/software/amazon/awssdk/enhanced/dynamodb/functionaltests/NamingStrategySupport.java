@@ -157,6 +157,52 @@ public final class NamingStrategySupport {
     }
 
     /**
+     * Returns a stored name written as a literal.
+     * The method does not ask the strategy.
+     */
+    public static String literal(String strategyName, String source) {
+        if ("customerId".equals(source)) {
+            return byStrategy(strategyName, "customer_id", "CUSTOMER_ID", "customerId", "CustomerId", "customerid");
+        }
+        if ("recordVersion".equals(source)) {
+            return byStrategy(strategyName, "record_version", "RECORD_VERSION", "recordVersion", "RecordVersion",
+                              "recordversion");
+        }
+        if ("hitCount".equals(source)) {
+            return byStrategy(strategyName, "hit_count", "HIT_COUNT", "hitCount", "HitCount", "hitcount");
+        }
+        if ("id".equals(source)) {
+            return byStrategy(strategyName, "id", "ID", "id", "Id", "id");
+        }
+        throw new IllegalArgumentException("No literal is defined for " + source);
+    }
+
+    /**
+     * Returns the literal for one named strategy.
+     */
+    private static String byStrategy(String strategyName,
+                                     String lowerSnake,
+                                     String upperSnake,
+                                     String lowerCamel,
+                                     String upperCamel,
+                                     String custom) {
+        switch (strategyName) {
+            case "LOWER_SNAKE_CASE":
+                return lowerSnake;
+            case "UPPER_SNAKE_CASE":
+                return upperSnake;
+            case "LOWER_CAMEL_CASE":
+                return lowerCamel;
+            case "UPPER_CAMEL_CASE":
+                return upperCamel;
+            case "CUSTOM":
+                return custom;
+            default:
+                throw new IllegalArgumentException("Unknown strategy " + strategyName);
+        }
+    }
+
+    /**
      * Returns an equality condition on one stored attribute.
      */
     public static Expression equalTo(String storedName, String value) {

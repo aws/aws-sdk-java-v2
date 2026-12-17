@@ -27,6 +27,28 @@ import software.amazon.awssdk.annotations.ThreadSafe;
  *   AttributeNamingStrategy strategy = BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE;
  *   strategy.transform("customerId");
  * }
+ *
+ * <p>
+ * For a bean or an immutable model, an
+ * {@link software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbAttribute} value is stored as written.
+ * That value is not passed to {@link #transform(String)}. Each other property name is a source name. With no
+ * strategy, that property name is stored.
+ *
+ * <p>
+ * For a static schema, the {@code name(...)} value is the source name.
+ *
+ * <p>
+ * A discovered child uses the same strategy. A schema supplied by the caller keeps the names it already has.
+ *
+ * <p>
+ * {@link #transform(String)} returns the same stored name for the same source name. It may run concurrently.
+ *
+ * <p>
+ * The bean and immutable caches keep one schema for each class and strategy instance. Two instances that compare
+ * equal remain two cache entries.
+ *
+ * <p>
+ * Replacing or clearing the strategy does not rename stored items or expression text.
  */
 @SdkPublicApi
 @ThreadSafe

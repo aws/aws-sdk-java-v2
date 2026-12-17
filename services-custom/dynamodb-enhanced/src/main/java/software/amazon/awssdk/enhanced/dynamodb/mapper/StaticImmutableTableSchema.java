@@ -334,6 +334,13 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
 
         /**
          * Sets the strategy for stored attribute names.
+         *
+         * <p>
+         * The {@code name(...)} value is the source name. A null strategy clears the stored strategy.
+         * {@link AttributeNamingStrategy} states which names change.
+         *
+         * @param attributeNamingStrategy the strategy for stored attribute names
+         * @return This builder for method chaining.
          */
         public Builder<T, B> attributeNamingStrategy(AttributeNamingStrategy attributeNamingStrategy) {
             this.attributeNamingStrategy = attributeNamingStrategy;

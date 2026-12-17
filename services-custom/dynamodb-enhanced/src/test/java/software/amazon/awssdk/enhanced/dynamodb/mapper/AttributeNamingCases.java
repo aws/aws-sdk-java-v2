@@ -187,10 +187,10 @@ public final class AttributeNamingCases {
      */
     static Stream<Arguments> builtInAndCustom() {
         return Stream.of(
-            Arguments.of("LOWER_SNAKE_CASE", AttributeNamingStrategies.LOWER_SNAKE_CASE),
-            Arguments.of("UPPER_SNAKE_CASE", AttributeNamingStrategies.UPPER_SNAKE_CASE),
-            Arguments.of("LOWER_CAMEL_CASE", AttributeNamingStrategies.LOWER_CAMEL_CASE),
-            Arguments.of("UPPER_CAMEL_CASE", AttributeNamingStrategies.UPPER_CAMEL_CASE),
+            Arguments.of("LOWER_SNAKE_CASE", BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE),
+            Arguments.of("UPPER_SNAKE_CASE", BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE),
+            Arguments.of("LOWER_CAMEL_CASE", BuiltInAttributeNamingStrategy.LOWER_CAMEL_CASE),
+            Arguments.of("UPPER_CAMEL_CASE", BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE),
             Arguments.of("CUSTOM", CUSTOM));
     }
 
@@ -199,10 +199,10 @@ public final class AttributeNamingCases {
      */
     static Stream<Arguments> builtInOnly() {
         return Stream.of(
-            Arguments.of("LOWER_SNAKE_CASE", AttributeNamingStrategies.LOWER_SNAKE_CASE),
-            Arguments.of("UPPER_SNAKE_CASE", AttributeNamingStrategies.UPPER_SNAKE_CASE),
-            Arguments.of("LOWER_CAMEL_CASE", AttributeNamingStrategies.LOWER_CAMEL_CASE),
-            Arguments.of("UPPER_CAMEL_CASE", AttributeNamingStrategies.UPPER_CAMEL_CASE));
+            Arguments.of("LOWER_SNAKE_CASE", BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE),
+            Arguments.of("UPPER_SNAKE_CASE", BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE),
+            Arguments.of("LOWER_CAMEL_CASE", BuiltInAttributeNamingStrategy.LOWER_CAMEL_CASE),
+            Arguments.of("UPPER_CAMEL_CASE", BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE));
     }
 
     /**
@@ -263,14 +263,10 @@ public final class AttributeNamingCases {
     }
 
     /**
-     * Returns the built-in strategies from both public types, in matching pairs.
+     * Returns the four built-in strategies.
      */
     static List<AttributeNamingStrategy> bothPublicTypes() {
         return Arrays.asList(
-            AttributeNamingStrategies.LOWER_SNAKE_CASE,
-            AttributeNamingStrategies.UPPER_SNAKE_CASE,
-            AttributeNamingStrategies.LOWER_CAMEL_CASE,
-            AttributeNamingStrategies.UPPER_CAMEL_CASE,
             BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE,
             BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE,
             BuiltInAttributeNamingStrategy.LOWER_CAMEL_CASE,

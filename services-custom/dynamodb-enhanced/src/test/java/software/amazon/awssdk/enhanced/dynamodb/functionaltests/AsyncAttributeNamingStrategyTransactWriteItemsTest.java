@@ -107,6 +107,46 @@ public class AsyncAttributeNamingStrategyTransactWriteItemsTest extends LocalDyn
         assertThat(strategyName).isNotBlank();
     }
 
+    @Test
+    public void transactWriteItems_whenConditionMatchesThenFails_writesThenLeavesBothUnchanged() {
+        String customerName = NamingStrategySupport.literal(strategyName, "customerId");
+        PlainNamingItem plain = new PlainNamingItem();
+        plain.setId("plain-2");
+        plain.setCustomerId("plain-customer");
+        TransactPutItemEnhancedRequest<NamingStrategyItem> matched =
+            TransactPutItemEnhancedRequest.builder(NamingStrategyItem.class)
+                                          .item(NamingStrategySupport.item("id-1", "o-1", "c-2"))
+                                          .conditionExpression(NamingStrategySupport.equalTo(customerName, "c-1"))
+                                          .build();
+
+        enhancedClient.transactWriteItems(request -> request.addPutItem(strategyTable, matched)
+                                                           .addPutItem(plainTable, plain)).join();
+
+        assertThat(NamingStrategySupport.lowLevelItem(getDynamoDbAsyncClient(), strategyTableName, "id-1", "o-1", strategy))
+            .containsEntry(customerName, stringValue("c-2"));
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), plainTableName, "id", "plain-2"))
+            .containsEntry("customerId", stringValue("plain-customer"));
+
+        PlainNamingItem second = new PlainNamingItem();
+        second.setId("plain-3");
+        second.setCustomerId("other");
+        TransactPutItemEnhancedRequest<NamingStrategyItem> failed =
+            TransactPutItemEnhancedRequest.builder(NamingStrategyItem.class)
+                                          .item(NamingStrategySupport.item("id-1", "o-1", "c-9"))
+                                          .conditionExpression(NamingStrategySupport.equalTo(customerName, "missing"))
+                                          .build();
+
+        assertThatThrownBy(() -> enhancedClient.transactWriteItems(request -> request.addPutItem(strategyTable, failed)
+                                                                                     .addPutItem(plainTable, second)).join())
+            .isInstanceOf(CompletionException.class)
+            .hasCauseInstanceOf(TransactionCanceledException.class);
+        assertThat(NamingStrategySupport.lowLevelItem(getDynamoDbAsyncClient(), strategyTableName, "id-1", "o-1", strategy))
+            .containsEntry(customerName, stringValue("c-2"));
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), plainTableName, "id", "plain-2"))
+            .containsEntry("customerId", stringValue("plain-customer"));
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbAsyncClient(), plainTableName, "id", "plain-3")).isEmpty();
+    }
+
     /**
      * Deletes a table when it exists.
      */

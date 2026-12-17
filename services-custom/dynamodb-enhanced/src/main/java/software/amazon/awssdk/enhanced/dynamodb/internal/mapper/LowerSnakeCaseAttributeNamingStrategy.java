@@ -18,7 +18,7 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.mapper;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWords;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWordSplitter;
 
 /**
  * Joins the lowercase words with {@code _}.
@@ -40,6 +40,6 @@ public final class LowerSnakeCaseAttributeNamingStrategy implements AttributeNam
 
     @Override
     public String transform(String sourceName) {
-        return String.join("_", AttributeNamingWords.split(sourceName));
+        return String.join("_", AttributeNamingWordSplitter.split(sourceName));
     }
 }

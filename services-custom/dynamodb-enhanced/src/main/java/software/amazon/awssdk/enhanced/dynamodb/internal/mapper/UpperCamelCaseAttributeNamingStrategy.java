@@ -15,11 +15,10 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.internal.mapper;
 
-import java.util.Locale;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWords;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWordSplitter;
 
 /**
  * Capitalizes every word and joins the words without a separator.
@@ -42,13 +41,9 @@ public final class UpperCamelCaseAttributeNamingStrategy implements AttributeNam
     @Override
     public String transform(String sourceName) {
         StringBuilder result = new StringBuilder();
-        for (String word : AttributeNamingWords.split(sourceName)) {
-            result.append(capitalize(word));
+        for (String word : AttributeNamingWordSplitter.split(sourceName)) {
+            result.append(AsciiAttributeWords.capitalize(word));
         }
         return result.toString();
-    }
-
-    private static String capitalize(String word) {
-        return word.substring(0, 1).toUpperCase(Locale.ROOT) + word.substring(1);
     }
 }

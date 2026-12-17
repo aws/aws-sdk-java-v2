@@ -30,6 +30,7 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbAttri
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbConvertedBy;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbFlatten;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbImmutable;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbSecondaryPartitionKey;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbSecondarySortKey;
@@ -516,6 +517,85 @@ public final class NamingStrategyModels {
 
         public void setRequestId(String requestId) {
             this.requestId = requestId;
+        }
+    }
+
+    /**
+     * An immutable customer with one secondary index.
+     */
+    @DynamoDbImmutable(builder = NamingImmutableCustomer.Builder.class)
+    public static final class NamingImmutableCustomer {
+        public static final String EMAIL_INDEX = "email-index";
+
+        private final String id;
+        private final String customerId;
+        private final String emailAddress;
+
+        private NamingImmutableCustomer(Builder builder) {
+            this.id = builder.id;
+            this.customerId = builder.customerId;
+            this.emailAddress = builder.emailAddress;
+        }
+
+        /**
+         * Returns a new builder.
+         */
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        public String customerId() {
+            return customerId;
+        }
+
+        @DynamoDbSecondaryPartitionKey(indexNames = EMAIL_INDEX)
+        public String emailAddress() {
+            return emailAddress;
+        }
+
+        /**
+         * Builds a {@link NamingImmutableCustomer}.
+         */
+        public static final class Builder {
+            private String id;
+            private String customerId;
+            private String emailAddress;
+
+            /**
+             * Sets the partition key.
+             */
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            /**
+             * Sets the customer identifier.
+             */
+            public Builder customerId(String customerId) {
+                this.customerId = customerId;
+                return this;
+            }
+
+            /**
+             * Sets the index key.
+             */
+            public Builder emailAddress(String emailAddress) {
+                this.emailAddress = emailAddress;
+                return this;
+            }
+
+            /**
+             * Returns the immutable customer.
+             */
+            public NamingImmutableCustomer build() {
+                return new NamingImmutableCustomer(this);
+            }
         }
     }
 }

@@ -15,12 +15,11 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.internal.mapper;
 
-import java.util.Locale;
 import java.util.stream.Collectors;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWords;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWordSplitter;
 
 /**
  * Uppercases the words and joins them with {@code _}.
@@ -42,8 +41,8 @@ public final class UpperSnakeCaseAttributeNamingStrategy implements AttributeNam
 
     @Override
     public String transform(String sourceName) {
-        return AttributeNamingWords.split(sourceName).stream()
-                                           .map(word -> word.toUpperCase(Locale.ROOT))
+        return AttributeNamingWordSplitter.split(sourceName).stream()
+                                           .map(AsciiAttributeWords::toUpperCase)
                                            .collect(Collectors.joining("_"));
     }
 }

@@ -16,11 +16,10 @@
 package software.amazon.awssdk.enhanced.dynamodb.internal.mapper;
 
 import java.util.List;
-import java.util.Locale;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWords;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingWordSplitter;
 
 /**
  * Capitalizes every word after the first and joins the words without a separator.
@@ -42,15 +41,11 @@ public final class LowerCamelCaseAttributeNamingStrategy implements AttributeNam
 
     @Override
     public String transform(String sourceName) {
-        List<String> words = AttributeNamingWords.split(sourceName);
+        List<String> words = AttributeNamingWordSplitter.split(sourceName);
         StringBuilder result = new StringBuilder(words.get(0));
         for (int i = 1; i < words.size(); i++) {
-            result.append(capitalize(words.get(i)));
+            result.append(AsciiAttributeWords.capitalize(words.get(i)));
         }
         return result.toString();
-    }
-
-    private static String capitalize(String word) {
-        return word.substring(0, 1).toUpperCase(Locale.ROOT) + word.substring(1);
     }
 }

@@ -26,7 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Checks the Appendix A names for both public strategy types.
+ * Checks the Appendix A names for the built-in strategies.
  * A custom strategy receives the source name once and does not use the built-in split.
  */
 class AttributeNamingStrategyTest {
@@ -47,31 +47,15 @@ class AttributeNamingStrategyTest {
 
     @ParameterizedTest
     @MethodSource("appendixRows")
-    void transform_whenAppendixSource_matchesBothPublicTypes(String source,
-                                                             String lowerSnake,
-                                                             String upperSnake,
-                                                             String lowerCamel,
-                                                             String upperCamel) {
-        assertThat(AttributeNamingStrategies.LOWER_SNAKE_CASE.transform(source)).isEqualTo(lowerSnake);
+    void transform_whenAppendixSource_matchesBuiltInStrategies(String source,
+                                                              String lowerSnake,
+                                                              String upperSnake,
+                                                              String lowerCamel,
+                                                              String upperCamel) {
         assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform(source)).isEqualTo(lowerSnake);
-        assertThat(AttributeNamingStrategies.UPPER_SNAKE_CASE.transform(source)).isEqualTo(upperSnake);
         assertThat(BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE.transform(source)).isEqualTo(upperSnake);
-        assertThat(AttributeNamingStrategies.LOWER_CAMEL_CASE.transform(source)).isEqualTo(lowerCamel);
         assertThat(BuiltInAttributeNamingStrategy.LOWER_CAMEL_CASE.transform(source)).isEqualTo(lowerCamel);
-        assertThat(AttributeNamingStrategies.UPPER_CAMEL_CASE.transform(source)).isEqualTo(upperCamel);
         assertThat(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE.transform(source)).isEqualTo(upperCamel);
-    }
-
-    @Test
-    void transform_whenPublicTypes_areDistinctInstances() {
-        assertThat(AttributeNamingStrategies.LOWER_SNAKE_CASE)
-            .isNotSameAs(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE);
-        assertThat(AttributeNamingStrategies.UPPER_SNAKE_CASE)
-            .isNotSameAs(BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE);
-        assertThat(AttributeNamingStrategies.LOWER_CAMEL_CASE)
-            .isNotSameAs(BuiltInAttributeNamingStrategy.LOWER_CAMEL_CASE);
-        assertThat(AttributeNamingStrategies.UPPER_CAMEL_CASE)
-            .isNotSameAs(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE);
     }
 
     @ParameterizedTest
@@ -103,14 +87,44 @@ class AttributeNamingStrategyTest {
         assertThat(strategy.transform("HTTPRequest")).isEqualTo("httprequest");
         assertThat(calls).hasValue(1);
         assertThat(strategy.transform("HTTPRequest")).isNotEqualTo(
-            AttributeNamingStrategies.LOWER_SNAKE_CASE.transform("HTTPRequest"));
+            BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform("HTTPRequest"));
     }
 
     @Test
     void transform_whenUpperCamelAppliedTwice_changesAb() {
-        assertThat(AttributeNamingStrategies.UPPER_CAMEL_CASE.transform("A_B")).isEqualTo("AB");
-        assertThat(AttributeNamingStrategies.UPPER_CAMEL_CASE.transform("AB")).isEqualTo("Ab");
         assertThat(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE.transform("A_B")).isEqualTo("AB");
+        assertThat(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE.transform("AB")).isEqualTo("Ab");
+    }
+
+    @Test
+    void transform_whenSourceIsOnlyOutsideAscii_keepsThatCharacter() {
+        String source = "\uA7C7";
+        for (AttributeNamingStrategy strategy : AttributeNamingCases.bothPublicTypes()) {
+            assertThat(strategy.transform(source)).isEqualTo(source);
+        }
+        assertThat(AttributeNamingWordSplitter.split(source)).containsExactly(source);
+    }
+
+    @Test
+    void transform_whenSourceStartsOutsideAscii_copiesThatCharacter() {
+        String source = "\uA7C7Foo";
+        assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform(source)).isEqualTo("\uA7C7foo");
+        assertThat(BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE.transform(source)).isEqualTo("\uA7C7FOO");
+        assertThat(BuiltInAttributeNamingStrategy.LOWER_CAMEL_CASE.transform(source)).isEqualTo("\uA7C7foo");
+        assertThat(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE.transform(source)).isEqualTo("\uA7C7foo");
+        assertThat(AttributeNamingWordSplitter.split(source)).containsExactly("\uA7C7foo");
+    }
+
+    @Test
+    void transform_whenLowerSnakeAndRepeatedOrTrailingSeparator_joinsTheWords() {
+        assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform("Http__Request")).isEqualTo("http_request");
+        assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform("HttpRequest_")).isEqualTo("http_request");
+    }
+
+    @Test
+    void transform_whenLowerSnakeAndDottedCapitalI_keepsThatCharacter() {
+        assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform("\u0130d")).isEqualTo("\u0130d");
+        assertThat(AttributeNamingWordSplitter.split("\u0130d")).containsExactly("\u0130d");
     }
 
     /**

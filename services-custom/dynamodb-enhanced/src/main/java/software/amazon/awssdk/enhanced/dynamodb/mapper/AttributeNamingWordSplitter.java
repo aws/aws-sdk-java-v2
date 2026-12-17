@@ -15,29 +15,26 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.mapper;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
+import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.AsciiAttributeWords;
 
 /**
  * Splits a source name into lowercase words using the built-in boundaries.
  *
  * <p>
- * {@code _}, {@code -}, {@code .}, and whitespace separate words. A lowercase letter or a digit followed by an
- * uppercase letter starts a word. Two uppercase letters followed by a lowercase letter start a word before the second
- * uppercase letter. Digits stay with the preceding word unless a separator divides them.
+ * {@code _}, {@code -}, {@code .}, space, tab, and newline separate words. A lowercase ASCII letter or a digit
+ * followed by an uppercase ASCII letter starts a word. Two uppercase ASCII letters followed by a lowercase ASCII
+ * letter start a word before the second uppercase letter. Digits stay with the preceding word. A character outside
+ * that set is copied and does not start a word.
  *
  * <p>
- * Each built-in strategy calls {@link #split(String)}. A custom strategy may call it for the same boundaries, or skip
- * it and define its own.
+ * The four case classes call {@link #split(String)}. A custom strategy may call it, or skip it and define its own.
  *
  * <p>
- * Proof of concept: case classification uses {@link Character} and {@link String#toLowerCase(Locale)} with
- * {@link Locale#ROOT}. Fixed Unicode case tables are not included. A null or empty source name is outside this
- * proof of concept. A name that contains no word, such as {@code "___"}, is rejected.
+ * A null source throws {@link NullPointerException}. An empty name throws {@link IllegalArgumentException}.
+ * A name that contains only separators, such as {@code "___"}, throws the same exception.
  */
 @SdkPublicApi
 @ThreadSafe
@@ -50,62 +47,10 @@ public final class AttributeNamingWordSplitter {
      *
      * @param sourceName the Java property name, or the static {@code name(...)} value
      * @return the lowercase words, in order
+     * @throws NullPointerException when the source name is null
      * @throws IllegalArgumentException when the source name contains no word
      */
     public static List<String> split(String sourceName) {
-        List<String> words = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        int length = sourceName.length();
-
-        for (int i = 0; i < length; i++) {
-            char character = sourceName.charAt(i);
-            if (isSeparator(character)) {
-                finishWord(words, current);
-                continue;
-            }
-            if (current.length() > 0 && startsNewWord(current.charAt(current.length() - 1), character, sourceName, i)) {
-                finishWord(words, current);
-            }
-            current.append(character);
-        }
-        finishWord(words, current);
-
-        if (words.isEmpty()) {
-            throw new IllegalArgumentException("Built-in attribute naming failed for source name '" + sourceName
-                                               + "' because it contains no word.");
-        }
-
-        List<String> lowercaseWords = new ArrayList<>(words.size());
-        for (String word : words) {
-            lowercaseWords.add(word.toLowerCase(Locale.ROOT));
-        }
-        return Collections.unmodifiableList(lowercaseWords);
-    }
-
-    private static boolean startsNewWord(char previous, char current, String sourceName, int index) {
-        if (Character.isLowerCase(previous) && Character.isUpperCase(current)) {
-            return true;
-        }
-        if (Character.isDigit(previous) && Character.isUpperCase(current)) {
-            return true;
-        }
-        return Character.isUpperCase(previous)
-               && Character.isUpperCase(current)
-               && index + 1 < sourceName.length()
-               && Character.isLowerCase(sourceName.charAt(index + 1));
-    }
-
-    private static boolean isSeparator(char character) {
-        return character == '_'
-               || character == '-'
-               || character == '.'
-               || Character.isWhitespace(character);
-    }
-
-    private static void finishWord(List<String> words, StringBuilder current) {
-        if (current.length() > 0) {
-            words.add(current.toString());
-            current.setLength(0);
-        }
+        return AsciiAttributeWords.split(sourceName);
     }
 }

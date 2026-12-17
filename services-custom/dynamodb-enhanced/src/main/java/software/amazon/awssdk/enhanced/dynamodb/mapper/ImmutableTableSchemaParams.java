@@ -100,9 +100,18 @@ public final class ImmutableTableSchemaParams<T>
         /**
          * Sets the strategy for stored attribute names.
          *
+         * <p>The SDK builder stores the strategy. A null strategy clears it. {@code toBuilder()} keeps it until the
+         * caller changes it. {@link AttributeNamingStrategy} states which names change. The default implementation
+         * throws {@link UnsupportedOperationException}.
+         *
+         * @param attributeNamingStrategy the strategy for stored attribute names
          * @return This builder for method chaining.
+         * @throws UnsupportedOperationException when this builder does not support attribute naming strategies
          */
-        Builder<T> attributeNamingStrategy(AttributeNamingStrategy attributeNamingStrategy);
+        default Builder<T> attributeNamingStrategy(AttributeNamingStrategy attributeNamingStrategy) {
+            throw new UnsupportedOperationException(
+                "This builder does not support attribute naming strategies.");
+        }
     }
 
     private static class BuilderImpl<T> implements Builder<T> {

@@ -89,4 +89,17 @@ public class AttributeNamingStrategyAtomicCounterTest extends LocalDynamoDbSyncT
             .containsEntry(counterName, numberValue(0));
         assertThat(strategyName).isNotBlank();
     }
+
+    @Test
+    public void updateItem_whenCalledAgain_incrementsTheResolvedName() {
+        NamingCounterItem item = new NamingCounterItem();
+        item.setId("id-1");
+        mappedTable.updateItem(request -> request.item(item));
+        mappedTable.updateItem(request -> request.item(item));
+
+        String counterName = NamingStrategySupport.literal(strategyName, "hitCount");
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), tableName,
+                                                       NamingStrategySupport.literal(strategyName, "id"), "id-1"))
+            .containsEntry(counterName, numberValue(1));
+    }
 }

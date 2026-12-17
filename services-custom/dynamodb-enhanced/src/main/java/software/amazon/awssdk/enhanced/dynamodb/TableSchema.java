@@ -110,6 +110,9 @@ public interface TableSchema<T> {
      * It's recommended to only create a {@link BeanTableSchema} once for a single bean class, usually at application start up,
      * because it's a moderately expensive operation.
      *
+     * <p>
+     * This method keeps the current attribute names.
+     *
      * @param beanClass The bean class this {@link TableSchema} will map records to.
      * @param <T> The type of the item this {@link TableSchema} will map records to.
      * @return An initialized {@link BeanTableSchema}.
@@ -129,6 +132,10 @@ public interface TableSchema<T> {
      * Generally, this method should be preferred over {@link #fromBean(Class)} because it allows you to use a custom
      * {@link MethodHandles.Lookup} instance, which is necessary when your application runs in an environment where your
      * application code and dependencies like the AWS SDK for Java are loaded by different classloaders.
+     *
+     * <p>
+     * The parameters carry the {@link software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy}.
+     * That type states which names change.
      *
      * @param params The parameters used to create the {@link BeanTableSchema}.
      * @param <T> The type of the item this {@link TableSchema} will map records to.
@@ -157,6 +164,9 @@ public interface TableSchema<T> {
      * It's recommended to only create an {@link ImmutableTableSchema} once for a single immutable class, usually at application
      * start up, because it's a moderately expensive operation.
      *
+     * <p>
+     * This method keeps the current attribute names.
+     *
      * @param immutableClass The immutable class this {@link TableSchema} will map records to.
      * @param <T> The type of the item this {@link TableSchema} will map records to.
      * @return An initialized {@link ImmutableTableSchema}.
@@ -173,6 +183,10 @@ public interface TableSchema<T> {
      * <p>
      * It's recommended to only create an {@link ImmutableTableSchema} once for a single immutable class, usually at application
      * start up, because it's a moderately expensive operation.
+     *
+     * <p>
+     * The parameters carry the {@link software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy}.
+     * That type states which names change.
      *
      * @param params The parameters used to create the {@link ImmutableTableSchema}.
      * @param <T> The type of the item this {@link TableSchema} will map records to.

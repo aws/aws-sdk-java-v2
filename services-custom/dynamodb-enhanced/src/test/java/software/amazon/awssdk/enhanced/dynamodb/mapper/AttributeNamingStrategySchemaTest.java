@@ -21,10 +21,17 @@ import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.
 import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.stringValue;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,6 +49,9 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.NamingSchemaBeans.StarAnn
 import software.amazon.awssdk.enhanced.dynamodb.mapper.NamingSchemaBeans.StaticCustomer;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.NamingSchemaBeans.StaticImmutableCustomer;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.NamingSchemaBeans.TwoMapBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbAttribute;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
 /**
@@ -249,10 +259,10 @@ class AttributeNamingStrategySchemaTest {
     @Test
     void fromBean_whenStrategySchemaIsBuilt_classCacheKeepsTheSchemaWithoutStrategy() {
         TableSchema<CustomerBean> cached = TableSchema.fromBean(CustomerBean.class);
-        TableSchema<CustomerBean> withStrategy = beanSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
+        TableSchema<CustomerBean> withStrategy = beanSchema(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE);
         TableSchema<CustomerBean> cachedAgain = TableSchema.fromBean(CustomerBean.class);
-        TableSchema<CustomerBean> secondStrategy = beanSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
-        TableSchema<CustomerBean> upper = beanSchema(AttributeNamingStrategies.UPPER_SNAKE_CASE);
+        TableSchema<CustomerBean> secondStrategy = beanSchema(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE);
+        TableSchema<CustomerBean> upper = beanSchema(BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE);
 
         assertThat(cachedAgain).isSameAs(cached);
         assertThat(withStrategy).isNotSameAs(cached);
@@ -266,10 +276,10 @@ class AttributeNamingStrategySchemaTest {
     @Test
     void fromImmutableClass_whenStrategySchemaIsBuilt_classCacheKeepsEachStrategy() {
         TableSchema<CustomerImmutable> cached = TableSchema.fromImmutableClass(CustomerImmutable.class);
-        TableSchema<CustomerImmutable> withStrategy = immutableSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
+        TableSchema<CustomerImmutable> withStrategy = immutableSchema(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE);
         TableSchema<CustomerImmutable> cachedAgain = TableSchema.fromImmutableClass(CustomerImmutable.class);
-        TableSchema<CustomerImmutable> secondStrategy = immutableSchema(AttributeNamingStrategies.LOWER_SNAKE_CASE);
-        TableSchema<CustomerImmutable> upper = immutableSchema(AttributeNamingStrategies.UPPER_SNAKE_CASE);
+        TableSchema<CustomerImmutable> secondStrategy = immutableSchema(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE);
+        TableSchema<CustomerImmutable> upper = immutableSchema(BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE);
 
         assertThat(cachedAgain).isSameAs(cached);
         assertThat(withStrategy).isNotSameAs(cached);
@@ -380,7 +390,7 @@ class AttributeNamingStrategySchemaTest {
     void fromBean_whenAnnotatedStar_keepsStar() {
         TableSchema<StarAnnotatedBean> schema = TableSchema.fromBean(
             BeanTableSchemaParams.builder(StarAnnotatedBean.class)
-                                 .attributeNamingStrategy(AttributeNamingStrategies.LOWER_SNAKE_CASE)
+                                 .attributeNamingStrategy(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE)
                                  .build());
 
         assertThat(schema.attributeNames()).contains("*");
@@ -405,7 +415,7 @@ class AttributeNamingStrategySchemaTest {
         String source = String.join("", Collections.nCopies(256, "a"));
         TableSchema<StaticCustomer> schema = StaticTableSchema.builder(StaticCustomer.class)
                                                               .newItemSupplier(StaticCustomer::new)
-                                                              .attributeNamingStrategy(AttributeNamingStrategies.LOWER_SNAKE_CASE)
+                                                              .attributeNamingStrategy(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE)
                                                               .addAttribute(String.class, attribute -> attribute.name(source)
                                                                                                                .getter(StaticCustomer::getCustomerId)
                                                                                                                .setter(StaticCustomer::setCustomerId)
@@ -419,7 +429,7 @@ class AttributeNamingStrategySchemaTest {
     void mapToItem_whenKeysAreJavaNames_leavesRenamedPropertyEmpty() {
         TableSchema<CustomerBean> schema = TableSchema.fromBean(
             BeanTableSchemaParams.builder(CustomerBean.class)
-                                 .attributeNamingStrategy(AttributeNamingStrategies.LOWER_SNAKE_CASE)
+                                 .attributeNamingStrategy(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE)
                                  .build());
         Map<String, AttributeValue> javaNames = new HashMap<>();
         javaNames.put("PK", stringValue("key"));
@@ -439,7 +449,7 @@ class AttributeNamingStrategySchemaTest {
     void staticTableSchema_whenUpperCamelTransformsA_B_keepsFirstResult() {
         TableSchema<StaticCustomer> schema = StaticTableSchema.builder(StaticCustomer.class)
                                                               .newItemSupplier(StaticCustomer::new)
-                                                              .attributeNamingStrategy(AttributeNamingStrategies.UPPER_CAMEL_CASE)
+                                                              .attributeNamingStrategy(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE)
                                                               .addAttribute(String.class, attribute -> attribute.name("A_B")
                                                                                                                .getter(StaticCustomer::getCustomerId)
                                                                                                                .setter(StaticCustomer::setCustomerId)
@@ -447,6 +457,82 @@ class AttributeNamingStrategySchemaTest {
                                                               .build();
 
         assertThat(schema.attributeNames()).containsExactly("AB");
+
+        StaticCustomer item = new StaticCustomer();
+        item.setCustomerId("c-1");
+        assertThat(schema.itemToMap(item, true)).containsEntry("AB", stringValue("c-1"));
+
+        Map<String, AttributeValue> stored = new HashMap<>();
+        stored.put("AB", stringValue("c-1"));
+        assertThat(schema.mapToItem(stored).getCustomerId()).isEqualTo("c-1");
+    }
+
+    @Test
+    void fromBean_whenEqualStrategiesDiffer_keepsASchemaPerInstance() {
+        EqualPrefixStrategy first = new EqualPrefixStrategy("a_");
+        EqualPrefixStrategy second = new EqualPrefixStrategy("b_");
+        TableSchema<CustomerBean> firstSchema = beanSchema(first);
+        TableSchema<CustomerBean> secondSchema = beanSchema(second);
+
+        assertThat(first).isEqualTo(second);
+        assertThat(firstSchema).isNotSameAs(secondSchema);
+        assertThat(beanSchema(first)).isSameAs(firstSchema);
+        assertThat(firstSchema.attributeNames()).contains("a_customerId");
+        assertThat(secondSchema.attributeNames()).contains("b_customerId");
+    }
+
+    @Test
+    void fromBean_whenBuiltConcurrently_everySchemaWritesCustomerId() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<TableSchema<CustomerBean>>> builds = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                builds.add(executor.submit(() -> beanSchema(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE)));
+            }
+            for (Future<TableSchema<CustomerBean>> build : builds) {
+                CustomerBean item = new CustomerBean();
+                item.setId("key");
+                item.setCustomerId("c-1");
+                assertThat(build.get().itemToMap(item, true)).containsEntry("customer_id", stringValue("c-1"));
+            }
+        } catch (ExecutionException exception) {
+            throw new IllegalStateException(exception.getCause());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void fromBean_whenNamingFailsOnce_retryBuildsResolvedNames() {
+        OnceFailingStrategy strategy = new OnceFailingStrategy();
+
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanTableSchemaParams.builder(RetryParent.class)
+                                                                           .attributeNamingStrategy(strategy)
+                                                                           .build()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("fail once");
+
+        TableSchema<RetryParent> schema = TableSchema.fromBean(BeanTableSchemaParams.builder(RetryParent.class)
+                                                                                     .attributeNamingStrategy(strategy)
+                                                                                     .build());
+        RetryChild child = new RetryChild();
+        child.setCityName("Rome");
+        RetryParent item = new RetryParent();
+        item.setId("key");
+        item.setChild(child);
+
+        assertThat(schema.attributeNames()).contains("id_ok", "child_ok");
+        assertThat(schema.itemToMap(item, true).get("child_ok").m()).containsEntry("cityName_ok", stringValue("Rome"));
+    }
+
+    @Test
+    void fromBean_whenAnnotatedNameMatchesTransformedName_failsConstruction() {
+        assertThatThrownBy(() -> TableSchema.fromBean(BeanTableSchemaParams.builder(ClashBean.class)
+                                                                           .attributeNamingStrategy(
+                                                                               BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE)
+                                                                           .build()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("customer_id");
     }
 
     /**
@@ -499,5 +585,124 @@ class AttributeNamingStrategySchemaTest {
                                                                                           .getter(StaticImmutableCustomer::customerId)
                                                                                           .setter(StaticImmutableCustomer.Builder::customerId))
                                          .build();
+    }
+
+    /**
+     * Two instances compare equal and still return different prefixes.
+     */
+    private static final class EqualPrefixStrategy implements AttributeNamingStrategy {
+        private final String prefix;
+
+        private EqualPrefixStrategy(String prefix) {
+            this.prefix = prefix;
+        }
+
+        @Override
+        public String transform(String sourceName) {
+            return prefix + sourceName;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EqualPrefixStrategy;
+        }
+
+        @Override
+        public int hashCode() {
+            return 1;
+        }
+    }
+
+    /**
+     * Fails the first conversion, then appends a fixed suffix.
+     */
+    private static final class OnceFailingStrategy implements AttributeNamingStrategy {
+        private final AtomicInteger remainingFailures = new AtomicInteger(1);
+
+        @Override
+        public String transform(String sourceName) {
+            if (remainingFailures.getAndDecrement() > 0) {
+                throw new IllegalStateException("fail once");
+            }
+            return sourceName + "_ok";
+        }
+    }
+
+    /**
+     * A parent whose child is converted during the same schema build.
+     */
+    @DynamoDbBean
+    public static class RetryParent {
+        private String id;
+        private RetryChild child;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public RetryChild getChild() {
+            return child;
+        }
+
+        public void setChild(RetryChild child) {
+            this.child = child;
+        }
+    }
+
+    /**
+     * The child built with {@link RetryParent}.
+     */
+    @DynamoDbBean
+    public static class RetryChild {
+        private String cityName;
+
+        public String getCityName() {
+            return cityName;
+        }
+
+        public void setCityName(String cityName) {
+            this.cityName = cityName;
+        }
+    }
+
+    /**
+     * An annotated name and an unannotated property resolve to the same stored name.
+     */
+    @DynamoDbBean
+    public static class ClashBean {
+        private String id;
+        private String stored;
+        private String customerId;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        @DynamoDbAttribute("customer_id")
+        public String getStored() {
+            return stored;
+        }
+
+        public void setStored(String stored) {
+            this.stored = stored;
+        }
+
+        public String getCustomerId() {
+            return customerId;
+        }
+
+        public void setCustomerId(String customerId) {
+            this.customerId = customerId;
+        }
     }
 }

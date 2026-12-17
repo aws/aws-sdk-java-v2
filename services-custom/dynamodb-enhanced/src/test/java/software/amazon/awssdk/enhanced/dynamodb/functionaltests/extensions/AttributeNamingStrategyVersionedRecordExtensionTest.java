@@ -16,6 +16,7 @@
 package software.amazon.awssdk.enhanced.dynamodb.functionaltests.extensions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.numberValue;
 
 import java.util.Collection;
@@ -30,6 +31,7 @@ import software.amazon.awssdk.enhanced.dynamodb.functionaltests.LocalDynamoDbSyn
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.NamingStrategySupport;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.NamingStrategyModels.NamingVersionItem;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.AttributeNamingStrategy;
+import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
 import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 
 /**
@@ -89,5 +91,28 @@ public class AttributeNamingStrategyVersionedRecordExtensionTest extends LocalDy
         assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), tableName, NamingStrategySupport.stored(strategy, "id"), "id-1"))
             .containsEntry(versionName, numberValue(1));
         assertThat(strategyName).isNotBlank();
+    }
+
+    @Test
+    public void updateItem_whenVersionAdvancesThenStaleWrite_keepsTheResolvedName() {
+        NamingVersionItem item = new NamingVersionItem();
+        item.setId("id-1");
+        item.setCustomerId("c-1");
+        mappedTable.putItem(item);
+        String versionName = NamingStrategySupport.literal(strategyName, "recordVersion");
+
+        NamingVersionItem current = mappedTable.getItem(request -> request.key(key -> key.partitionValue("id-1")));
+        NamingVersionItem stale = mappedTable.getItem(request -> request.key(key -> key.partitionValue("id-1")));
+        current.setCustomerId("c-2");
+        mappedTable.updateItem(current);
+
+        String keyName = NamingStrategySupport.literal(strategyName, "id");
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), tableName, keyName, "id-1"))
+            .containsEntry(versionName, numberValue(2));
+        stale.setCustomerId("c-3");
+        assertThatThrownBy(() -> mappedTable.updateItem(stale))
+            .isInstanceOf(ConditionalCheckFailedException.class);
+        assertThat(NamingStrategySupport.lowLevelByKey(getDynamoDbClient(), tableName, keyName, "id-1"))
+            .containsEntry(versionName, numberValue(2));
     }
 }
