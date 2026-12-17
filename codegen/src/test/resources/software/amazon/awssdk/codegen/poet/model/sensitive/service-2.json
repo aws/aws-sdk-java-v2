@@ -1,0 +1,42 @@
+{
+  "version":"2.0",
+  "metadata":{
+    "apiVersion":"2016-03-11",
+    "endpointPrefix":"sensitive",
+    "jsonVersion":"1.1",
+    "protocol":"rest-json",
+    "serviceAbbreviation":"Sensitive",
+    "serviceFullName":"Sensitive Test Service",
+    "serviceId":"Sensitive",
+    "signatureVersion":"v4",
+    "targetPrefix":"Sensitive",
+    "timestampFormat":"unixTimestamp",
+    "uid":"restjson-2016-03-11"
+  },
+  "operations":{
+    "SensitiveOperation":{
+      "name":"SensitiveOperation",
+      "http":{
+        "method":"POST",
+        "requestUri":"/2016-03-11/sensitiveOperation"
+      },
+      "input":{"shape":"SensitiveOperationRequest"}
+    }
+  },
+  "shapes":{
+    "SensitiveOperationRequest":{
+      "type":"structure",
+      "members":{
+        "SensitiveStructure":{"shape":"SensitiveStructure"}
+      }
+    },
+    "SensitiveStructure":{
+      "type":"structure",
+      "members":{
+        "CredentialsParameter":{"shape":"String"}
+      },
+      "sensitive":true
+    },
+    "String":{"type":"string"}
+  }
+}

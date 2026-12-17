@@ -22,6 +22,15 @@
       },
       "input":{"shape":"InputShape"},
       "output":{"shape":"OutputShape"}
+    },
+    "SensitiveOperation":{
+      "name":"SensitiveOperation",
+      "http":{
+        "method":"POST",
+        "requestUri":"/2018-08-19/sensitiveoperation"
+      },
+      "input":{"shape":"SensitiveOperationInput"},
+      "output":{"shape":"SensitiveOperationResult"}
     }
   },
   "shapes": {
@@ -55,6 +64,9 @@
         "StringMemberMarkedSensitive": {
           "shape": "String",
           "sensitive": true
+        },
+        "SensitiveStructure": {
+          "shape": "SensitiveStructure"
         }
       }
     },
@@ -62,7 +74,34 @@
       "type": "structure",
       "members": {}
     },
+    "SensitiveOperationInput": {
+      "type": "structure",
+      "members": {
+        "CredentialsParameter": {
+          "shape": "String"
+        }
+      },
+      "sensitive": true
+    },
+    "SensitiveOperationResult": {
+      "type": "structure",
+      "members": {
+        "AuthorizationToken": {
+          "shape": "String"
+        }
+      },
+      "sensitive": true
+    },
     "String":{"type":"string"},
+    "SensitiveStructure": {
+      "type": "structure",
+      "members": {
+        "CredentialsParameter": {
+          "shape": "String"
+        }
+      },
+      "sensitive": true
+    },
     "SensitiveString": {
       "type": "string",
       "sensitive": true

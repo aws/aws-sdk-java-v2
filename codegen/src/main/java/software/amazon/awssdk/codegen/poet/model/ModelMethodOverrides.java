@@ -30,6 +30,8 @@ import software.amazon.awssdk.utils.ToString;
  * Creates the method specs for common method overrides for service models.
  */
 public class ModelMethodOverrides {
+    private static final String SENSITIVE_DATA_REDACTED = "*** Sensitive Data Redacted ***";
+
     private final ClassName className;
     private final PoetExtension poetExtensions;
 
@@ -114,6 +116,11 @@ public class ModelMethodOverrides {
                                                       .addModifiers(Modifier.PUBLIC)
                                                       .addJavadoc(javadoc);
 
+        if (shapeModel.isSensitive()) {
+            return toStringMethod.addStatement("return $S", shapeModel.getShapeName() + "(" + SENSITIVE_DATA_REDACTED + ")")
+                                 .build();
+        }
+
         List<MemberModel> memberModels = shapeModel.getNonStreamingMembers();
         toStringMethod.addStatement("$T toStringBuilder = $T.builder($S)",
                                     ToString.class, ToString.class, shapeModel.getShapeName());
@@ -129,7 +136,7 @@ public class ModelMethodOverrides {
         if (member.isSensitive()) {
             return CodeBlock.of("$L() == null ? null : $S",
                                 member.getFluentGetterMethodName(),
-                                "*** Sensitive Data Redacted ***");
+                                SENSITIVE_DATA_REDACTED);
         }
 
         if (member.getAutoConstructClassIfExists().isPresent()) {
