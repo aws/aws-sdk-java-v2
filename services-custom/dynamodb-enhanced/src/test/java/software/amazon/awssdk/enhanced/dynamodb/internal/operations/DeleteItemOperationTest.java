@@ -118,6 +118,39 @@ public class DeleteItemOperationTest {
     }
 
     @Test
+    public void generateRequest_withReturnValuesNone_generatesCorrectRequest() {
+        FakeItem keyItem = createUniqueFakeItem();
+        DeleteItemOperation<FakeItem> deleteItemOperation =
+            DeleteItemOperation.create(DeleteItemEnhancedRequest.builder()
+                                                                .key(k -> k.partitionValue(keyItem.getId()))
+                                                                .returnValues(ReturnValue.NONE)
+                                                                .build());
+
+        DeleteItemRequest request = deleteItemOperation.generateRequest(FakeItem.getTableSchema(),
+                                                                        PRIMARY_CONTEXT,
+                                                                        null);
+
+        assertThat(request.returnValues()).isEqualTo(ReturnValue.NONE);
+    }
+
+    @Test
+    public void generateRequest_withUnknownReturnValues_preservesValue() {
+        FakeItem keyItem = createUniqueFakeItem();
+        String returnValues = UUID.randomUUID().toString();
+        DeleteItemOperation<FakeItem> deleteItemOperation =
+            DeleteItemOperation.create(DeleteItemEnhancedRequest.builder()
+                                                                .key(k -> k.partitionValue(keyItem.getId()))
+                                                                .returnValues(returnValues)
+                                                                .build());
+
+        DeleteItemRequest request = deleteItemOperation.generateRequest(FakeItem.getTableSchema(),
+                                                                        PRIMARY_CONTEXT,
+                                                                        null);
+
+        assertThat(request.returnValuesAsString()).isEqualTo(returnValues);
+    }
+
+    @Test
     public void generateRequest_withReturnConsumedCapacity_unknownValue_generatesCorrectRequest() {
         FakeItem keyItem = createUniqueFakeItem();
 

@@ -22,6 +22,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.stringValue;
 
+import java.util.UUID;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.junit.MockitoJUnitRunner;
@@ -29,6 +30,7 @@ import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.ReturnItemCollectionMetrics;
+import software.amazon.awssdk.services.dynamodb.model.ReturnValue;
 import software.amazon.awssdk.services.dynamodb.model.ReturnValuesOnConditionCheckFailure;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -40,6 +42,8 @@ public class DeleteItemEnhancedRequestTest {
 
         assertThat(builtObject.key(), is(nullValue()));
         assertThat(builtObject.conditionExpression(), is(nullValue()));
+        assertThat(builtObject.returnValues(), is(nullValue()));
+        assertThat(builtObject.returnValuesAsString(), is(nullValue()));
         assertThat(builtObject.returnConsumedCapacity(), is(nullValue()));
         assertThat(builtObject.returnConsumedCapacityAsString(), is(nullValue()));
         assertThat(builtObject.returnItemCollectionMetrics(), is(nullValue()));
@@ -59,6 +63,7 @@ public class DeleteItemEnhancedRequestTest {
                                                    .putExpressionValue(":value1", stringValue("three"))
                                                    .build();
 
+        ReturnValue returnValues = ReturnValue.NONE;
         ReturnConsumedCapacity returnConsumedCapacity = ReturnConsumedCapacity.TOTAL;
         ReturnItemCollectionMetrics returnItemCollectionMetrics = ReturnItemCollectionMetrics.SIZE;
         ReturnValuesOnConditionCheckFailure returnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD;
@@ -66,6 +71,7 @@ public class DeleteItemEnhancedRequestTest {
         DeleteItemEnhancedRequest builtObject = DeleteItemEnhancedRequest.builder()
                                                                          .key(key)
                                                                          .conditionExpression(conditionExpression)
+                                                                         .returnValues(returnValues)
                                                                          .returnConsumedCapacity(returnConsumedCapacity)
                                                                          .returnItemCollectionMetrics(returnItemCollectionMetrics)
                                                                          .returnValuesOnConditionCheckFailure(returnValuesOnConditionCheckFailure)
@@ -73,6 +79,8 @@ public class DeleteItemEnhancedRequestTest {
 
         assertThat(builtObject.key(), is(key));
         assertThat(builtObject.conditionExpression(), is(conditionExpression));
+        assertThat(builtObject.returnValues(), is(returnValues));
+        assertThat(builtObject.returnValuesAsString(), is(returnValues.toString()));
         assertThat(builtObject.returnConsumedCapacity(), is(returnConsumedCapacity));
         assertThat(builtObject.returnConsumedCapacityAsString(), is(returnConsumedCapacity.toString()));
         assertThat(builtObject.returnItemCollectionMetrics(), is(returnItemCollectionMetrics));
@@ -92,6 +100,7 @@ public class DeleteItemEnhancedRequestTest {
                                                    .putExpressionValue(":value1", stringValue("three"))
                                                    .build();
 
+        ReturnValue returnValues = ReturnValue.NONE;
         ReturnConsumedCapacity returnConsumedCapacity = ReturnConsumedCapacity.TOTAL;
         ReturnItemCollectionMetrics returnItemCollectionMetrics = ReturnItemCollectionMetrics.SIZE;
         ReturnValuesOnConditionCheckFailure returnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD;
@@ -99,6 +108,7 @@ public class DeleteItemEnhancedRequestTest {
         DeleteItemEnhancedRequest builtObject = DeleteItemEnhancedRequest.builder()
                                                                          .key(key)
                                                                          .conditionExpression(conditionExpression)
+                                                                         .returnValues(returnValues)
                                                                          .returnConsumedCapacity(returnConsumedCapacity)
                                                                          .returnItemCollectionMetrics(returnItemCollectionMetrics)
                                                                          .returnValuesOnConditionCheckFailure(returnValuesOnConditionCheckFailure)
@@ -144,6 +154,18 @@ public class DeleteItemEnhancedRequestTest {
 
         DeleteItemEnhancedRequest builtObject2 = DeleteItemEnhancedRequest.builder()
                                                                           .conditionExpression(conditionExpression2)
+                                                                          .build();
+
+        assertThat(builtObject1, not(equalTo(builtObject2)));
+    }
+
+    @Test
+    public void equals_returnValuesNotEqual() {
+        DeleteItemEnhancedRequest builtObject1 = DeleteItemEnhancedRequest.builder()
+                                                                          .returnValues(ReturnValue.NONE)
+                                                                          .build();
+        DeleteItemEnhancedRequest builtObject2 = DeleteItemEnhancedRequest.builder()
+                                                                          .returnValues(ReturnValue.ALL_OLD)
                                                                           .build();
 
         assertThat(builtObject1, not(equalTo(builtObject2)));
@@ -232,6 +254,16 @@ public class DeleteItemEnhancedRequestTest {
     }
 
     @Test
+    public void hashCode_includesReturnValues() {
+        DeleteItemEnhancedRequest emptyRequest = DeleteItemEnhancedRequest.builder().build();
+        DeleteItemEnhancedRequest containsReturnValues = DeleteItemEnhancedRequest.builder()
+                                                                                   .returnValues(ReturnValue.NONE)
+                                                                                   .build();
+
+        assertThat(containsReturnValues.hashCode(), not(equalTo(emptyRequest.hashCode())));
+    }
+
+    @Test
     public void hashCode_includesReturnConsumedCapacity() {
         DeleteItemEnhancedRequest emptyRequest = DeleteItemEnhancedRequest.builder().build();
 
@@ -268,5 +300,34 @@ public class DeleteItemEnhancedRequestTest {
                                                                          .build();
 
         assertThat(containsKey.hashCode(), not(equalTo(emptyRequest.hashCode())));
+    }
+
+    @Test
+    public void returnValues_withUnknownString_returnsUnknownEnum() {
+        DeleteItemEnhancedRequest request = DeleteItemEnhancedRequest.builder()
+                                                                     .returnValues(UUID.randomUUID().toString())
+                                                                     .build();
+
+        assertThat(request.returnValues(), equalTo(ReturnValue.UNKNOWN_TO_SDK_VERSION));
+    }
+
+    @Test
+    public void returnValues_withUnknownString_preservesString() {
+        String returnValues = UUID.randomUUID().toString();
+        DeleteItemEnhancedRequest request = DeleteItemEnhancedRequest.builder()
+                                                                     .returnValues(returnValues)
+                                                                     .build();
+
+        assertThat(request.returnValuesAsString(), equalTo(returnValues));
+    }
+
+    @Test
+    public void returnValues_withNullEnum_remainsUnset() {
+        DeleteItemEnhancedRequest request = DeleteItemEnhancedRequest.builder()
+                                                                     .returnValues((ReturnValue) null)
+                                                                     .build();
+
+        assertThat(request.returnValues(), is(nullValue()));
+        assertThat(request.returnValuesAsString(), is(nullValue()));
     }
 }

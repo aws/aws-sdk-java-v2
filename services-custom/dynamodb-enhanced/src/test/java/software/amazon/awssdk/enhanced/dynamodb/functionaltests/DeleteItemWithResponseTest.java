@@ -30,6 +30,7 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.model.DeleteItemEnhancedResponse;
 import software.amazon.awssdk.services.dynamodb.model.DeleteTableRequest;
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
+import software.amazon.awssdk.services.dynamodb.model.ReturnValue;
 
 public class DeleteItemWithResponseTest extends LocalDynamoDbSyncTestBase {
     private static class Record {
@@ -131,5 +132,27 @@ public class DeleteItemWithResponseTest extends LocalDynamoDbSyncTestBase {
             mappedTable1.deleteItemWithResponse(r -> r.key(k -> k.partitionValue(12)));
         assertThat(response.attributes()).isEqualTo(second);
         assertThat(mappedTable1.getItem(r -> r.key(k -> k.partitionValue(12)))).isNull();
+    }
+
+    @Test
+    public void deleteItem_withReturnValuesNone_shouldReturnNullAttributes() {
+        Record first = new Record().setId(21).setStringAttr1("a");
+        mappedTable1.putItem(first);
+
+        Record deletedBySimple = mappedTable1.deleteItem(r -> r.key(k -> k.partitionValue(21))
+                                                               .returnValues(ReturnValue.NONE));
+
+        assertThat(deletedBySimple).isNull();
+        assertThat(mappedTable1.getItem(r -> r.key(k -> k.partitionValue(21)))).isNull();
+
+        Record second = new Record().setId(22).setStringAttr1("b");
+        mappedTable1.putItem(second);
+
+        DeleteItemEnhancedResponse<Record> response =
+            mappedTable1.deleteItemWithResponse(r -> r.key(k -> k.partitionValue(22))
+                                                      .returnValues(ReturnValue.NONE));
+
+        assertThat(response.attributes()).isNull();
+        assertThat(mappedTable1.getItem(r -> r.key(k -> k.partitionValue(22)))).isNull();
     }
 }

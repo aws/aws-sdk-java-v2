@@ -24,6 +24,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.DeleteItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.ItemCollectionMetrics;
+import software.amazon.awssdk.services.dynamodb.model.ReturnValue;
 
 /**
  * Defines the elements returned by DynamoDB from a {@code DeleteItem} operation, such as
@@ -46,7 +47,11 @@ public final class DeleteItemEnhancedResponse<T> {
     }
 
     /**
-     * The attribute values as they appeared before the {@code DeleteItem} operation.
+     * Returns the attribute values as they appeared before the {@code DeleteItem} operation.
+     *
+     * <p>This is null when no item existed or when {@link ReturnValue#NONE} was requested.
+     *
+     * @return The attribute values before deletion, or null if no attributes were returned.
      */
     public T attributes() {
         return attributes;
