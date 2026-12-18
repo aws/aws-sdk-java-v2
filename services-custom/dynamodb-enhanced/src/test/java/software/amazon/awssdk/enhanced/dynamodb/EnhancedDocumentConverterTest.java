@@ -526,10 +526,10 @@ public class EnhancedDocumentConverterTest {
         EnhancedType<Object> type = EnhancedType.documentOf(Object.class, objectSchema);
         AttributeConverterProvider objectProvider = mock(AttributeConverterProvider.class);
         AttributeConverter<Object> objectConverter = mock(AttributeConverter.class);
-        Object value = new Object();
+        Object value = "x";
 
         when(objectProvider.converterFor(type)).thenReturn(objectConverter);
-        when(objectConverter.transformFrom(value)).thenReturn(AttributeValue.fromS("custom"));
+        when(objectConverter.transformFrom(value)).thenReturn(AttributeValue.fromS("custom:x"));
 
         Map<String, AttributeValue> result = EnhancedDocument.builder()
                                                              .attributeConverterProviders(
@@ -539,7 +539,7 @@ public class EnhancedDocumentConverterTest {
                                                              .build()
                                                              .toMap();
 
-        assertThat(result).containsEntry("value", AttributeValue.fromS("custom"));
+        assertThat(result).containsEntry("value", AttributeValue.fromS("custom:x"));
         verify(objectConverter).transformFrom(value);
         verifyNoInteractions(objectSchema);
     }

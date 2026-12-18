@@ -27,9 +27,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.SdkBytes;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectStringConverter;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ReturningNullProvider;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.IntegerAttributeConverter;
@@ -47,6 +50,14 @@ import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType;
  * while also verifying that custom conversion can make an otherwise unsupported key type scalar.
  */
 public class SecondaryIndexConverterTest {
+
+    /**
+     * Drops the shared object provider stored for this thread.
+     */
+    @AfterEach
+    void resetObjectProvider() {
+        ObjectProvider.reset();
+    }
 
     @Test
     @DisplayName("A built-in S converter is valid for a GSI partition key")
@@ -960,28 +971,6 @@ public class SecondaryIndexConverterTest {
         }
     }
 
-    static final class ObjectStringConverter implements AttributeConverter<Object> {
-        @Override
-        public AttributeValue transformFrom(Object input) {
-            return AttributeValue.fromS(String.valueOf(input));
-        }
-
-        @Override
-        public Object transformTo(AttributeValue input) {
-            return input.s();
-        }
-
-        @Override
-        public EnhancedType<Object> type() {
-            return EnhancedType.of(Object.class);
-        }
-
-        @Override
-        public AttributeValueType attributeValueType() {
-            return AttributeValueType.S;
-        }
-    }
-
     static final class ObjectBinaryConverter implements AttributeConverter<Object> {
         @Override
         public AttributeValue transformFrom(Object input) {
@@ -1001,25 +990,6 @@ public class SecondaryIndexConverterTest {
         @Override
         public AttributeValueType attributeValueType() {
             return AttributeValueType.B;
-        }
-    }
-
-    static final class ObjectProvider implements AttributeConverterProvider {
-        private final List<EnhancedType<?>> requestedTypes = new ArrayList<>();
-        private final ObjectStringConverter converter = new ObjectStringConverter();
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> AttributeConverter<T> converterFor(EnhancedType<T> enhancedType) {
-            requestedTypes.add(enhancedType);
-            if (EnhancedType.of(Object.class).equals(enhancedType)) {
-                return (AttributeConverter<T>) converter;
-            }
-            return null;
-        }
-
-        List<EnhancedType<?>> requestedTypes() {
-            return requestedTypes;
         }
     }
 }

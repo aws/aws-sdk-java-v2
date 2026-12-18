@@ -776,7 +776,7 @@ public class SchemaConverterLookupTest {
             AttributeConverter<?> customProviderFirst() {
                 CustomTypeProvider provider = new CustomTypeProvider();
                 convertDocument(EnhancedType.of(CustomType.class),
-                                new CustomType(),
+                                new CustomType("x"),
                                 provider,
                                 AttributeConverterProvider.defaultProvider());
                 return provider.converter();
@@ -821,7 +821,7 @@ public class SchemaConverterLookupTest {
             AttributeConverter<?> customObjectConverter() {
                 ObjectProvider provider = new ObjectProvider();
                 convertDocument(EnhancedType.of(Object.class),
-                                new Object(),
+                                "x",
                                 provider,
                                 AttributeConverterProvider.defaultProvider());
                 return provider.converter();
@@ -1813,17 +1813,34 @@ public class SchemaConverterLookupTest {
     }
 
     public static final class CustomType {
+        private final String value;
+
+        public CustomType() {
+            this(null);
+        }
+
+        public CustomType(String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
     }
 
     public static final class CustomTypeConverter implements AttributeConverter<CustomType> {
         @Override
         public AttributeValue transformFrom(CustomType input) {
-            return AttributeValue.fromS("custom");
+            return AttributeValue.fromS("custom:" + input.value());
         }
 
         @Override
         public CustomType transformTo(AttributeValue input) {
-            return new CustomType();
+            String stored = input.s();
+            String value = stored != null && stored.startsWith("custom:")
+                           ? stored.substring("custom:".length())
+                           : stored;
+            return new CustomType(value);
         }
 
         @Override

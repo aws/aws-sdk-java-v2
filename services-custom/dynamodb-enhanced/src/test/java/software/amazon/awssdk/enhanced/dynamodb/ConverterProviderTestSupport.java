@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
 /**
@@ -35,34 +36,69 @@ final class ConverterProviderTestSupport {
     }
 
     /**
+     * Writes the value with a {@code custom:} prefix.
+     */
+    private static AttributeValue customValue(Object value) {
+        return AttributeValue.fromS("custom:" + value);
+    }
+
+    /**
+     * Returns the text after the {@code custom:} prefix.
+     */
+    private static String readCustomValue(AttributeValue input) {
+        String stored = input.s();
+        if (stored != null && stored.startsWith("custom:")) {
+            return stored.substring("custom:".length());
+        }
+        return stored;
+    }
+
+    /**
      * Application type with no default converter.
      * <p>
-     * Every instance is equal. Round-trip tests compare a converted copy with the input.
+     * The value survives a round trip. Two instances with the same value are equal.
      */
     public static final class UnsupportedType {
+        private final String value;
 
         public UnsupportedType() {
+            this(null);
         }
 
         /**
-         * Returns whether the other object is an unsupported value.
+         * Creates an unsupported value that carries the given text.
+         */
+        public UnsupportedType(String value) {
+            this.value = value;
+        }
+
+        /**
+         * Returns the text carried by this value.
+         */
+        public String value() {
+            return value;
+        }
+
+        /**
+         * Returns whether the other object is an unsupported value with the same text.
          */
         @Override
         public boolean equals(Object other) {
-            return other instanceof UnsupportedType;
+            return other instanceof UnsupportedType
+                   && Objects.equals(value, ((UnsupportedType) other).value);
         }
 
         /**
-         * Returns the hash shared by every unsupported value.
+         * Returns the hash of the carried text.
          */
         @Override
         public int hashCode() {
-            return 1;
+            return Objects.hashCode(value);
         }
     }
 
     /**
-     * Converts {@link Object} to the string {@code custom}.
+     * Converts {@link Object} to a string prefixed with {@code custom:}.
      */
     public static final class ObjectStringConverter implements AttributeConverter<Object> {
 
@@ -71,12 +107,12 @@ final class ConverterProviderTestSupport {
 
         @Override
         public AttributeValue transformFrom(Object input) {
-            return AttributeValue.fromS("custom");
+            return customValue(input);
         }
 
         @Override
         public Object transformTo(AttributeValue input) {
-            return "custom";
+            return readCustomValue(input);
         }
 
         @Override
@@ -100,16 +136,12 @@ final class ConverterProviderTestSupport {
 
         @Override
         public AttributeValue transformFrom(String input) {
-            return AttributeValue.fromS("custom:" + input);
+            return customValue(input);
         }
 
         @Override
         public String transformTo(AttributeValue input) {
-            String stored = input.s();
-            if (stored != null && stored.startsWith("custom:")) {
-                return stored.substring("custom:".length());
-            }
-            return stored;
+            return readCustomValue(input);
         }
 
         @Override
@@ -124,7 +156,7 @@ final class ConverterProviderTestSupport {
     }
 
     /**
-     * Converts {@link UnsupportedType} to the string {@code custom}.
+     * Converts {@link UnsupportedType} to a string prefixed with {@code custom:}.
      */
     public static final class UnsupportedStringConverter implements AttributeConverter<UnsupportedType> {
 
@@ -133,12 +165,12 @@ final class ConverterProviderTestSupport {
 
         @Override
         public AttributeValue transformFrom(UnsupportedType input) {
-            return AttributeValue.fromS("custom");
+            return customValue(input.value());
         }
 
         @Override
         public UnsupportedType transformTo(AttributeValue input) {
-            return new UnsupportedType();
+            return new UnsupportedType(readCustomValue(input));
         }
 
         @Override

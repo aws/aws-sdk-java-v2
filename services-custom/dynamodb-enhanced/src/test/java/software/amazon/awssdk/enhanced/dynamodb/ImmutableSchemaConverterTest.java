@@ -159,7 +159,7 @@ public class ImmutableSchemaConverterTest {
     void fromImmutableClass_whenObjectConvertedBy_selectsObjectStringConverterAndSkipsProvider() {
         TableSchema<ConvertedObjectModel> schema =
             immutableSchema(ConvertedObjectModel.class);
-        ConvertedObjectModel model = ConvertedObjectModel.builder().value(new Object()).build();
+        ConvertedObjectModel model = ConvertedObjectModel.builder().value("x").build();
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
         ConvertedObjectModel read = schema.mapToItem(map);
@@ -168,7 +168,8 @@ public class ImmutableSchemaConverterTest {
         assertThat(converter).isInstanceOf(ObjectStringConverter.class);
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(ObjectProvider.current().requestedTypes()).doesNotContain(EnhancedType.of(Object.class));
-        assertThat(read.value()).isEqualTo("custom");
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.value()).isEqualTo("x");
     }
 
     @Test
@@ -176,7 +177,7 @@ public class ImmutableSchemaConverterTest {
     void fromImmutableClass_whenUnsupportedConvertedBy_selectsUnsupportedStringConverterAndRoundTrips() {
         TableSchema<ConvertedUnsupportedModel> schema =
             immutableSchema(ConvertedUnsupportedModel.class);
-        UnsupportedType input = new UnsupportedType();
+        UnsupportedType input = new UnsupportedType("x");
         ConvertedUnsupportedModel model = ConvertedUnsupportedModel.builder().value(input).build();
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
@@ -185,6 +186,7 @@ public class ImmutableSchemaConverterTest {
         AttributeConverter<?> converter = schema.converterForAttribute("value");
         assertThat(converter).isInstanceOf(UnsupportedStringConverter.class);
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
         assertThat(read.value()).isEqualTo(input);
     }
 

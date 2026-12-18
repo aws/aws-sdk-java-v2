@@ -124,7 +124,7 @@ public class StaticImmutableSchemaConverterTest {
     @Test
     @DisplayName("Attribute-level ObjectStringConverter intercepts Object without consulting the provider")
     void converterForAttribute_whenObjectStringConverter_skipsProviderAndBuilderReceivesConverterValue() {
-        ObjectItem item = ObjectItem.builder().value(new Object()).build();
+        ObjectItem item = ObjectItem.builder().value("x").build();
         EnhancedType<Object> type = EnhancedType.of(Object.class);
         ObjectProvider provider = new ObjectProvider();
 
@@ -143,13 +143,14 @@ public class StaticImmutableSchemaConverterTest {
         assertThat(schema.converterForAttribute("value")).isInstanceOf(ObjectStringConverter.class);
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(provider.requestedTypes()).doesNotContain(type);
-        assertThat(read.value()).isEqualTo("custom");
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.value()).isEqualTo("x");
     }
 
     @Test
     @DisplayName("Attribute-level UnsupportedStringConverter intercepts an unsupported class")
     void converterForAttribute_whenUnsupportedStringConverter_rebuildsEqualValue() {
-        UnsupportedType input = new UnsupportedType();
+        UnsupportedType input = new UnsupportedType("x");
         UnsupportedItem item = UnsupportedItem.builder().value(input).build();
         EnhancedType<UnsupportedType> type = EnhancedType.of(UnsupportedType.class);
 
@@ -167,6 +168,7 @@ public class StaticImmutableSchemaConverterTest {
 
         assertThat(schema.converterForAttribute("value")).isInstanceOf(UnsupportedStringConverter.class);
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
         assertThat(read.value()).isEqualTo(input);
     }
 

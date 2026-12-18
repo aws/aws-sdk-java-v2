@@ -529,11 +529,11 @@ class EnhancedDocumentTest {
 
         Map<String, AttributeValue> map = EnhancedDocument.builder()
                                                           .attributeConverterProviders(provider, defaultProvider())
-                                                          .put("value", new Object(), type)
+                                                          .put("value", "x", type)
                                                           .build()
                                                           .toMap();
 
-        assertThat(map.get("value")).isEqualTo(AttributeValue.fromS("custom"));
+        assertThat(map.get("value")).isEqualTo(AttributeValue.fromS("custom:x"));
     }
 
     @ParameterizedTest
@@ -857,12 +857,16 @@ class EnhancedDocumentTest {
     private static final class ObjectStringConverter implements AttributeConverter<Object> {
         @Override
         public AttributeValue transformFrom(Object input) {
-            return AttributeValue.fromS("custom");
+            return AttributeValue.fromS("custom:" + input);
         }
 
         @Override
         public Object transformTo(AttributeValue input) {
-            return input.s();
+            String stored = input.s();
+            if (stored != null && stored.startsWith("custom:")) {
+                return stored.substring("custom:".length());
+            }
+            return stored;
         }
 
         @Override

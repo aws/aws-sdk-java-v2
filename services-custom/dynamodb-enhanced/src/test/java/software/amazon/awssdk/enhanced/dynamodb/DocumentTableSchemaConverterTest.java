@@ -274,16 +274,16 @@ public class DocumentTableSchemaConverterTest {
         EnhancedType<List<Object>> listType = EnhancedType.listOf(Object.class);
         EnhancedType<Map<String, Object>> mapType = EnhancedType.mapOf(String.class, Object.class);
         List<Object> list = new ArrayList<>();
-        list.add(new Object());
+        list.add("x");
         Map<String, Object> map = new LinkedHashMap<>();
-        map.put("key", new Object());
+        map.put("key", "x");
         return Stream.of(
             Arguments.of("List", listType, list,
-                         AttributeValue.fromL(Collections.singletonList(AttributeValue.fromS("custom"))),
-                         Collections.singletonList("custom")),
+                         AttributeValue.fromL(Collections.singletonList(AttributeValue.fromS("custom:x"))),
+                         Collections.singletonList("x")),
             Arguments.of("Map", mapType, map,
-                         AttributeValue.fromM(Collections.singletonMap("key", AttributeValue.fromS("custom"))),
-                         Collections.singletonMap("key", "custom")));
+                         AttributeValue.fromM(Collections.singletonMap("key", AttributeValue.fromS("custom:x"))),
+                         Collections.singletonMap("key", "x")));
     }
 
     private static EnhancedDocument documentWithTypedValue(Object value, EnhancedType<?> attributeType) {

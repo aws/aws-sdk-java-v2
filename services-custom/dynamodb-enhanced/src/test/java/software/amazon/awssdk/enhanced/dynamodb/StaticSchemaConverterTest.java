@@ -165,7 +165,7 @@ public class StaticSchemaConverterTest {
     void build_whenDocumentObjectWithAttributeConverter_skipsProvider() {
         ObjectItem item = new ObjectItem();
         item.setId("id-1");
-        item.setValue(new Object());
+        item.setValue("x");
         TableSchema<Object> objectSchema =
             StaticTableSchema.builder(Object.class).newItemSupplier(Object::new).build();
         EnhancedType<Object> type = EnhancedType.documentOf(Object.class, objectSchema);
@@ -192,14 +192,15 @@ public class StaticSchemaConverterTest {
         assertThat(provider.requestedTypes()).doesNotContain(type);
         assertThat(schema.converterForAttribute("value")).isInstanceOf(ObjectStringConverter.class);
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(assigned.get()).isEqualTo("custom");
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(assigned.get()).isEqualTo("x");
     }
 
     @Test
     @DisplayName("Attribute-level ObjectStringConverter intercepts Object without consulting the provider")
     void converterForAttribute_whenObjectStringConverter_skipsProviderAndReadsConverterValue() {
         ObjectItem item = new ObjectItem();
-        item.setValue(new Object());
+        item.setValue("x");
         EnhancedType<Object> type = EnhancedType.of(Object.class);
         ObjectProvider provider = new ObjectProvider();
 
@@ -217,13 +218,14 @@ public class StaticSchemaConverterTest {
         assertThat(schema.converterForAttribute("value")).isInstanceOf(ObjectStringConverter.class);
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(provider.requestedTypes()).doesNotContain(type);
-        assertThat(read.getValue()).isEqualTo("custom");
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.getValue()).isEqualTo("x");
     }
 
     @Test
     @DisplayName("Attribute-level UnsupportedStringConverter intercepts an unsupported class")
     void converterForAttribute_whenUnsupportedStringConverter_readsEqualValue() {
-        UnsupportedType input = new UnsupportedType();
+        UnsupportedType input = new UnsupportedType("x");
         UnsupportedItem item = new UnsupportedItem();
         item.setValue(input);
         EnhancedType<UnsupportedType> type = EnhancedType.of(UnsupportedType.class);
@@ -241,6 +243,7 @@ public class StaticSchemaConverterTest {
 
         assertThat(schema.converterForAttribute("value")).isInstanceOf(UnsupportedStringConverter.class);
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
         assertThat(read.getValue()).isEqualTo(input);
     }
 

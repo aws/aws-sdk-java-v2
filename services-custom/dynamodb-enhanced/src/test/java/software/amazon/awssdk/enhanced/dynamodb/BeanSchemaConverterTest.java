@@ -163,7 +163,7 @@ public class BeanSchemaConverterTest {
     void fromBean_whenObjectConvertedBy_selectsObjectStringConverterAndSkipsProvider() {
         TableSchema<ConvertedObjectBean> schema = beanSchema(ConvertedObjectBean.class);
         ConvertedObjectBean model = new ConvertedObjectBean();
-        model.setValue(new Object());
+        model.setValue("x");
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
         ConvertedObjectBean read = schema.mapToItem(map);
@@ -172,7 +172,8 @@ public class BeanSchemaConverterTest {
         assertThat(converter).isInstanceOf(ObjectStringConverter.class);
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(ObjectProvider.current().requestedTypes()).doesNotContain(EnhancedType.of(Object.class));
-        assertThat(read.getValue()).isEqualTo("custom");
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.getValue()).isEqualTo("x");
     }
 
     @Test
@@ -180,7 +181,7 @@ public class BeanSchemaConverterTest {
     void fromBean_whenUnsupportedConvertedBy_selectsUnsupportedStringConverterAndRoundTrips() {
         TableSchema<ConvertedUnsupportedBean> schema = beanSchema(ConvertedUnsupportedBean.class);
         ConvertedUnsupportedBean model = new ConvertedUnsupportedBean();
-        UnsupportedType input = new UnsupportedType();
+        UnsupportedType input = new UnsupportedType("x");
         model.setValue(input);
 
         Map<String, AttributeValue> map = schema.itemToMap(model, true);
@@ -189,6 +190,7 @@ public class BeanSchemaConverterTest {
         AttributeConverter<?> converter = schema.converterForAttribute("value");
         assertThat(converter).isInstanceOf(UnsupportedStringConverter.class);
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
         assertThat(read.getValue()).isEqualTo(input);
     }
 
