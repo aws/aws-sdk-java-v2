@@ -28,6 +28,7 @@ import software.amazon.awssdk.services.dynamodb.model.DeleteItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.ReturnItemCollectionMetrics;
+import software.amazon.awssdk.services.dynamodb.model.ReturnValue;
 import software.amazon.awssdk.services.dynamodb.model.ReturnValuesOnConditionCheckFailure;
 
 /**
@@ -43,6 +44,7 @@ public final class DeleteItemEnhancedRequest {
 
     private final Key key;
     private final Expression conditionExpression;
+    private final String returnValues;
     private final String returnConsumedCapacity;
     private final String returnItemCollectionMetrics;
     private final String returnValuesOnConditionCheckFailure;
@@ -50,6 +52,7 @@ public final class DeleteItemEnhancedRequest {
     private DeleteItemEnhancedRequest(Builder builder) {
         this.key = builder.key;
         this.conditionExpression = builder.conditionExpression;
+        this.returnValues = builder.returnValues;
         this.returnConsumedCapacity = builder.returnConsumedCapacity;
         this.returnItemCollectionMetrics = builder.returnItemCollectionMetrics;
         this.returnValuesOnConditionCheckFailure = builder.returnValuesOnConditionCheckFailure;
@@ -68,6 +71,7 @@ public final class DeleteItemEnhancedRequest {
     public Builder toBuilder() {
         return builder().key(key)
                         .conditionExpression(conditionExpression)
+                        .returnValues(returnValues)
                         .returnConsumedCapacity(returnConsumedCapacity)
                         .returnItemCollectionMetrics(returnItemCollectionMetrics)
                         .returnValuesOnConditionCheckFailure(returnValuesOnConditionCheckFailure);
@@ -85,6 +89,30 @@ public final class DeleteItemEnhancedRequest {
      */
     public Expression conditionExpression() {
         return conditionExpression;
+    }
+
+    /**
+     * Returns the configured setting that controls which item attributes DynamoDB returns after deletion.
+     *
+     * <p>If this is not configured, the enhanced client requests {@link ReturnValue#ALL_OLD} to preserve the existing
+     * behavior of returning the deleted item.
+     *
+     * @return The configured return values setting, or null if it has not been configured.
+     * @see DeleteItemRequest#returnValues()
+     */
+    public ReturnValue returnValues() {
+        return ReturnValue.fromValue(returnValues);
+    }
+
+    /**
+     * Returns the configured return values setting as a string.
+     *
+     * <p>This is similar to {@link #returnValues()}, but it supports values that are not defined in {@link ReturnValue}.
+     *
+     * @return The configured return values setting, or null if it has not been configured.
+     */
+    public String returnValuesAsString() {
+        return returnValues;
     }
 
     /**
@@ -156,6 +184,7 @@ public final class DeleteItemEnhancedRequest {
         DeleteItemEnhancedRequest that = (DeleteItemEnhancedRequest) o;
         return Objects.equals(key, that.key)
                && Objects.equals(conditionExpression, that.conditionExpression)
+               && Objects.equals(returnValues, that.returnValues)
                && Objects.equals(returnConsumedCapacity, that.returnConsumedCapacity)
                && Objects.equals(returnItemCollectionMetrics, that.returnItemCollectionMetrics)
                && Objects.equals(returnValuesOnConditionCheckFailure, that.returnValuesOnConditionCheckFailure);
@@ -165,6 +194,7 @@ public final class DeleteItemEnhancedRequest {
     public int hashCode() {
         int result = key != null ? key.hashCode() : 0;
         result = 31 * result + (conditionExpression != null ? conditionExpression.hashCode() : 0);
+        result = 31 * result + (returnValues != null ? returnValues.hashCode() : 0);
         result = 31 * result + (returnConsumedCapacity != null ? returnConsumedCapacity.hashCode() : 0);
         result = 31 * result + (returnItemCollectionMetrics != null ? returnItemCollectionMetrics.hashCode() : 0);
         result = 31 * result + (returnValuesOnConditionCheckFailure != null ? returnValuesOnConditionCheckFailure.hashCode() : 0);
@@ -180,6 +210,7 @@ public final class DeleteItemEnhancedRequest {
     public static final class Builder {
         private Key key;
         private Expression conditionExpression;
+        private String returnValues;
         private String returnConsumedCapacity;
         private String returnItemCollectionMetrics;
         private String returnValuesOnConditionCheckFailure;
@@ -222,6 +253,41 @@ public final class DeleteItemEnhancedRequest {
          */
         public Builder conditionExpression(Expression conditionExpression) {
             this.conditionExpression = conditionExpression;
+            return this;
+        }
+
+        /**
+         * Sets which item attributes DynamoDB returns after deletion.
+         *
+         * <p>DynamoDB supports {@link ReturnValue#NONE} and {@link ReturnValue#ALL_OLD} for delete operations. If this is
+         * not configured, the enhanced client uses {@link ReturnValue#ALL_OLD}.
+         *
+         * <p>This setting applies only to {@code deleteItem} and {@code deleteItemWithResponse} operations. It is ignored
+         * when this request is used with {@link WriteBatch}.
+         *
+         * @param returnValues The return values setting. If null, {@link ReturnValue#ALL_OLD} is used.
+         * @return A builder of this type.
+         * @see DeleteItemRequest.Builder#returnValues(ReturnValue)
+         */
+        public Builder returnValues(ReturnValue returnValues) {
+            this.returnValues = returnValues == null ? ReturnValue.ALL_OLD.toString() : returnValues.toString();
+            return this;
+        }
+
+        /**
+         * Sets which item attributes DynamoDB returns after deletion.
+         *
+         * <p>If this is not configured, the enhanced client uses {@link ReturnValue#ALL_OLD}.
+         *
+         * <p>This setting applies only to {@code deleteItem} and {@code deleteItemWithResponse} operations. It is ignored
+         * when this request is used with {@link WriteBatch}.
+         *
+         * @param returnValues The return values setting.
+         * @return A builder of this type.
+         * @see DeleteItemRequest.Builder#returnValues(String)
+         */
+        public Builder returnValues(String returnValues) {
+            this.returnValues = returnValues;
             return this;
         }
 
