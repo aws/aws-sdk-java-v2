@@ -20,14 +20,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -41,11 +38,6 @@ import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.Ret
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedMemberProvider;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedStringConverter;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.MapAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.SetAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.UuidAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
@@ -53,9 +45,8 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 /**
  * Tests converter selection and item conversion for static table schemas.
  * <p>
- * The tests cover scalar, enumeration, collection, map, and schema backed document attributes. They also verify null
- * handling, configured provider precedence, attribute converters, empty provider lists, recursive member lookup, and
- * unsupported attribute declarations during schema construction.
+ * The tests cover a scalar round trip, null handling, configured provider precedence, attribute converters, empty
+ * provider lists, and a member provider that does not apply to an enclosing map.
  */
 public class StaticSchemaConverterTest {
 
@@ -82,61 +73,6 @@ public class StaticSchemaConverterTest {
         assertThat(schema.converterForAttribute("value")).isInstanceOf(UuidAttributeConverter.class);
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(read.getValue()).isEqualTo(input);
-    }
-
-    @Test
-    @DisplayName("Map of String to Integer selects MapAttributeConverter and reads a LinkedHashMap")
-    void converterForAttribute_whenStringIntegerMap_selectsMapConverterAndReadsLinkedHashMap() {
-        Map<String, Integer> input = new LinkedHashMap<>();
-        input.put("a", 1);
-        input.put("b", 2);
-        MapItem item = new MapItem();
-        item.setId("id-1");
-        item.setValue(input);
-        EnhancedType<Map<String, Integer>> type = EnhancedType.mapOf(String.class, Integer.class);
-
-        StaticTableSchema<MapItem> schema = StaticTableSchema.builder(MapItem.class)
-            .newItemSupplier(MapItem::new)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(MapItem::getId).setter(MapItem::setId).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(MapItem::getValue).setter(MapItem::setValue))
-            .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        MapItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(MapAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(read.getValue()).isEqualTo(input).isInstanceOf(LinkedHashMap.class);
-    }
-
-    @Test
-    @DisplayName("Schema-bearing document attribute selects DocumentAttributeConverter and reconstructs")
-    void converterForAttribute_whenDocumentType_selectsDocumentConverterAndReconstructs() {
-        TableSchema<DocumentType> documentSchema = documentSchema();
-        DocumentType input = new DocumentType();
-        input.setName("doc");
-        DocumentItem item = new DocumentItem();
-        item.setId("id-1");
-        item.setValue(input);
-        EnhancedType<DocumentType> type = EnhancedType.documentOf(DocumentType.class, documentSchema);
-
-        StaticTableSchema<DocumentItem> schema = StaticTableSchema.builder(DocumentItem.class)
-            .newItemSupplier(DocumentItem::new)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(DocumentItem::getId).setter(DocumentItem::setId).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(DocumentItem::getValue).setter(DocumentItem::setValue))
-            .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        DocumentItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(DocumentAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(map.get("value").m()).containsEntry("name", AttributeValue.fromS("doc"));
-        assertThat(read.getValue().getName()).isEqualTo("doc");
     }
 
     @Test
@@ -398,125 +334,6 @@ public class StaticSchemaConverterTest {
         assertThat(custom.requestedTypes()).containsExactly(type);
     }
 
-    @Test
-    @DisplayName("Collection of String selects SetAttributeConverter and reads a LinkedHashSet")
-    void converterForAttribute_whenStringCollection_selectsSetConverterAndReadsLinkedHashSet() {
-        Collection<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        CollectionItem item = new CollectionItem();
-        item.setId("id-1");
-        item.setValue(input);
-        EnhancedType<Collection<String>> type = EnhancedType.collectionOf(String.class);
-
-        StaticTableSchema<CollectionItem> schema = StaticTableSchema.builder(CollectionItem.class)
-            .newItemSupplier(CollectionItem::new)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(CollectionItem::getId).setter(CollectionItem::setId).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(CollectionItem::getValue).setter(CollectionItem::setValue))
-            .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        CollectionItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(SetAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.getValue()).isInstanceOf(LinkedHashSet.class)
-                                   .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("List of String selects ListAttributeConverter and reads an ArrayList")
-    void converterForAttribute_whenStringList_selectsListConverterAndReadsArrayList() {
-        List<String> input = new ArrayList<>();
-        input.add("a");
-        input.add("b");
-        input.add("a");
-        ListItem item = new ListItem();
-        item.setId("id-1");
-        item.setValue(input);
-        EnhancedType<List<String>> type = EnhancedType.listOf(String.class);
-
-        StaticTableSchema<ListItem> schema = StaticTableSchema.builder(ListItem.class)
-            .newItemSupplier(ListItem::new)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(ListItem::getId).setter(ListItem::setId).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(ListItem::getValue).setter(ListItem::setValue))
-            .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        ListItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(ListAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.L);
-        assertThat(read.getValue()).isInstanceOf(ArrayList.class)
-                                   .containsExactly("a", "b", "a");
-    }
-
-    @Test
-    @DisplayName("Set of String selects SetAttributeConverter and reads a LinkedHashSet")
-    void converterForAttribute_whenStringSet_selectsSetConverterAndReadsLinkedHashSet() {
-        Set<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        SetItem item = new SetItem();
-        item.setId("id-1");
-        item.setValue(input);
-        EnhancedType<Set<String>> type = EnhancedType.setOf(String.class);
-
-        StaticTableSchema<SetItem> schema = StaticTableSchema.builder(SetItem.class)
-            .newItemSupplier(SetItem::new)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(SetItem::getId).setter(SetItem::setId).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(SetItem::getValue).setter(SetItem::setValue))
-            .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        SetItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(SetAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.getValue()).isInstanceOf(LinkedHashSet.class)
-                                   .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("Enum attribute selects EnumAttributeConverter and round-trips")
-    void converterForAttribute_whenEnumValue_selectsEnumConverterAndReadsEqualValue() {
-        EnumItem item = new EnumItem();
-        item.setId("id-1");
-        item.setValue(TestEnum.OPEN);
-        EnhancedType<TestEnum> type = EnhancedType.of(TestEnum.class);
-
-        StaticTableSchema<EnumItem> schema = StaticTableSchema.builder(EnumItem.class)
-            .newItemSupplier(EnumItem::new)
-            .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                .getter(EnumItem::getId).setter(EnumItem::setId).tags(primaryPartitionKey()))
-            .addAttribute(type, a -> a.name("value")
-                .getter(EnumItem::getValue).setter(EnumItem::setValue))
-            .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        EnumItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(EnumAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(map.get("value").s()).isEqualTo("OPEN");
-        assertThat(read.getValue()).isEqualTo(TestEnum.OPEN);
-    }
-
-    private static TableSchema<DocumentType> documentSchema() {
-        return StaticTableSchema.builder(DocumentType.class)
-                                .newItemSupplier(DocumentType::new)
-                                .addAttribute(String.class, a -> a.name("name")
-                                                                  .getter(DocumentType::getName)
-                                                                  .setter(DocumentType::setName))
-                                .build();
-    }
-
     private static StaticTableSchema<StringItem> stringSchema() {
         return StaticTableSchema.builder(StringItem.class)
             .newItemSupplier(StringItem::new)
@@ -544,48 +361,6 @@ public class StaticSchemaConverterTest {
         }
 
         public void setValue(UUID value) {
-            this.value = value;
-        }
-    }
-
-    static final class MapItem {
-        private String id;
-        private Map<String, Integer> value;
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Map<String, Integer> getValue() {
-            return value;
-        }
-
-        public void setValue(Map<String, Integer> value) {
-            this.value = value;
-        }
-    }
-
-    static final class DocumentItem {
-        private String id;
-        private DocumentType value;
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public DocumentType getValue() {
-            return value;
-        }
-
-        public void setValue(DocumentType value) {
             this.value = value;
         }
     }
@@ -692,107 +467,6 @@ public class StaticSchemaConverterTest {
 
         public void setValue(Map<String, UnsupportedType> value) {
             this.value = value;
-        }
-    }
-
-    static final class CollectionItem {
-        private String id;
-        private Collection<String> value;
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Collection<String> getValue() {
-            return value;
-        }
-
-        public void setValue(Collection<String> value) {
-            this.value = value;
-        }
-    }
-
-    static final class ListItem {
-        private String id;
-        private List<String> value;
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public List<String> getValue() {
-            return value;
-        }
-
-        public void setValue(List<String> value) {
-            this.value = value;
-        }
-    }
-
-    static final class SetItem {
-        private String id;
-        private Set<String> value;
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Set<String> getValue() {
-            return value;
-        }
-
-        public void setValue(Set<String> value) {
-            this.value = value;
-        }
-    }
-
-    static final class EnumItem {
-        private String id;
-        private TestEnum value;
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public TestEnum getValue() {
-            return value;
-        }
-
-        public void setValue(TestEnum value) {
-            this.value = value;
-        }
-    }
-
-    enum TestEnum {
-        OPEN,
-        CLOSED
-    }
-
-    static final class DocumentType {
-        private String name;
-
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
         }
     }
 

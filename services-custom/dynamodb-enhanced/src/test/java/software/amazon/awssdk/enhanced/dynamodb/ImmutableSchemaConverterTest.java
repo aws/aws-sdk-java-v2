@@ -20,13 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,11 +34,7 @@ import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.Obj
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedStringConverter;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedTypeOnlyProvider;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.IntegerAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.MapAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.SetAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchema;
@@ -56,9 +47,8 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 /**
  * Tests converter selection and item conversion for immutable table schemas.
  * <p>
- * The tests cover scalar, enumeration, collection, map, and nested immutable attributes. They also verify null
- * handling, schema caching, declared converter providers, and attribute converters during schema creation and item
- * conversion.
+ * The tests cover a scalar round trip, null handling, schema caching, declared converter providers, and attribute
+ * converters during schema creation and item conversion.
  */
 public class ImmutableSchemaConverterTest {
 
@@ -101,41 +91,6 @@ public class ImmutableSchemaConverterTest {
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.N);
         assertThat(map.get("value").n()).isEqualTo("42");
         assertThat(read.value()).isEqualTo(42);
-    }
-
-    @Test
-    @DisplayName("A string set is stored as SS and rebuilt as a LinkedHashSet")
-    void fromImmutableClass_whenStringSet_selectsSetConverterAndRebuildsLinkedHashSet() {
-        TableSchema<StringSetModel> schema = immutableSchema(StringSetModel.class);
-        Set<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        StringSetModel model = StringSetModel.builder().id("id-1").value(input).build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringSetModel read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(SetAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.value()).isInstanceOf(LinkedHashSet.class)
-                                .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("A nested immutable property selects DocumentAttributeConverter and is rebuilt")
-    void fromImmutableClass_whenNestedImmutable_selectsDocumentConverterAndRebuildsNestedValue() {
-        TableSchema<NestedOuterModel> schema = immutableSchema(NestedOuterModel.class);
-        NestedInnerModel nested = NestedInnerModel.builder().nestedValue("inner").build();
-        NestedOuterModel model = NestedOuterModel.builder().id("id-1").value(nested).build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        NestedOuterModel read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(DocumentAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(read.value().nestedValue()).isEqualTo("inner");
     }
 
     @Test
@@ -291,80 +246,6 @@ public class ImmutableSchemaConverterTest {
         assertThat(requestedType.rawClassParameters()).containsExactly(EnhancedType.of(UnsupportedType.class));
     }
 
-    @Test
-    @DisplayName("A Collection of String is stored as SS and rebuilt as a LinkedHashSet")
-    void fromImmutableClass_whenStringCollection_selectsSetConverterAndRebuildsLinkedHashSet() {
-        TableSchema<StringCollectionModel> schema = immutableSchema(StringCollectionModel.class);
-        Collection<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        StringCollectionModel model = StringCollectionModel.builder().value(input).build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringCollectionModel read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(SetAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.value()).isInstanceOf(LinkedHashSet.class)
-                                .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("A string list with a duplicate is stored as L and rebuilt as an ArrayList")
-    void fromImmutableClass_whenStringListWithDuplicate_preservesOrderAndDuplicateAsArrayList() {
-        TableSchema<StringListModel> schema = immutableSchema(StringListModel.class);
-        List<String> input = new ArrayList<>();
-        input.add("a");
-        input.add("b");
-        input.add("a");
-        StringListModel model = StringListModel.builder().id("id-1").value(input).build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringListModel read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(ListAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.L);
-        assertThat(read.value()).isInstanceOf(ArrayList.class)
-                                .containsExactly("a", "b", "a");
-    }
-
-    @Test
-    @DisplayName("A string-to-integer map is stored as M and rebuilt as a LinkedHashMap")
-    void fromImmutableClass_whenStringIntegerMap_selectsMapConverterAndRebuildsLinkedHashMap() {
-        TableSchema<StringIntegerMapModel> schema =
-            immutableSchema(StringIntegerMapModel.class);
-        Map<String, Integer> input = new LinkedHashMap<>();
-        input.put("a", 1);
-        input.put("b", 2);
-        StringIntegerMapModel model = StringIntegerMapModel.builder().id("id-1").value(input).build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringIntegerMapModel read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(MapAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(read.value()).isEqualTo(input).isInstanceOf(LinkedHashMap.class);
-    }
-
-    @Test
-    @DisplayName("An enum property selects EnumAttributeConverter and round-trips")
-    void fromImmutableClass_whenEnumProperty_selectsEnumConverterAndRoundTrips() {
-        TableSchema<EnumModel> schema = immutableSchema(EnumModel.class);
-        EnumModel model = EnumModel.builder().id("id-1").value(TestEnum.OPEN).build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        EnumModel read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(EnumAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(map.get("value").s()).isEqualTo("OPEN");
-        assertThat(read.value()).isEqualTo(TestEnum.OPEN);
-    }
-
     @DynamoDbImmutable(builder = IntegerModel.Builder.class)
     static final class IntegerModel {
         private final String id;
@@ -407,123 +288,6 @@ public class ImmutableSchemaConverterTest {
             }
         }
     }
-
-    @DynamoDbImmutable(builder = StringSetModel.Builder.class)
-    static final class StringSetModel {
-        private final String id;
-        private final Set<String> value;
-
-        private StringSetModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public Set<String> value() {
-            return value;
-        }
-
-        static final class Builder {
-            private String id;
-            private Set<String> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Set<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public StringSetModel build() {
-                return new StringSetModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = NestedInnerModel.Builder.class)
-    static final class NestedInnerModel {
-        private final String nestedValue;
-
-        private NestedInnerModel(Builder b) {
-            this.nestedValue = b.nestedValue;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String nestedValue() {
-            return nestedValue;
-        }
-
-        static final class Builder {
-            private String nestedValue;
-
-            public Builder nestedValue(String nestedValue) {
-                this.nestedValue = nestedValue;
-                return this;
-            }
-
-            public NestedInnerModel build() {
-                return new NestedInnerModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = NestedOuterModel.Builder.class)
-    static final class NestedOuterModel {
-        private final String id;
-        private final NestedInnerModel value;
-
-        private NestedOuterModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public NestedInnerModel value() {
-            return value;
-        }
-
-        static final class Builder {
-            private String id;
-            private NestedInnerModel value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(NestedInnerModel value) {
-                this.value = value;
-                return this;
-            }
-
-            public NestedOuterModel build() {
-                return new NestedOuterModel(this);
-            }
-        }
-    }
-
     @DynamoDbImmutable(builder = StringModel.Builder.class)
     public static final class StringModel {
         private final String id;
@@ -808,169 +572,5 @@ public class ImmutableSchemaConverterTest {
                 return new UnsupportedSetModel(this);
             }
         }
-    }
-
-    @DynamoDbImmutable(builder = StringCollectionModel.Builder.class)
-    static final class StringCollectionModel {
-        private final Collection<String> value;
-
-        private StringCollectionModel(Builder b) {
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public Collection<String> value() {
-            return value;
-        }
-
-        static final class Builder {
-            private Collection<String> value;
-
-            public Builder value(Collection<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public StringCollectionModel build() {
-                return new StringCollectionModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = StringListModel.Builder.class)
-    static final class StringListModel {
-        private final String id;
-        private final List<String> value;
-
-        private StringListModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public List<String> value() {
-            return value;
-        }
-
-        static final class Builder {
-            private String id;
-            private List<String> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(List<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public StringListModel build() {
-                return new StringListModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = StringIntegerMapModel.Builder.class)
-    static final class StringIntegerMapModel {
-        private final String id;
-        private final Map<String, Integer> value;
-
-        private StringIntegerMapModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public Map<String, Integer> value() {
-            return value;
-        }
-
-        static final class Builder {
-            private String id;
-            private Map<String, Integer> value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Map<String, Integer> value) {
-                this.value = value;
-                return this;
-            }
-
-            public StringIntegerMapModel build() {
-                return new StringIntegerMapModel(this);
-            }
-        }
-    }
-
-    @DynamoDbImmutable(builder = EnumModel.Builder.class)
-    static final class EnumModel {
-        private final String id;
-        private final TestEnum value;
-
-        private EnumModel(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        @DynamoDbPartitionKey
-        public String id() {
-            return id;
-        }
-
-        public TestEnum value() {
-            return value;
-        }
-
-        static final class Builder {
-            private String id;
-            private TestEnum value;
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(TestEnum value) {
-                this.value = value;
-                return this;
-            }
-
-            public EnumModel build() {
-                return new EnumModel(this);
-            }
-        }
-    }
-
-    enum TestEnum {
-        OPEN,
-        CLOSED
     }
 }

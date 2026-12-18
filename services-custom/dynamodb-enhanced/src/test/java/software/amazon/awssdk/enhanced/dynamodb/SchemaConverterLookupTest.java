@@ -20,7 +20,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -35,6 +40,10 @@ import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.Thr
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
 import software.amazon.awssdk.enhanced.dynamodb.document.DocumentTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.document.EnhancedDocument;
+import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
+import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
+import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.MapAttributeConverter;
+import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.SetAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchema;
@@ -48,6 +57,7 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  * Tests converter lookup shared by bean, immutable, static, static immutable, and document schemas.
  * <p>
  * Each method covers one lookup outcome. {@link TableSchemaType} supplies the schema that triggers the lookup.
+ * Collection, set, map, list, enum, and nested document round trips run for every schema except document.
  */
 public class SchemaConverterLookupTest {
 
@@ -133,6 +143,84 @@ public class SchemaConverterLookupTest {
         assertThat(schemaType.customObjectConverter()).isInstanceOf(ObjectStringConverter.class);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = TableSchemaType.class, names = "DOCUMENT", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("A Collection of String is stored as SS and read as a LinkedHashSet")
+    void lookup_whenStringCollection_selectsSetConverterAndReadsLinkedHashSet(TableSchemaType schemaType) {
+        AttributeRoundTrip roundTrip = schemaType.stringCollection();
+
+        Collection<String> values = castReadValue(roundTrip.readValue());
+
+        assertThat(roundTrip.converter()).isInstanceOf(SetAttributeConverter.class);
+        assertThat(roundTrip.converter().attributeValueType()).isEqualTo(AttributeValueType.SS);
+        assertThat(values).isInstanceOf(LinkedHashSet.class)
+                          .containsExactly("a", "b");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TableSchemaType.class, names = "DOCUMENT", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("A string set is stored as SS and read as a LinkedHashSet")
+    void lookup_whenStringSet_selectsSetConverterAndReadsLinkedHashSet(TableSchemaType schemaType) {
+        AttributeRoundTrip roundTrip = schemaType.stringSet();
+
+        Set<String> values = castReadValue(roundTrip.readValue());
+
+        assertThat(roundTrip.converter()).isInstanceOf(SetAttributeConverter.class);
+        assertThat(roundTrip.converter().attributeValueType()).isEqualTo(AttributeValueType.SS);
+        assertThat(values).isInstanceOf(LinkedHashSet.class)
+                          .containsExactly("a", "b");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TableSchemaType.class, names = "DOCUMENT", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("A string-to-integer map is stored as M and read as a LinkedHashMap")
+    void lookup_whenStringIntegerMap_selectsMapConverterAndReadsLinkedHashMap(TableSchemaType schemaType) {
+        AttributeRoundTrip roundTrip = schemaType.stringIntegerMap();
+
+        assertThat(roundTrip.converter()).isInstanceOf(MapAttributeConverter.class);
+        assertThat(roundTrip.converter().attributeValueType()).isEqualTo(AttributeValueType.M);
+        assertThat(roundTrip.readValue()).isEqualTo(stringIntegerMapInput())
+                                         .isInstanceOf(LinkedHashMap.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TableSchemaType.class, names = "DOCUMENT", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("A string list with a duplicate is stored as L and read as an ArrayList")
+    void lookup_whenStringList_selectsListConverterAndReadsArrayList(TableSchemaType schemaType) {
+        AttributeRoundTrip roundTrip = schemaType.stringList();
+
+        List<String> values = castReadValue(roundTrip.readValue());
+
+        assertThat(roundTrip.converter()).isInstanceOf(ListAttributeConverter.class);
+        assertThat(roundTrip.converter().attributeValueType()).isEqualTo(AttributeValueType.L);
+        assertThat(values).isInstanceOf(ArrayList.class)
+                          .containsExactly("a", "b", "a");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TableSchemaType.class, names = "DOCUMENT", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("An enum attribute selects EnumAttributeConverter and round-trips the name")
+    void lookup_whenEnum_selectsEnumConverterAndReadsName(TableSchemaType schemaType) {
+        AttributeRoundTrip roundTrip = schemaType.enumValue();
+
+        assertThat(roundTrip.converter()).isInstanceOf(EnumAttributeConverter.class);
+        assertThat(roundTrip.converter().attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(roundTrip.stored().s()).isEqualTo("OPEN");
+        assertThat(roundTrip.readValue()).isEqualTo(RoundTripEnum.OPEN);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TableSchemaType.class, names = "DOCUMENT", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("A nested document selects DocumentAttributeConverter and reads the nested name")
+    void lookup_whenNestedDocument_selectsDocumentConverterAndReadsNestedValue(TableSchemaType schemaType) {
+        AttributeRoundTrip roundTrip = schemaType.nestedDocument();
+
+        assertThat(roundTrip.converter()).isInstanceOf(DocumentAttributeConverter.class);
+        assertThat(roundTrip.converter().attributeValueType()).isEqualTo(AttributeValueType.M);
+        assertThat(roundTrip.stored().m()).containsEntry("name", AttributeValue.fromS("doc"));
+        assertThat(roundTrip.readValue()).isEqualTo("doc");
+    }
+
     private static void clearSchemaCache(Class<?> schemaClass) {
         try {
             Method method = schemaClass.getDeclaredMethod("clearSchemaCache");
@@ -184,6 +272,95 @@ public class SchemaConverterLookupTest {
         DocumentTableSchema.builder().build().itemToMap(document, false);
     }
 
+    private static <T> AttributeRoundTrip roundTrip(TableSchema<T> schema, T item, Function<T, ?> readValue) {
+        Map<String, AttributeValue> map = schema.itemToMap(item, true);
+        T read = schema.mapToItem(map);
+        return new AttributeRoundTrip(schema.converterForAttribute("value"), map.get("value"), readValue.apply(read));
+    }
+
+    private static <R> AttributeRoundTrip staticRoundTrip(EnhancedType<R> type, R input) {
+        TableSchema<StaticObjectItem> schema = staticSchema(StaticObjectItem.class,
+                                                            StaticObjectItem::new,
+                                                            type,
+                                                            item -> castReadValue(item.getValue()),
+                                                            (item, value) -> item.setValue(value));
+        StaticObjectItem item = new StaticObjectItem();
+        item.setValue(input);
+        return roundTrip(schema, item, StaticObjectItem::getValue);
+    }
+
+    private static <R> AttributeRoundTrip immutableRoundTrip(EnhancedType<R> type, R input) {
+        TableSchema<ImmutableObjectItem> schema = immutableSchema(ImmutableObjectItem.class,
+                                                                  ImmutableObjectItem.Builder.class,
+                                                                  ImmutableObjectItem.Builder::new,
+                                                                  ImmutableObjectItem.Builder::build,
+                                                                  type,
+                                                                  item -> castReadValue(item.value()),
+                                                                  (builder, value) -> builder.value(value));
+        ImmutableObjectItem item = new ImmutableObjectItem.Builder().value(input).build();
+        return roundTrip(schema, item, ImmutableObjectItem::value);
+    }
+
+    private static AttributeRoundTrip staticNestedDocument() {
+        NestedNameBean input = new NestedNameBean();
+        input.setName("doc");
+        AttributeRoundTrip roundTrip = staticRoundTrip(EnhancedType.documentOf(NestedNameBean.class, nestedNameSchema()),
+                                                       input);
+        NestedNameBean read = (NestedNameBean) roundTrip.readValue();
+        return new AttributeRoundTrip(roundTrip.converter(), roundTrip.stored(), read.getName());
+    }
+
+    private static AttributeRoundTrip immutableNestedDocument() {
+        NestedNameBean input = new NestedNameBean();
+        input.setName("doc");
+        AttributeRoundTrip roundTrip = immutableRoundTrip(EnhancedType.documentOf(NestedNameBean.class,
+                                                                                  nestedNameSchema()),
+                                                          input);
+        NestedNameBean read = (NestedNameBean) roundTrip.readValue();
+        return new AttributeRoundTrip(roundTrip.converter(), roundTrip.stored(), read.getName());
+    }
+
+    private static TableSchema<NestedNameBean> nestedNameSchema() {
+        return StaticTableSchema.builder(NestedNameBean.class)
+                                .newItemSupplier(NestedNameBean::new)
+                                .addAttribute(EnhancedType.of(String.class),
+                                              attribute -> attribute.name("name")
+                                                                    .getter(NestedNameBean::getName)
+                                                                    .setter(NestedNameBean::setName))
+                                .build();
+    }
+
+    private static LinkedHashSet<String> stringSetInput() {
+        LinkedHashSet<String> input = new LinkedHashSet<>();
+        input.add("a");
+        input.add("b");
+        return input;
+    }
+
+    private static ArrayList<String> stringListInput() {
+        ArrayList<String> input = new ArrayList<>();
+        input.add("a");
+        input.add("b");
+        input.add("a");
+        return input;
+    }
+
+    private static LinkedHashMap<String, Integer> stringIntegerMapInput() {
+        LinkedHashMap<String, Integer> input = new LinkedHashMap<>();
+        input.put("a", 1);
+        input.put("b", 2);
+        return input;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <R> R castReadValue(Object value) {
+        return (R) value;
+    }
+
+    private static UnsupportedOperationException documentRoundTripUnsupported() {
+        return new UnsupportedOperationException("Document schemas do not expose converterForAttribute");
+    }
+
     /**
      * Supplies the schema that triggers one converter lookup.
      */
@@ -233,6 +410,54 @@ public class SchemaConverterLookupTest {
             AttributeConverter<?> customObjectConverter() {
                 return TableSchema.fromBean(ObjectProviderBean.class).converterForAttribute("value");
             }
+
+            @Override
+            AttributeRoundTrip stringCollection() {
+                CollectionRoundTripBean item = new CollectionRoundTripBean();
+                item.setValue(stringSetInput());
+                return roundTrip(TableSchema.fromBean(CollectionRoundTripBean.class),
+                                 item,
+                                 CollectionRoundTripBean::getValue);
+            }
+
+            @Override
+            AttributeRoundTrip stringSet() {
+                SetRoundTripBean item = new SetRoundTripBean();
+                item.setValue(stringSetInput());
+                return roundTrip(TableSchema.fromBean(SetRoundTripBean.class), item, SetRoundTripBean::getValue);
+            }
+
+            @Override
+            AttributeRoundTrip stringIntegerMap() {
+                MapRoundTripBean item = new MapRoundTripBean();
+                item.setValue(stringIntegerMapInput());
+                return roundTrip(TableSchema.fromBean(MapRoundTripBean.class), item, MapRoundTripBean::getValue);
+            }
+
+            @Override
+            AttributeRoundTrip stringList() {
+                ListRoundTripBean item = new ListRoundTripBean();
+                item.setValue(stringListInput());
+                return roundTrip(TableSchema.fromBean(ListRoundTripBean.class), item, ListRoundTripBean::getValue);
+            }
+
+            @Override
+            AttributeRoundTrip enumValue() {
+                EnumRoundTripBean item = new EnumRoundTripBean();
+                item.setValue(RoundTripEnum.OPEN);
+                return roundTrip(TableSchema.fromBean(EnumRoundTripBean.class), item, EnumRoundTripBean::getValue);
+            }
+
+            @Override
+            AttributeRoundTrip nestedDocument() {
+                NestedNameBean nested = new NestedNameBean();
+                nested.setName("doc");
+                NestedDocumentBean item = new NestedDocumentBean();
+                item.setValue(nested);
+                return roundTrip(TableSchema.fromBean(NestedDocumentBean.class),
+                                 item,
+                                 read -> read.getValue().getName());
+            }
         },
         IMMUTABLE {
             @Override
@@ -278,6 +503,55 @@ public class SchemaConverterLookupTest {
             @Override
             AttributeConverter<?> customObjectConverter() {
                 return TableSchema.fromImmutableClass(ObjectProviderModel.class).converterForAttribute("value");
+            }
+
+            @Override
+            AttributeRoundTrip stringCollection() {
+                CollectionRoundTripModel item = new CollectionRoundTripModel.Builder().value(stringSetInput()).build();
+                return roundTrip(TableSchema.fromImmutableClass(CollectionRoundTripModel.class),
+                                 item,
+                                 CollectionRoundTripModel::value);
+            }
+
+            @Override
+            AttributeRoundTrip stringSet() {
+                SetRoundTripModel item = new SetRoundTripModel.Builder().value(stringSetInput()).build();
+                return roundTrip(TableSchema.fromImmutableClass(SetRoundTripModel.class),
+                                 item,
+                                 SetRoundTripModel::value);
+            }
+
+            @Override
+            AttributeRoundTrip stringIntegerMap() {
+                MapRoundTripModel item = new MapRoundTripModel.Builder().value(stringIntegerMapInput()).build();
+                return roundTrip(TableSchema.fromImmutableClass(MapRoundTripModel.class),
+                                 item,
+                                 MapRoundTripModel::value);
+            }
+
+            @Override
+            AttributeRoundTrip stringList() {
+                ListRoundTripModel item = new ListRoundTripModel.Builder().value(stringListInput()).build();
+                return roundTrip(TableSchema.fromImmutableClass(ListRoundTripModel.class),
+                                 item,
+                                 ListRoundTripModel::value);
+            }
+
+            @Override
+            AttributeRoundTrip enumValue() {
+                EnumRoundTripModel item = new EnumRoundTripModel.Builder().value(RoundTripEnum.OPEN).build();
+                return roundTrip(TableSchema.fromImmutableClass(EnumRoundTripModel.class),
+                                 item,
+                                 EnumRoundTripModel::value);
+            }
+
+            @Override
+            AttributeRoundTrip nestedDocument() {
+                NestedNameModel nested = new NestedNameModel.Builder().name("doc").build();
+                NestedDocumentModel item = new NestedDocumentModel.Builder().value(nested).build();
+                return roundTrip(TableSchema.fromImmutableClass(NestedDocumentModel.class),
+                                 item,
+                                 read -> read.value().name());
             }
         },
         STATIC {
@@ -344,6 +618,36 @@ public class SchemaConverterLookupTest {
                                      StaticObjectItem::getValue, StaticObjectItem::setValue,
                                      new ObjectProvider(), DefaultAttributeConverterProvider.create())
                     .converterForAttribute("value");
+            }
+
+            @Override
+            AttributeRoundTrip stringCollection() {
+                return staticRoundTrip(EnhancedType.collectionOf(String.class), stringSetInput());
+            }
+
+            @Override
+            AttributeRoundTrip stringSet() {
+                return staticRoundTrip(EnhancedType.setOf(String.class), stringSetInput());
+            }
+
+            @Override
+            AttributeRoundTrip stringIntegerMap() {
+                return staticRoundTrip(EnhancedType.mapOf(String.class, Integer.class), stringIntegerMapInput());
+            }
+
+            @Override
+            AttributeRoundTrip stringList() {
+                return staticRoundTrip(EnhancedType.listOf(String.class), stringListInput());
+            }
+
+            @Override
+            AttributeRoundTrip enumValue() {
+                return staticRoundTrip(EnhancedType.of(RoundTripEnum.class), RoundTripEnum.OPEN);
+            }
+
+            @Override
+            AttributeRoundTrip nestedDocument() {
+                return staticNestedDocument();
             }
         },
         STATIC_IMMUTABLE {
@@ -425,6 +729,36 @@ public class SchemaConverterLookupTest {
                                        ImmutableObjectItem::value, ImmutableObjectItem.Builder::value,
                                        new ObjectProvider(), DefaultAttributeConverterProvider.create())
                     .converterForAttribute("value");
+            }
+
+            @Override
+            AttributeRoundTrip stringCollection() {
+                return immutableRoundTrip(EnhancedType.collectionOf(String.class), stringSetInput());
+            }
+
+            @Override
+            AttributeRoundTrip stringSet() {
+                return immutableRoundTrip(EnhancedType.setOf(String.class), stringSetInput());
+            }
+
+            @Override
+            AttributeRoundTrip stringIntegerMap() {
+                return immutableRoundTrip(EnhancedType.mapOf(String.class, Integer.class), stringIntegerMapInput());
+            }
+
+            @Override
+            AttributeRoundTrip stringList() {
+                return immutableRoundTrip(EnhancedType.listOf(String.class), stringListInput());
+            }
+
+            @Override
+            AttributeRoundTrip enumValue() {
+                return immutableRoundTrip(EnhancedType.of(RoundTripEnum.class), RoundTripEnum.OPEN);
+            }
+
+            @Override
+            AttributeRoundTrip nestedDocument() {
+                return immutableNestedDocument();
             }
         },
         DOCUMENT {
@@ -511,6 +845,54 @@ public class SchemaConverterLookupTest {
         abstract void resolveObjectListMember();
 
         abstract AttributeConverter<?> customObjectConverter();
+
+        AttributeRoundTrip stringCollection() {
+            throw documentRoundTripUnsupported();
+        }
+
+        AttributeRoundTrip stringSet() {
+            throw documentRoundTripUnsupported();
+        }
+
+        AttributeRoundTrip stringIntegerMap() {
+            throw documentRoundTripUnsupported();
+        }
+
+        AttributeRoundTrip stringList() {
+            throw documentRoundTripUnsupported();
+        }
+
+        AttributeRoundTrip enumValue() {
+            throw documentRoundTripUnsupported();
+        }
+
+        AttributeRoundTrip nestedDocument() {
+            throw documentRoundTripUnsupported();
+        }
+    }
+
+    private static final class AttributeRoundTrip {
+        private final AttributeConverter<?> converter;
+        private final AttributeValue stored;
+        private final Object readValue;
+
+        private AttributeRoundTrip(AttributeConverter<?> converter, AttributeValue stored, Object readValue) {
+            this.converter = converter;
+            this.stored = stored;
+            this.readValue = readValue;
+        }
+
+        private AttributeConverter<?> converter() {
+            return converter;
+        }
+
+        private AttributeValue stored() {
+            return stored;
+        }
+
+        private Object readValue() {
+            return readValue;
+        }
     }
 
     private static final class StaticObjectItem {
@@ -1150,6 +1532,284 @@ public class SchemaConverterLookupTest {
                 return new ObjectProviderModel(this);
             }
         }
+    }
+
+    @DynamoDbBean
+    public static class CollectionRoundTripBean {
+        private Collection<String> value;
+
+        public Collection<String> getValue() {
+            return value;
+        }
+
+        public void setValue(Collection<String> value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    public static class SetRoundTripBean {
+        private Set<String> value;
+
+        public Set<String> getValue() {
+            return value;
+        }
+
+        public void setValue(Set<String> value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    public static class MapRoundTripBean {
+        private Map<String, Integer> value;
+
+        public Map<String, Integer> getValue() {
+            return value;
+        }
+
+        public void setValue(Map<String, Integer> value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    public static class ListRoundTripBean {
+        private List<String> value;
+
+        public List<String> getValue() {
+            return value;
+        }
+
+        public void setValue(List<String> value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    public static class EnumRoundTripBean {
+        private RoundTripEnum value;
+
+        public RoundTripEnum getValue() {
+            return value;
+        }
+
+        public void setValue(RoundTripEnum value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    public static class NestedNameBean {
+        private String name;
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+    }
+
+    @DynamoDbBean
+    public static class NestedDocumentBean {
+        private NestedNameBean value;
+
+        public NestedNameBean getValue() {
+            return value;
+        }
+
+        public void setValue(NestedNameBean value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbImmutable(builder = CollectionRoundTripModel.Builder.class)
+    public static final class CollectionRoundTripModel {
+        private final Collection<String> value;
+
+        private CollectionRoundTripModel(Builder builder) {
+            this.value = builder.value;
+        }
+
+        public Collection<String> value() {
+            return value;
+        }
+
+        public static final class Builder {
+            private Collection<String> value;
+
+            public Builder value(Collection<String> value) {
+                this.value = value;
+                return this;
+            }
+
+            public CollectionRoundTripModel build() {
+                return new CollectionRoundTripModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = SetRoundTripModel.Builder.class)
+    public static final class SetRoundTripModel {
+        private final Set<String> value;
+
+        private SetRoundTripModel(Builder builder) {
+            this.value = builder.value;
+        }
+
+        public Set<String> value() {
+            return value;
+        }
+
+        public static final class Builder {
+            private Set<String> value;
+
+            public Builder value(Set<String> value) {
+                this.value = value;
+                return this;
+            }
+
+            public SetRoundTripModel build() {
+                return new SetRoundTripModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = MapRoundTripModel.Builder.class)
+    public static final class MapRoundTripModel {
+        private final Map<String, Integer> value;
+
+        private MapRoundTripModel(Builder builder) {
+            this.value = builder.value;
+        }
+
+        public Map<String, Integer> value() {
+            return value;
+        }
+
+        public static final class Builder {
+            private Map<String, Integer> value;
+
+            public Builder value(Map<String, Integer> value) {
+                this.value = value;
+                return this;
+            }
+
+            public MapRoundTripModel build() {
+                return new MapRoundTripModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ListRoundTripModel.Builder.class)
+    public static final class ListRoundTripModel {
+        private final List<String> value;
+
+        private ListRoundTripModel(Builder builder) {
+            this.value = builder.value;
+        }
+
+        public List<String> value() {
+            return value;
+        }
+
+        public static final class Builder {
+            private List<String> value;
+
+            public Builder value(List<String> value) {
+                this.value = value;
+                return this;
+            }
+
+            public ListRoundTripModel build() {
+                return new ListRoundTripModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = EnumRoundTripModel.Builder.class)
+    public static final class EnumRoundTripModel {
+        private final RoundTripEnum value;
+
+        private EnumRoundTripModel(Builder builder) {
+            this.value = builder.value;
+        }
+
+        public RoundTripEnum value() {
+            return value;
+        }
+
+        public static final class Builder {
+            private RoundTripEnum value;
+
+            public Builder value(RoundTripEnum value) {
+                this.value = value;
+                return this;
+            }
+
+            public EnumRoundTripModel build() {
+                return new EnumRoundTripModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = NestedNameModel.Builder.class)
+    public static final class NestedNameModel {
+        private final String name;
+
+        private NestedNameModel(Builder builder) {
+            this.name = builder.name;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public static final class Builder {
+            private String name;
+
+            public Builder name(String name) {
+                this.name = name;
+                return this;
+            }
+
+            public NestedNameModel build() {
+                return new NestedNameModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = NestedDocumentModel.Builder.class)
+    public static final class NestedDocumentModel {
+        private final NestedNameModel value;
+
+        private NestedDocumentModel(Builder builder) {
+            this.value = builder.value;
+        }
+
+        public NestedNameModel value() {
+            return value;
+        }
+
+        public static final class Builder {
+            private NestedNameModel value;
+
+            public Builder value(NestedNameModel value) {
+                this.value = value;
+                return this;
+            }
+
+            public NestedDocumentModel build() {
+                return new NestedDocumentModel(this);
+            }
+        }
+    }
+
+    public enum RoundTripEnum {
+        OPEN,
+        CLOSED
     }
 
     public static final class CustomType {

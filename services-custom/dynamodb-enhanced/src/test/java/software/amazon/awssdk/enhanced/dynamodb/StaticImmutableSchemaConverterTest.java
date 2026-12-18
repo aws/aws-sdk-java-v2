@@ -20,16 +20,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
@@ -41,12 +37,7 @@ import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.Obj
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedMemberProvider;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedStringConverter;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.InstantAsStringAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.MapAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.SetAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticImmutableTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
@@ -54,9 +45,8 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 /**
  * Tests converter selection and item conversion for static immutable table schemas.
  * <p>
- * The tests cover scalar, enumeration, collection, map, and schema backed document attributes. They also verify null
- * handling, configured provider precedence, attribute converters, empty provider lists, recursive member lookup, and
- * unsupported attribute declarations during schema construction.
+ * The tests cover a scalar round trip, null handling, configured provider precedence, attribute converters, empty
+ * provider lists, and a member provider that does not apply to an enclosing list.
  */
 public class StaticImmutableSchemaConverterTest {
 
@@ -82,57 +72,6 @@ public class StaticImmutableSchemaConverterTest {
         assertThat(schema.converterForAttribute("value")).isInstanceOf(InstantAsStringAttributeConverter.class);
         assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(read.value()).isEqualTo(input);
-    }
-
-    @Test
-    @DisplayName("List of String selects ListAttributeConverter and rebuilds an equal ArrayList")
-    void converterForAttribute_whenStringList_selectsListConverterAndRebuildsArrayList() {
-        List<String> input = new ArrayList<>(Arrays.asList("a", "a", "b"));
-        ListItem item = ListItem.builder().id("id-1").value(input).build();
-        EnhancedType<List<String>> type = EnhancedType.listOf(String.class);
-
-        StaticImmutableTableSchema<ListItem, ListItem.Builder> schema =
-            StaticImmutableTableSchema.builder(ListItem.class, ListItem.Builder.class)
-                .newItemBuilder(ListItem.Builder::new, ListItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(ListItem::id).setter(ListItem.Builder::id).tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(ListItem::value).setter(ListItem.Builder::value))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        ListItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(ListAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.L);
-        assertThat(read.value()).isEqualTo(input).isInstanceOf(ArrayList.class);
-    }
-
-    @Test
-    @DisplayName("Schema-bearing document attribute selects DocumentAttributeConverter and reconstructs")
-    void converterForAttribute_whenDocumentType_selectsDocumentConverterAndReconstructs() {
-        TableSchema<DocumentType> documentSchema = documentSchema();
-        DocumentType input = new DocumentType();
-        input.setName("doc");
-        DocumentItem item = DocumentItem.builder().id("id-1").value(input).build();
-        EnhancedType<DocumentType> type = EnhancedType.documentOf(DocumentType.class, documentSchema);
-
-        StaticImmutableTableSchema<DocumentItem, DocumentItem.Builder> schema =
-            StaticImmutableTableSchema.builder(DocumentItem.class, DocumentItem.Builder.class)
-                .newItemBuilder(DocumentItem.Builder::new, DocumentItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(DocumentItem::id).setter(DocumentItem.Builder::id).tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(DocumentItem::value).setter(DocumentItem.Builder::value))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        DocumentItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(DocumentAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(map.get("value").m()).containsEntry("name", AttributeValue.fromS("doc"));
-        assertThat(read.value().getName()).isEqualTo("doc");
     }
 
     @Test
@@ -320,120 +259,6 @@ public class StaticImmutableSchemaConverterTest {
         assertThat(custom.requestedTypes()).containsExactly(type);
     }
 
-    @Test
-    @DisplayName("Collection of String selects SetAttributeConverter and rebuilds a LinkedHashSet")
-    void converterForAttribute_whenStringCollection_selectsSetConverterAndRebuildsLinkedHashSet() {
-        Collection<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        CollectionItem item = CollectionItem.builder().id("id-1").value(input).build();
-        EnhancedType<Collection<String>> type = EnhancedType.collectionOf(String.class);
-
-        StaticImmutableTableSchema<CollectionItem, CollectionItem.Builder> schema =
-            StaticImmutableTableSchema.builder(CollectionItem.class, CollectionItem.Builder.class)
-                .newItemBuilder(CollectionItem.Builder::new, CollectionItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(CollectionItem::id).setter(CollectionItem.Builder::id)
-                    .tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(CollectionItem::value).setter(CollectionItem.Builder::value))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        CollectionItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(SetAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.value()).isInstanceOf(LinkedHashSet.class)
-                                .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("Set of String selects SetAttributeConverter and rebuilds a LinkedHashSet")
-    void converterForAttribute_whenStringSet_selectsSetConverterAndRebuildsLinkedHashSet() {
-        Set<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        SetItem item = SetItem.builder().id("id-1").value(input).build();
-        EnhancedType<Set<String>> type = EnhancedType.setOf(String.class);
-
-        StaticImmutableTableSchema<SetItem, SetItem.Builder> schema =
-            StaticImmutableTableSchema.builder(SetItem.class, SetItem.Builder.class)
-                .newItemBuilder(SetItem.Builder::new, SetItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(SetItem::id).setter(SetItem.Builder::id).tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(SetItem::value).setter(SetItem.Builder::value))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        SetItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(SetAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.value()).isInstanceOf(LinkedHashSet.class)
-                                .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("Map of String to Integer selects MapAttributeConverter and rebuilds a LinkedHashMap")
-    void converterForAttribute_whenStringIntegerMap_selectsMapConverterAndRebuildsLinkedHashMap() {
-        Map<String, Integer> input = new LinkedHashMap<>();
-        input.put("a", 1);
-        input.put("b", 2);
-        MapItem item = MapItem.builder().id("id-1").value(input).build();
-        EnhancedType<Map<String, Integer>> type = EnhancedType.mapOf(String.class, Integer.class);
-
-        StaticImmutableTableSchema<MapItem, MapItem.Builder> schema =
-            StaticImmutableTableSchema.builder(MapItem.class, MapItem.Builder.class)
-                .newItemBuilder(MapItem.Builder::new, MapItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(MapItem::id).setter(MapItem.Builder::id).tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(MapItem::value).setter(MapItem.Builder::value))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        MapItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(MapAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(read.value()).isEqualTo(input).isInstanceOf(LinkedHashMap.class);
-    }
-
-    @Test
-    @DisplayName("Enum attribute selects EnumAttributeConverter and round-trips")
-    void converterForAttribute_whenEnumValue_selectsEnumConverterAndReadsEqualValue() {
-        EnumItem item = EnumItem.builder().id("id-1").value(TestEnum.OPEN).build();
-        EnhancedType<TestEnum> type = EnhancedType.of(TestEnum.class);
-
-        StaticImmutableTableSchema<EnumItem, EnumItem.Builder> schema =
-            StaticImmutableTableSchema.builder(EnumItem.class, EnumItem.Builder.class)
-                .newItemBuilder(EnumItem.Builder::new, EnumItem.Builder::build)
-                .addAttribute(EnhancedType.of(String.class), a -> a.name("id")
-                    .getter(EnumItem::id).setter(EnumItem.Builder::id).tags(primaryPartitionKey()))
-                .addAttribute(type, a -> a.name("value")
-                    .getter(EnumItem::value).setter(EnumItem.Builder::value))
-                .build();
-
-        Map<String, AttributeValue> map = schema.itemToMap(item, true);
-        EnumItem read = schema.mapToItem(map);
-
-        assertThat(schema.converterForAttribute("value")).isInstanceOf(EnumAttributeConverter.class);
-        assertThat(schema.converterForAttribute("value").attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(map.get("value").s()).isEqualTo("OPEN");
-        assertThat(read.value()).isEqualTo(TestEnum.OPEN);
-    }
-
-    private static TableSchema<DocumentType> documentSchema() {
-        return StaticTableSchema.builder(DocumentType.class)
-                                .newItemSupplier(DocumentType::new)
-                                .addAttribute(String.class, a -> a.name("name")
-                                                                  .getter(DocumentType::getName)
-                                                                  .setter(DocumentType::setName))
-                                .build();
-    }
-
     private static StaticImmutableTableSchema<StringItem, StringItem.Builder> stringSchema() {
         return StaticImmutableTableSchema.builder(StringItem.class, StringItem.Builder.class)
             .newItemBuilder(StringItem.Builder::new, StringItem.Builder::build)
@@ -484,94 +309,6 @@ public class StaticImmutableSchemaConverterTest {
 
             public InstantItem build() {
                 return new InstantItem(this);
-            }
-        }
-    }
-
-    static final class ListItem {
-        private final String id;
-        private final List<String> value;
-
-        private ListItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public List<String> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private List<String> value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(List<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public ListItem build() {
-                return new ListItem(this);
-            }
-        }
-    }
-
-    static final class DocumentItem {
-        private final String id;
-        private final DocumentType value;
-
-        private DocumentItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public DocumentType value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private DocumentType value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(DocumentType value) {
-                this.value = value;
-                return this;
-            }
-
-            public DocumentItem build() {
-                return new DocumentItem(this);
             }
         }
     }
@@ -793,199 +530,6 @@ public class StaticImmutableSchemaConverterTest {
             public UnsupportedListItem build() {
                 return new UnsupportedListItem(this);
             }
-        }
-    }
-
-    static final class CollectionItem {
-        private final String id;
-        private final Collection<String> value;
-
-        private CollectionItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public Collection<String> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private Collection<String> value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Collection<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public CollectionItem build() {
-                return new CollectionItem(this);
-            }
-        }
-    }
-
-    static final class SetItem {
-        private final String id;
-        private final Set<String> value;
-
-        private SetItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public Set<String> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private Set<String> value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Set<String> value) {
-                this.value = value;
-                return this;
-            }
-
-            public SetItem build() {
-                return new SetItem(this);
-            }
-        }
-    }
-
-    static final class MapItem {
-        private final String id;
-        private final Map<String, Integer> value;
-
-        private MapItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public Map<String, Integer> value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private Map<String, Integer> value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(Map<String, Integer> value) {
-                this.value = value;
-                return this;
-            }
-
-            public MapItem build() {
-                return new MapItem(this);
-            }
-        }
-    }
-
-    static final class EnumItem {
-        private final String id;
-        private final TestEnum value;
-
-        private EnumItem(Builder b) {
-            this.id = b.id;
-            this.value = b.value;
-        }
-
-        public static Builder builder() {
-            return new Builder();
-        }
-
-        public String id() {
-            return id;
-        }
-
-        public TestEnum value() {
-            return value;
-        }
-
-        public static final class Builder {
-            private String id;
-            private TestEnum value;
-
-            public Builder() {
-            }
-
-            public Builder id(String id) {
-                this.id = id;
-                return this;
-            }
-
-            public Builder value(TestEnum value) {
-                this.value = value;
-                return this;
-            }
-
-            public EnumItem build() {
-                return new EnumItem(this);
-            }
-        }
-    }
-
-    enum TestEnum {
-        OPEN,
-        CLOSED
-    }
-
-    static final class DocumentType {
-        private String name;
-
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
         }
     }
 }

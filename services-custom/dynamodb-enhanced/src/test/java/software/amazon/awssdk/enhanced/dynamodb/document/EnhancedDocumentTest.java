@@ -513,12 +513,13 @@ class EnhancedDocumentTest {
 
     @ParameterizedTest
     @MethodSource("rawCollectionCases")
-    void toMap_whenCollectionHasNoTypeParameters_throwsConverterNotFound(EnhancedType<?> type, Object value) {
+    void toMap_whenCollectionHasNoTypeParameters_throwsConverterNotFound(
+        EnhancedType<?> type, Object value, String messagePrefix) {
         EnhancedDocument document = documentWithRawCollection("values", value, type);
 
         assertThatIllegalStateException()
             .isThrownBy(document::toMap)
-            .withMessageContaining(String.valueOf(type));
+            .withMessage(messagePrefix + type + ". Type parameters are required for this type.");
     }
 
     @Test
@@ -540,7 +541,7 @@ class EnhancedDocumentTest {
     <T> void toMap_whenUnsupportedType_throwsConverterNotFound(EnhancedType<T> type, T input) {
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessageContaining(String.valueOf(type));
+            .withMessage("Converter not found for " + type);
     }
 
     @ParameterizedTest
@@ -551,7 +552,7 @@ class EnhancedDocumentTest {
 
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessageContaining(String.valueOf(elementType));
+            .withMessage("Converter not found for " + elementType);
     }
 
     @ParameterizedTest
@@ -562,7 +563,7 @@ class EnhancedDocumentTest {
 
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessageContaining(String.valueOf(valueType));
+            .withMessage("Converter not found for " + valueType);
     }
 
     @ParameterizedTest
@@ -573,44 +574,7 @@ class EnhancedDocumentTest {
 
         assertThatIllegalStateException()
             .isThrownBy(() -> documentWithDefaultProvider().put("value", input, type).build().toMap())
-            .withMessageContaining(String.valueOf(elementType));
-    }
-
-    @Test
-    void toMap_whenListHasNoTypeParameter_requiresTypeParameters() {
-        EnhancedDocument document = documentWithRawCollection("values", new ArrayList<>(), EnhancedType.of(List.class));
-
-        assertThatIllegalStateException()
-            .isThrownBy(document::toMap)
-            .withMessage("AttributeConverter not found for class " + EnhancedType.of(List.class)
-                         + ". Type parameters are required for this type.");
-    }
-
-    @Test
-    void toMap_whenMapHasNoTypeParameters_requiresTypeParameters() {
-        EnhancedDocument document = documentWithRawCollection("values", new HashMap<>(), EnhancedType.of(Map.class));
-
-        assertThatIllegalStateException()
-            .isThrownBy(document::toMap)
-            .withMessage("AttributeConverter not found for class " + EnhancedType.of(Map.class)
-                         + ". Type parameters are required for this type.");
-    }
-
-    @Test
-    void toMap_whenSetHasNoTypeParameter_usesProviderMessage() {
-        EnhancedDocument document = documentWithRawCollection("values", new HashSet<>(), EnhancedType.of(Set.class));
-
-        assertThatIllegalStateException()
-            .isThrownBy(document::toMap)
-            .withMessageContaining(String.valueOf(EnhancedType.of(Set.class)));
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static EnhancedDocument documentWithRawCollection(String name, Object value, EnhancedType type) {
-        return EnhancedDocument.builder()
-                               .attributeConverterProviders(defaultProvider())
-                               .put(name, value, type)
-                               .build();
+            .withMessage(missingNestedConverterMessage(elementType, type, "element"));
     }
 
     @Test
@@ -824,9 +788,9 @@ class EnhancedDocumentTest {
 
     private static Stream<Arguments> rawCollectionCases() {
         return Stream.of(
-            Arguments.of(EnhancedType.of(List.class), new ArrayList<>()),
-            Arguments.of(EnhancedType.of(Map.class), new HashMap<>()),
-            Arguments.of(EnhancedType.of(Set.class), new HashSet<>()));
+            Arguments.of(EnhancedType.of(List.class), new ArrayList<>(), "AttributeConverter not found for class "),
+            Arguments.of(EnhancedType.of(Map.class), new HashMap<>(), "AttributeConverter not found for class "),
+            Arguments.of(EnhancedType.of(Set.class), new HashSet<>(), "Converter not found for "));
     }
 
     private static Stream<Arguments> unsupportedValues() {
@@ -836,6 +800,22 @@ class EnhancedDocumentTest {
 
     private static EnhancedDocument.Builder documentWithDefaultProvider() {
         return EnhancedDocument.builder().attributeConverterProviders(defaultProvider());
+    }
+
+    private static String missingNestedConverterMessage(EnhancedType<?> nestedType,
+                                                        EnhancedType<?> collectionType,
+                                                        String role) {
+        return "Converter not found for " + nestedType
+               + " (" + role + " of " + collectionType + "). "
+               + "DefaultAttributeConverterProvider resolves collection " + role
+               + " types only from its own converters.";
+    }
+
+    private static EnhancedDocument documentWithRawCollection(String name, Object value, EnhancedType type) {
+        return EnhancedDocument.builder()
+                               .attributeConverterProviders(defaultProvider())
+                               .put(name, value, type)
+                               .build();
     }
 
     private static final class UnsupportedType {

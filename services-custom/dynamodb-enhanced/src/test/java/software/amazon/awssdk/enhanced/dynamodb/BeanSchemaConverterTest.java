@@ -21,13 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,10 +34,6 @@ import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.Obj
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedStringConverter;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
 import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedTypeOnlyProvider;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.DocumentAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.ListAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.MapAttributeConverter;
-import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.SetAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchemaParams;
@@ -52,10 +44,10 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbParti
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
 /**
- * Tests converter selection and item conversion for bean based table schemas.
+ * Tests converter selection and item conversion for bean table schemas.
  * <p>
- * The tests cover scalar, enumeration, collection, map, and nested bean attributes. They also verify null handling,
- * schema caching, declared converter providers, and attribute converters during schema creation and item conversion.
+ * The tests cover a scalar round trip, null handling, schema caching, declared converter providers, and attribute
+ * converters during schema creation and item conversion.
  */
 public class BeanSchemaConverterTest {
 
@@ -100,47 +92,6 @@ public class BeanSchemaConverterTest {
         assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
         assertThat(map.get("value").s()).isEqualTo("hello");
         assertThat(read.getValue()).isEqualTo("hello");
-    }
-
-    @Test
-    @DisplayName("A string list with a duplicate is stored as L and read as an ArrayList")
-    void fromBean_whenStringListWithDuplicate_preservesOrderAndDuplicateAsArrayList() {
-        TableSchema<StringListBean> schema = beanSchema(StringListBean.class);
-        StringListBean model = new StringListBean();
-        model.setId("id-1");
-        List<String> input = new ArrayList<>();
-        input.add("a");
-        input.add("b");
-        input.add("a");
-        model.setValue(input);
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringListBean read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(ListAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.L);
-        assertThat(read.getValue()).isInstanceOf(ArrayList.class)
-                                   .containsExactly("a", "b", "a");
-    }
-
-    @Test
-    @DisplayName("A nested bean property selects DocumentAttributeConverter and is reconstructed")
-    void fromBean_whenNestedBean_selectsDocumentConverterAndReconstructsNestedValue() {
-        TableSchema<NestedOuterBean> schema = beanSchema(NestedOuterBean.class);
-        NestedInnerBean nested = new NestedInnerBean();
-        nested.setNestedValue("inner");
-        NestedOuterBean model = new NestedOuterBean();
-        model.setId("id-1");
-        model.setValue(nested);
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        NestedOuterBean read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(DocumentAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(read.getValue().getNestedValue()).isEqualTo("inner");
     }
 
     @Test
@@ -301,85 +252,6 @@ public class BeanSchemaConverterTest {
         assertThat(requestedType.rawClassParameters()).containsExactly(EnhancedType.of(UnsupportedType.class));
     }
 
-    @Test
-    @DisplayName("A Collection of String is stored as SS and read as a LinkedHashSet")
-    void fromBean_whenStringCollection_selectsSetConverterAndReadsLinkedHashSet() {
-        TableSchema<StringCollectionBean> schema = beanSchema(StringCollectionBean.class);
-        StringCollectionBean model = new StringCollectionBean();
-        Collection<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        model.setValue(input);
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringCollectionBean read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(SetAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.getValue()).isInstanceOf(LinkedHashSet.class)
-                                   .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("A string set is stored as SS and read as a LinkedHashSet")
-    void fromBean_whenStringSet_selectsSetConverterAndReadsLinkedHashSet() {
-        TableSchema<StringSetBean> schema = beanSchema(StringSetBean.class);
-        StringSetBean model = new StringSetBean();
-        model.setId("id-1");
-        Set<String> input = new LinkedHashSet<>();
-        input.add("a");
-        input.add("b");
-        model.setValue(input);
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringSetBean read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(SetAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.SS);
-        assertThat(read.getValue()).isInstanceOf(LinkedHashSet.class)
-                                   .containsExactly("a", "b");
-    }
-
-    @Test
-    @DisplayName("A string-to-integer map is stored as M and read as a LinkedHashMap")
-    void fromBean_whenStringIntegerMap_selectsMapConverterAndReadsLinkedHashMap() {
-        TableSchema<StringIntegerMapBean> schema = beanSchema(StringIntegerMapBean.class);
-        StringIntegerMapBean model = new StringIntegerMapBean();
-        model.setId("id-1");
-        Map<String, Integer> input = new LinkedHashMap<>();
-        input.put("a", 1);
-        input.put("b", 2);
-        model.setValue(input);
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        StringIntegerMapBean read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(MapAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.M);
-        assertThat(read.getValue()).isEqualTo(input).isInstanceOf(LinkedHashMap.class);
-    }
-
-    @Test
-    @DisplayName("An enum property selects EnumAttributeConverter and round-trips")
-    void fromBean_whenEnumProperty_selectsEnumConverterAndRoundTrips() {
-        TableSchema<EnumBean> schema = beanSchema(EnumBean.class);
-        EnumBean model = new EnumBean();
-        model.setId("id-1");
-        model.setValue(TestEnum.OPEN);
-
-        Map<String, AttributeValue> map = schema.itemToMap(model, true);
-        EnumBean read = schema.mapToItem(map);
-
-        AttributeConverter<?> converter = schema.converterForAttribute("value");
-        assertThat(converter).isInstanceOf(EnumAttributeConverter.class);
-        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
-        assertThat(map.get("value").s()).isEqualTo("OPEN");
-        assertThat(read.getValue()).isEqualTo(TestEnum.OPEN);
-    }
-
     @DynamoDbBean
     public static class StringBean {
         private String id;
@@ -399,74 +271,6 @@ public class BeanSchemaConverterTest {
         }
 
         public void setValue(String value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    static class StringListBean {
-        public StringListBean() {
-        }
-
-        private String id;
-        private List<String> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public List<String> getValue() {
-            return value;
-        }
-
-        public void setValue(List<String> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    static class NestedInnerBean {
-        public NestedInnerBean() {
-        }
-
-        private String nestedValue;
-
-        public String getNestedValue() {
-            return nestedValue;
-        }
-
-        public void setNestedValue(String nestedValue) {
-            this.nestedValue = nestedValue;
-        }
-    }
-
-    @DynamoDbBean
-    static class NestedOuterBean {
-        public NestedOuterBean() {
-        }
-
-        private String id;
-        private NestedInnerBean value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public NestedInnerBean getValue() {
-            return value;
-        }
-
-        public void setValue(NestedInnerBean value) {
             this.value = value;
         }
     }
@@ -603,104 +407,5 @@ public class BeanSchemaConverterTest {
         public void setValue(List<UnsupportedType> value) {
             this.value = value;
         }
-    }
-
-    @DynamoDbBean
-    static class StringCollectionBean {
-        public StringCollectionBean() {
-        }
-
-        private Collection<String> value;
-
-        public Collection<String> getValue() {
-            return value;
-        }
-
-        public void setValue(Collection<String> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    static class StringSetBean {
-        public StringSetBean() {
-        }
-
-        private String id;
-        private Set<String> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Set<String> getValue() {
-            return value;
-        }
-
-        public void setValue(Set<String> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    static class StringIntegerMapBean {
-        public StringIntegerMapBean() {
-        }
-
-        private String id;
-        private Map<String, Integer> value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public Map<String, Integer> getValue() {
-            return value;
-        }
-
-        public void setValue(Map<String, Integer> value) {
-            this.value = value;
-        }
-    }
-
-    @DynamoDbBean
-    static class EnumBean {
-        public EnumBean() {
-        }
-
-        private String id;
-        private TestEnum value;
-
-        @DynamoDbPartitionKey
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
-        }
-
-        public TestEnum getValue() {
-            return value;
-        }
-
-        public void setValue(TestEnum value) {
-            this.value = value;
-        }
-    }
-
-    enum TestEnum {
-        OPEN,
-        CLOSED
     }
 }
