@@ -317,6 +317,35 @@ public class ProfileCredentialsUtilsTest {
     }
 
     @Test
+    public void roleProfileWithSourceProfileIsNotTreatedAsSsoProfileWhenItAlsoHasSsoSession() {
+        ProfileFile configFile = configFile("[profile test]\n" +
+                                            "source_profile=source\n" +
+                                            "role_arn=arn:aws:iam::123456789012:role/testRole\n" +
+                                            "role_session_name=testSession\n" +
+                                            "sso_session=session\n" +
+                                            "\n" +
+                                            "[profile source]\n" +
+                                            "aws_access_key_id=defaultAccessKey\n" +
+                                            "aws_secret_access_key=defaultSecretAccessKey");
+
+        assertThatThrownBy(() -> new ProfileCredentialsUtils(configFile, configFile.profile("test").get(), configFile::profile)
+            .credentialsProvider())
+            .hasMessageContaining("the 'sts' service module must be on the class path")
+            .hasMessageNotContaining("sso_account_id");
+    }
+
+    @Test
+    public void roleProfileWithoutSourceProfileIsStillTreatedAsSsoProfileWhenItHasSsoSession() {
+        ProfileFile configFile = configFile("[profile test]\n" +
+                                            "role_arn=arn:aws:iam::123456789012:role/testRole\n" +
+                                            "sso_session=session");
+
+        assertThatThrownBy(() -> new ProfileCredentialsUtils(configFile, configFile.profile("test").get(), configFile::profile)
+            .credentialsProvider())
+            .hasMessageContaining("Profile property 'sso_account_id' was not configured for 'test'");
+    }
+
+    @Test
     public void profileWithBothCredentialSourceAndSourceProfileThrowsException() {
         ProfileFile configFile = configFile("[profile test]\n" +
                                             "source_profile=source\n" +

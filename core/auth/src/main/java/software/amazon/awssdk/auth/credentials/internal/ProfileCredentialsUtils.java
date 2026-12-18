@@ -122,11 +122,17 @@ public final class ProfileCredentialsUtils {
             return Optional.of(roleAndWebIdentityTokenProfileCredentialsProvider());
         }
 
-        if (properties.containsKey(ProfileProperty.SSO_ROLE_NAME)
-            || properties.containsKey(ProfileProperty.SSO_ACCOUNT_ID)
-            || properties.containsKey(ProfileProperty.SSO_REGION)
-            || properties.containsKey(ProfileProperty.SSO_START_URL)
-            || properties.containsKey(ProfileSection.SSO_SESSION.getPropertyKeyName())) {
+        // A profile that assumes a role from a source profile gets its credentials from that source profile, even if it also
+        // has SSO properties such as sso_session. This matches the order used by the AWS CLI and botocore.
+        boolean assumesRoleFromSourceProfile = properties.containsKey(ProfileProperty.ROLE_ARN)
+                                               && properties.containsKey(ProfileProperty.SOURCE_PROFILE);
+
+        if (!assumesRoleFromSourceProfile
+            && (properties.containsKey(ProfileProperty.SSO_ROLE_NAME)
+                || properties.containsKey(ProfileProperty.SSO_ACCOUNT_ID)
+                || properties.containsKey(ProfileProperty.SSO_REGION)
+                || properties.containsKey(ProfileProperty.SSO_START_URL)
+                || properties.containsKey(ProfileSection.SSO_SESSION.getPropertyKeyName()))) {
             return Optional.of(ssoProfileCredentialsProvider());
         }
 
