@@ -71,7 +71,8 @@ public final class StreamingOutputOperationResponse extends JsonProtocolTestsRes
      */
     @Override
     public final String toString() {
-        return ToString.builder("StreamingOutputOperationResponse").build();
+        ToString toStringBuilder = ToString.builder("StreamingOutputOperationResponse");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

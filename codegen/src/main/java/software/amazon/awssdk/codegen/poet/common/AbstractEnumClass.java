@@ -60,7 +60,7 @@ public abstract class AbstractEnumClass implements ClassSpec {
         addJavadoc(enumBuilder);
         addEnumConstants(enumBuilder);
 
-        enumBuilder.addEnumConstant(UNKNOWN_TO_SDK_VERSION, TypeSpec.anonymousClassBuilder("null").build());
+        enumBuilder.addEnumConstant(UNKNOWN_TO_SDK_VERSION, unknownToSdkVersionConstant());
 
         return enumBuilder.build();
     }
@@ -93,14 +93,24 @@ public abstract class AbstractEnumClass implements ClassSpec {
                 .build();
     }
 
+    private TypeSpec unknownToSdkVersionConstant() {
+        return TypeSpec.anonymousClassBuilder("null")
+                .addJavadoc("Represents a value that is not available in the current SDK version.\n\n"
+                        + "<p>The service does not accept this value, so do not send it in a request. "
+                        + "To list the values known to the current SDK version, use {@link #knownValues()} in place of "
+                        + "{@link #values()}, which includes this one.\n")
+                .build();
+    }
+
     private MethodSpec fromValueSpec() {
         return MethodSpec.methodBuilder("fromValue")
                 .returns(className())
                 .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
                 .addJavadoc("Use this in place of valueOf to convert the raw string returned by the service into the " +
-                        "enum value.\n\n" +
+                        "enum value. Returns {@link #$N} if the value is not available in the current SDK version, and " +
+                        "{@code null} if the value is {@code null}.\n\n" +
                         "@param $N real value\n" +
-                        "@return $T corresponding to the value\n", VALUE, className())
+                        "@return $T corresponding to the value\n", UNKNOWN_TO_SDK_VERSION, VALUE, className())
                 .addParameter(String.class, VALUE)
                 .beginControlFlow("if ($N == null)", VALUE)
                 .addStatement("return null")

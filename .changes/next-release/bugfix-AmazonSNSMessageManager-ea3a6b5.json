@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon SNS Message Manager",
+    "contributor": "",
+    "description": "Escape control characters in SnsMessageManager log output."
+}

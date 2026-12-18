@@ -30,6 +30,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.reactivestreams.Publisher;
@@ -57,6 +58,7 @@ public final class SignerUtils {
     private static final String CREDENTIAL_PREFIX = " Credential=";
     private static final String SIGNED_HEADERS_PREFIX = ", SignedHeaders=";
     private static final String SIGNATURE_PREFIX = ", Signature=";
+    private static final Predicate<String> IS_HOST_HEADER = SignerConstant.HOST::equalsIgnoreCase;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter
         .ofPattern("yyyyMMdd").withZone(ZoneId.of("UTC"));
@@ -230,7 +232,7 @@ public final class SignerUtils {
         // If the SdkHttpRequest has an associated Host header
         // already set, prefer to use that.
 
-        if (requestBuilder.headers().get(SignerConstant.HOST) != null) {
+        if (requestBuilder.anyMatchingHeader(IS_HOST_HEADER)) {
             return;
         }
 

@@ -17,7 +17,7 @@
     <parent>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>aws-sdk-java-pom</artifactId>
-        <version>2.59.16-SNAPSHOT</version>
+        <version>2.61.5-SNAPSHOT</version>
     </parent>
     <artifactId>services</artifactId>
     <name>AWS Java SDK :: Services</name>
@@ -259,12 +259,10 @@
         <module>lexmodelsv2</module>
         <module>fis</module>
         <module>mgn</module>
-        <module>lookoutequipment</module>
         <module>ssmincidents</module>
         <module>ssmcontacts</module>
         <module>applicationcostprofiler</module>
         <module>apprunner</module>
-        <module>proton</module>
         <module>route53recoveryreadiness</module>
         <module>route53recoverycontrolconfig</module>
         <module>route53recoverycluster</module>
@@ -476,6 +474,10 @@
         <module>amplifygen3</module>
         <module>assurance</module>
         <module>context</module>
+        <module>partnercentralanalytics</module>
+        <module>startups</module>
+        <module>codaaccess</module>
+        <module>coda</module>
     </modules>
     <description>The AWS Java SDK services</description>
     <url>https://aws.amazon.com/sdkforjava</url>

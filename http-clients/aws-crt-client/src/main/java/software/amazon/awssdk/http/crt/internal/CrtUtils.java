@@ -42,6 +42,10 @@ import software.amazon.awssdk.metrics.MetricCollector;
 public final class CrtUtils {
     public static final int CRT_TLS_NEGOTIATION_ERROR_CODE = 1029;
     /**
+     * Corresponds to CRT error: AWS_ERROR_MAX_FDS_EXCEEDED
+     */
+    public static final int CRT_MAX_FDS_EXCEEDED = 45;
+    /**
      * Corresponds to CRT error: AWS_IO_SOCKET_TIMEOUT
      */
     public static final int CRT_SOCKET_TIMEOUT = 1048;
@@ -104,13 +108,13 @@ public final class CrtUtils {
         + "traffic bursts cannot overload the client, being more efficient with the number of times you need to call "
         + "AWS, or by increasing the number of hosts sending requests.";
 
-    // HTTP error codes that the native CRT classifier (CRT.awsIsTransientError) does NOT mark as transient
-    // but that the SDK considers recoverable. See enum aws_http_errors in aws-c-http/include/aws/http/http.h
-    // for symbolic names.
+    // Error codes that CRT.awsIsTransientError does not classify as transient but that the SDK considers recoverable.
     private static final Set<Integer> ADDITIONAL_RETRYABLE_ERROR_CODES;
 
     static {
         Set<Integer> codes = new HashSet<>();
+        // AWS_ERROR_MAX_FDS_EXCEEDED
+        codes.add(CRT_MAX_FDS_EXCEEDED);
         // AWS_ERROR_HTTP_CHANNEL_THROUGHPUT_FAILURE (health check failure)
         codes.add(2073);
         // AWS_ERROR_HTTP_GOAWAY_RECEIVED
@@ -169,6 +173,10 @@ public final class CrtUtils {
                 return new IOException(ACQUIRE_TIMEOUT_MESSAGE, httpException);
             }
 
+            if (httpErrorCode == CRT_MAX_FDS_EXCEEDED) {
+                return new IOException(maxFdsExceededMessage(httpException), httpException);
+            }
+
             return wrapWithIoExceptionIfRetryable((HttpException) throwable);
         }
 
@@ -192,6 +200,13 @@ public final class CrtUtils {
         }
 
         return throwable;
+    }
+
+    private static String maxFdsExceededMessage(HttpException httpException) {
+        return "Failed to open a socket, so the request was not sent: " + httpException.getMessage()
+               + " The process has reached its file descriptor limit. Reuse SDK clients instead of creating new ones, "
+               + "close response streams after use, lower the HTTP client's maxConcurrency, or raise the process's file "
+               + "descriptor limit.";
     }
 
     /**

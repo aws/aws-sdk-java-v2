@@ -154,15 +154,31 @@ public final class QueryParameterOperationResponse extends JsonProtocolTestsResp
       return false;
     }
     QueryParameterOperationResponse other = (QueryParameterOperationResponse) obj;
-    return Objects.equals(responseHeaderMember(), other.responseHeaderMember())&&Objects.equals(responseStatusCode(), other.responseStatusCode())&&Objects.equals(uriMemberOnOutput(), other.uriMemberOnOutput())&&Objects.equals(queryMemberOnOutput(), other.queryMemberOnOutput());
-  }
+    if (!Objects.equals(responseHeaderMember(), other.responseHeaderMember())) {
+        return false;
+    }
+    if (!Objects.equals(responseStatusCode(), other.responseStatusCode())) {
+        return false;
+    }
+    if (!Objects.equals(uriMemberOnOutput(), other.uriMemberOnOutput())) {
+        return false;
+    }
+    if (!Objects.equals(queryMemberOnOutput(), other.queryMemberOnOutput())) {
+        return false;
+    }
+    return true;}
 
   /**
    * Returns a string representation of this object. This is useful for testing and debugging. Sensitive data will be redacted from this string using a placeholder value. 
    */
   @Override
   public final String toString() {
-    return ToString.builder("QueryParameterOperationResponse").add("ResponseHeaderMember", responseHeaderMember()).add("ResponseStatusCode", responseStatusCode()).add("UriMemberOnOutput", uriMemberOnOutput()).add("QueryMemberOnOutput", queryMemberOnOutput()).build();
+      ToString toStringBuilder = ToString.builder("QueryParameterOperationResponse");
+      toStringBuilder.add("ResponseHeaderMember", responseHeaderMember());
+      toStringBuilder.add("ResponseStatusCode", responseStatusCode());
+      toStringBuilder.add("UriMemberOnOutput", uriMemberOnOutput());
+      toStringBuilder.add("QueryMemberOnOutput", queryMemberOnOutput());
+      return toStringBuilder.build();
   }
 
   public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
