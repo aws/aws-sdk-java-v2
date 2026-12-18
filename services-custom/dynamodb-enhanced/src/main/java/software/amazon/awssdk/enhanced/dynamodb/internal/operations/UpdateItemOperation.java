@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.internal.operations;
 
+import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUtils.cleanAttributeName;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUtils.isNullAttributeValue;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUtils.readAndTransformSingleItem;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.update.UpdateExpressionUtils.operationExpression;
@@ -58,6 +59,7 @@ public class UpdateItemOperation<T>
                TransactableWriteOperation<T> {
     
     public static final String NESTED_OBJECT_UPDATE = "_NESTED_ATTR_UPDATE_";
+    private static final String NESTED_OBJECT_UPDATE_OPEN = "_NESTED_ATTR_UPDATE";
     private final Either<UpdateItemEnhancedRequest<T>, TransactUpdateItemEnhancedRequest<T>> request;
 
     private UpdateItemOperation(UpdateItemEnhancedRequest<T> request) {
@@ -103,6 +105,16 @@ public class UpdateItemOperation<T>
             ignoreNulls = true;
         }
         Map<String, AttributeValue> itemMapImmutable = tableSchema.itemToMap(item, Boolean.TRUE.equals(ignoreNulls));
+        Collection<String> primaryKeys = tableSchema.tableMetadata().primaryKeys();
+        boolean scalarOnly = ignoreNullsMode == IgnoreNullsMode.SCALAR_ONLY;
+        itemMapImmutable.forEach((attributeName, value) -> {
+            // Under SCALAR_ONLY, transformItemToMapForUpdateExpression checks the names of the maps it flattens.
+            if (!primaryKeys.contains(attributeName)
+                && containsMarker(attributeName)
+                && !(scalarOnly && isFlattened(value))) {
+                throw reservedMarker(attributeName);
+            }
+        });
         
         // If ignoreNulls is set to true, check for nested params to be updated
         // If needed, Transform itemMap for it to be able to handle them.
@@ -126,8 +138,6 @@ public class UpdateItemOperation<T>
         if (transformation != null && transformation.transformedItem() != null) {
             itemMap = transformation.transformedItem();
         }
-
-        Collection<String> primaryKeys = tableSchema.tableMetadata().primaryKeys();
 
         Map<String, AttributeValue> keyAttributes = filterMap(itemMap, entry -> primaryKeys.contains(entry.getKey()));
         Map<String, AttributeValue> nonKeyAttributes = filterMap(itemMap, entry -> !primaryKeys.contains(entry.getKey()));
@@ -171,7 +181,7 @@ public class UpdateItemOperation<T>
         Map<String, AttributeValue> nestedAttributes = new HashMap<>();
         
         itemToMap.forEach((key, value) -> {
-            if (value.hasM() && isNotEmptyMap(value.m())) {
+            if (isFlattened(value)) {
                 nestedAttributes.put(key, value);
             }
         });
@@ -180,6 +190,7 @@ public class UpdateItemOperation<T>
             Map<String, AttributeValue> itemToMapMutable = new HashMap<>(itemToMap);
             nestedAttributes.forEach((key, value) -> {
                 itemToMapMutable.remove(key);
+                validateParentName(key, value);
                 nestedItemToMap(itemToMapMutable, key, value);
             });
             return itemToMapMutable;
@@ -195,13 +206,65 @@ public class UpdateItemOperation<T>
             String nestedAttributeKey = key + NESTED_OBJECT_UPDATE + mapKey;
             if (attributeValueNonNullOrShouldWriteNull(mapValue)) {
                 if (mapValue.hasM()) {
+                    validateParentName(mapKey, mapValue);
                     nestedItemToMap(itemToMap, nestedAttributeKey, mapValue);
                 } else {
-                    itemToMap.put(nestedAttributeKey, mapValue);
+                    if (containsMarker(mapKey)) {
+                        throw reservedMarker(mapKey);
+                    }
+                    if (itemToMap.put(nestedAttributeKey, mapValue) != null) {
+                        // Checked names split back into their own segments, so a path can only match a primary key name
+                        // or a flattened map name that transformItemToMapForUpdateExpression has not removed yet.
+                        throw new IllegalArgumentException(
+                            String.format("Nested attribute path '%s' conflicts with another attribute of the same name, "
+                                          + "such as a primary key attribute.", nestedAttributeKey));
+                    }
                 }
             }
         });
         return itemToMap;
+    }
+
+    /**
+     * Returns true when the cleaned form of a name contains {@link #NESTED_OBJECT_UPDATE}. keyRef would split such a name
+     * when it is the last segment of its path.
+     */
+    private static boolean containsMarker(String attributeName) {
+        // Cleaning only writes underscores, so a name without "UPDATE" cannot contain the marker after cleaning.
+        return attributeName.contains("UPDATE") && cleanAttributeName(attributeName).contains(NESTED_OBJECT_UPDATE);
+    }
+
+    /**
+     * Rejects a name that nestedItemToMap joins to an inserted {@link #NESTED_OBJECT_UPDATE}, when its cleaned form contains
+     * the marker or ends with {@link #NESTED_OBJECT_UPDATE_OPEN}. In the second case keyRef matches the name's end and the
+     * inserted underscore instead of the inserted marker. A map that writes no value is skipped, because it adds no path.
+     *
+     * <p>The marker overlaps itself only by one underscore, and keyRef matches it from left to right. When every segment
+     * passes these checks, the only matches are the inserted markers, so each path splits into the segments it came from.
+     */
+    private void validateParentName(String attributeName, AttributeValue mapValue) {
+        if (attributeName.contains("UPDATE")) {
+            String cleanName = cleanAttributeName(attributeName);
+            if ((cleanName.contains(NESTED_OBJECT_UPDATE) || cleanName.endsWith(NESTED_OBJECT_UPDATE_OPEN))
+                && writesAnyValue(mapValue)) {
+                throw reservedMarker(attributeName);
+            }
+        }
+    }
+
+    private boolean writesAnyValue(AttributeValue mapValue) {
+        return mapValue.m().values().stream()
+                       .anyMatch(v -> attributeValueNonNullOrShouldWriteNull(v) && (!v.hasM() || writesAnyValue(v)));
+    }
+
+    private static IllegalArgumentException reservedMarker(String attributeName) {
+        return new IllegalArgumentException(
+            String.format("Attribute name '%s' would be split at reserved marker '%s' and is not allowed in updateItem.",
+                          attributeName, NESTED_OBJECT_UPDATE));
+    }
+
+    private boolean isFlattened(AttributeValue value) {
+        return value.hasM() && isNotEmptyMap(value.m());
     }
 
     private boolean isNotEmptyMap(Map<String, AttributeValue> map) {
