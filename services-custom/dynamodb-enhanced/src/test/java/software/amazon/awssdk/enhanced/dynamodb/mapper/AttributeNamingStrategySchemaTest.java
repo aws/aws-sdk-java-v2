@@ -182,29 +182,21 @@ class AttributeNamingStrategySchemaTest {
         assertThatThrownBy(() -> StaticTableSchema.builder(StaticCustomer.class)
                                                    .newItemSupplier(StaticCustomer::new)
                                                    .attributeNamingStrategy(strategy)
-                                                   .addAttribute(String.class, attribute -> attribute.name("___")
+                                                   .addAttribute(String.class, attribute -> attribute.name("")
                                                                                                     .getter(StaticCustomer::getId)
                                                                                                     .setter(StaticCustomer::setId))
                                                    .build())
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("___");
+            .hasMessageContaining("source name ''");
         assertThat(label).isNotBlank();
     }
 
     @ParameterizedTest
     @MethodSource("builtInOnly")
-    void staticTableSchema_whenResolvedNamesCollide_failsConstruction(String label, AttributeNamingStrategy strategy) {
+    void staticTableSchema_whenCustomerIdAndCustomer_idCollide_failsConstruction(String label,
+                                                                                AttributeNamingStrategy strategy) {
         String resolved = strategy.transform("customerId");
-        assertThatThrownBy(() -> StaticTableSchema.builder(StaticCustomer.class)
-                                                   .newItemSupplier(StaticCustomer::new)
-                                                   .attributeNamingStrategy(strategy)
-                                                   .addAttribute(String.class, attribute -> attribute.name("customerId")
-                                                                                                    .getter(StaticCustomer::getCustomerId)
-                                                                                                    .setter(StaticCustomer::setCustomerId))
-                                                   .addAttribute(String.class, attribute -> attribute.name("customer_id")
-                                                                                                    .getter(StaticCustomer::getCustomerCode)
-                                                                                                    .setter(StaticCustomer::setCustomerCode))
-                                                   .build())
+        assertThatThrownBy(() -> collidingCustomerSchema(strategy))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining(resolved);
         assertThat(label).isNotBlank();
@@ -446,7 +438,7 @@ class AttributeNamingStrategySchemaTest {
     }
 
     @Test
-    void staticTableSchema_whenUpperCamelTransformsA_B_keepsFirstResult() {
+    void staticTableSchema_whenUpperCamelTransformsA_B_storesAB() {
         TableSchema<StaticCustomer> schema = StaticTableSchema.builder(StaticCustomer.class)
                                                               .newItemSupplier(StaticCustomer::new)
                                                               .attributeNamingStrategy(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE)
@@ -533,6 +525,22 @@ class AttributeNamingStrategySchemaTest {
                                                                            .build()))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("customer_id");
+    }
+
+    /**
+     * Returns a static schema whose source names are {@code customerId} and {@code customer_id}.
+     */
+    private static TableSchema<StaticCustomer> collidingCustomerSchema(AttributeNamingStrategy strategy) {
+        return StaticTableSchema.builder(StaticCustomer.class)
+                                .newItemSupplier(StaticCustomer::new)
+                                .attributeNamingStrategy(strategy)
+                                .addAttribute(String.class, attribute -> attribute.name("customerId")
+                                                                                 .getter(StaticCustomer::getCustomerId)
+                                                                                 .setter(StaticCustomer::setCustomerId))
+                                .addAttribute(String.class, attribute -> attribute.name("customer_id")
+                                                                                 .getter(StaticCustomer::getCustomerCode)
+                                                                                 .setter(StaticCustomer::setCustomerCode))
+                                .build();
     }
 
     /**

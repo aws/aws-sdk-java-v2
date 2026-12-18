@@ -21,12 +21,12 @@ import java.util.List;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 
 /**
- * Splits a source name with ASCII letters, digits, and a fixed separator set.
+ * Splits a source name with ASCII letters, digits, and three separators.
  *
  * <p>
  * {@code A} through {@code Z} and {@code a} through {@code z} are letters. {@code 0} through {@code 9} are digits.
- * {@code _}, {@code -}, {@code .}, space, tab, and newline separate words. A character outside that set is copied
- * and does not start a word. Case conversion uses those ASCII ranges on every JDK.
+ * Underscore, hyphen, and dot end the current word and are not copied. Every other character is copied and does not
+ * start a word. Case conversion uses those ASCII ranges on every JDK.
  */
 @SdkInternalApi
 public final class AsciiAttributeWords {
@@ -98,6 +98,10 @@ public final class AsciiAttributeWords {
         return toUpper(first) + word.substring(1);
     }
 
+    private static boolean isSeparator(char character) {
+        return character == '_' || character == '-' || character == '.';
+    }
+
     private static boolean startsNewWord(char previous, char current, String sourceName, int index) {
         if (isLower(previous) && isUpper(current)) {
             return true;
@@ -109,15 +113,6 @@ public final class AsciiAttributeWords {
                && isUpper(current)
                && index + 1 < sourceName.length()
                && isLower(sourceName.charAt(index + 1));
-    }
-
-    private static boolean isSeparator(char character) {
-        return character == '_'
-               || character == '-'
-               || character == '.'
-               || character == ' '
-               || character == '\t'
-               || character == '\n';
     }
 
     private static boolean isUpper(char character) {

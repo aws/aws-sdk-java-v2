@@ -37,14 +37,14 @@ public final class BuiltInAttributeNamingStrategy {
     public static final AttributeNamingStrategy UPPER_SNAKE_CASE = UpperSnakeCaseAttributeNamingStrategy.create();
 
     /**
-     * Capitalizes every word after the first and joins the words without a separator. {@code customer_id} is stored as
-     * {@code customerId}.
+     * Capitalizes every word after the first and joins the words without a separator. {@code HTTPRequest} is stored as
+     * {@code httpRequest}. {@code customer_id} is stored as {@code customerId}.
      */
     public static final AttributeNamingStrategy LOWER_CAMEL_CASE = LowerCamelCaseAttributeNamingStrategy.create();
 
     /**
-     * Capitalizes every word and joins the words without a separator. {@code customer_id} is stored as
-     * {@code CustomerId}.
+     * Capitalizes every word and joins the words without a separator. {@code HTTPRequest} is stored as
+     * {@code HttpRequest}. {@code customer_id} is stored as {@code CustomerId}.
      */
     public static final AttributeNamingStrategy UPPER_CAMEL_CASE = UpperCamelCaseAttributeNamingStrategy.create();
 

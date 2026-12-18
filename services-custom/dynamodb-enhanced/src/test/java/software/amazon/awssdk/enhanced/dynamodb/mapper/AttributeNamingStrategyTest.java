@@ -91,7 +91,7 @@ class AttributeNamingStrategyTest {
     }
 
     @Test
-    void transform_whenUpperCamelAppliedTwice_changesAb() {
+    void transform_whenUpperCamel_storesAbForA_BAndAbForAB() {
         assertThat(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE.transform("A_B")).isEqualTo("AB");
         assertThat(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE.transform("AB")).isEqualTo("Ab");
     }
@@ -116,9 +116,27 @@ class AttributeNamingStrategyTest {
     }
 
     @Test
-    void transform_whenLowerSnakeAndRepeatedOrTrailingSeparator_joinsTheWords() {
+    void transform_whenLowerSnakeAndRepeatedOrTrailingUnderscore_storesHttpRequest() {
         assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform("Http__Request")).isEqualTo("http_request");
         assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform("HttpRequest_")).isEqualTo("http_request");
+    }
+
+    @Test
+    void transform_whenSourceIsSpaceOrTab_keepsThoseCharacters() {
+        String[] sources = {"   ", "\t"};
+        for (String source : sources) {
+            for (AttributeNamingStrategy strategy : AttributeNamingCases.bothPublicTypes()) {
+                assertThat(strategy.transform(source)).isEqualTo(source);
+            }
+        }
+    }
+
+    @Test
+    void transform_whenSourceIsSpacesAroundADot_removesTheDot() {
+        assertThat(BuiltInAttributeNamingStrategy.LOWER_SNAKE_CASE.transform(" . ")).isEqualTo(" _ ");
+        assertThat(BuiltInAttributeNamingStrategy.UPPER_SNAKE_CASE.transform(" . ")).isEqualTo(" _ ");
+        assertThat(BuiltInAttributeNamingStrategy.LOWER_CAMEL_CASE.transform(" . ")).isEqualTo("  ");
+        assertThat(BuiltInAttributeNamingStrategy.UPPER_CAMEL_CASE.transform(" . ")).isEqualTo("  ");
     }
 
     @Test

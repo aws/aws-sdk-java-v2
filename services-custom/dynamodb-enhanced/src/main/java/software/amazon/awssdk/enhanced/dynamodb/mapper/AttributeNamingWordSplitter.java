@@ -24,17 +24,17 @@ import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.AsciiAttributeWo
  * Splits a source name into lowercase words using the built-in boundaries.
  *
  * <p>
- * {@code _}, {@code -}, {@code .}, space, tab, and newline separate words. A lowercase ASCII letter or a digit
- * followed by an uppercase ASCII letter starts a word. Two uppercase ASCII letters followed by a lowercase ASCII
- * letter start a word before the second uppercase letter. Digits stay with the preceding word. A character outside
- * that set is copied and does not start a word.
+ * A lowercase ASCII letter or a digit followed by an uppercase ASCII letter starts a word. Two uppercase ASCII
+ * letters followed by a lowercase ASCII letter start a word before the second uppercase letter. Digits stay with
+ * the preceding word unless a separator divides them. Underscore, hyphen, and dot end the current word and are not
+ * copied. Every other character is copied and does not start a word.
  *
  * <p>
  * The four case classes call {@link #split(String)}. A custom strategy may call it, or skip it and define its own.
  *
  * <p>
  * A null source throws {@link NullPointerException}. An empty name throws {@link IllegalArgumentException}.
- * A name that contains only separators, such as {@code "___"}, throws the same exception.
+ * A source made only of those separators, such as {@code "___"}, fails. A space is a word.
  */
 @SdkPublicApi
 @ThreadSafe

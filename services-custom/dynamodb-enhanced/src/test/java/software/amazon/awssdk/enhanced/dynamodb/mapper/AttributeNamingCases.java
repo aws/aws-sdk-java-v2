@@ -70,11 +70,11 @@ public final class AttributeNamingCases {
         "http_request",
         "http_request",
         "http_request2",
-        "http_request",
-        "http_request",
-        "http_request",
-        "http_request",
-        "http_request"
+        " http_request",
+        "http request",
+        "http request",
+        "http request",
+        " http request"
     };
 
     static final String[] UPPER_SNAKE = {
@@ -95,11 +95,11 @@ public final class AttributeNamingCases {
         "HTTP_REQUEST",
         "HTTP_REQUEST",
         "HTTP_REQUEST2",
-        "HTTP_REQUEST",
-        "HTTP_REQUEST",
-        "HTTP_REQUEST",
-        "HTTP_REQUEST",
-        "HTTP_REQUEST"
+        " HTTP_REQUEST",
+        "HTTP REQUEST",
+        "HTTP REQUEST",
+        "HTTP REQUEST",
+        " HTTP REQUEST"
     };
 
     static final String[] LOWER_CAMEL = {
@@ -120,11 +120,11 @@ public final class AttributeNamingCases {
         "httpRequest",
         "httpRequest",
         "httpRequest2",
-        "httpRequest",
-        "httpRequest",
-        "httpRequest",
-        "httpRequest",
-        "httpRequest"
+        " httpRequest",
+        "http request",
+        "http request",
+        "http request",
+        " http request"
     };
 
     static final String[] UPPER_CAMEL = {
@@ -145,11 +145,11 @@ public final class AttributeNamingCases {
         "HttpRequest",
         "HttpRequest",
         "HttpRequest2",
-        "HttpRequest",
-        "HttpRequest",
-        "HttpRequest",
-        "HttpRequest",
-        "HttpRequest"
+        " httpRequest",
+        "Http request",
+        "Http request",
+        "Http request",
+        " http request"
     };
 
     private static final AttributeNamingStrategy CUSTOM = String::toLowerCase;
@@ -172,7 +172,7 @@ public final class AttributeNamingCases {
      * Returns source names that contain no word.
      */
     static Stream<String> rejectedSources() {
-        return Stream.of("___", "---", "...", "   ", "", "\t", " . ");
+        return Stream.of("", "___", "---", "...");
     }
 
     /**
