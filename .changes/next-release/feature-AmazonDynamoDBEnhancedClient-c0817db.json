@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon DynamoDB Enhanced Client",
+    "contributor": "",
+    "description": "Adding attribute naming strategy feature for DynamoDB Enhanced Client."
+}
