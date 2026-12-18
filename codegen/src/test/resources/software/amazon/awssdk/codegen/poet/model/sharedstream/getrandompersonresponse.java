@@ -107,7 +107,13 @@ public class GetRandomPersonResponse extends SharedEventStreamResponse implement
             return false;
         }
         GetRandomPersonResponse other = (GetRandomPersonResponse) obj;
-        return Objects.equals(name(), other.name()) && Objects.equals(birthday(), other.birthday());
+        if (!Objects.equals(name(), other.name())) {
+            return false;
+        }
+        if (!Objects.equals(birthday(), other.birthday())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -116,7 +122,10 @@ public class GetRandomPersonResponse extends SharedEventStreamResponse implement
      */
     @Override
     public final String toString() {
-        return ToString.builder("GetRandomPersonResponse").add("Name", name()).add("Birthday", birthday()).build();
+        ToString toStringBuilder = ToString.builder("GetRandomPersonResponse");
+        toStringBuilder.add("Name", name());
+        toStringBuilder.add("Birthday", birthday());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

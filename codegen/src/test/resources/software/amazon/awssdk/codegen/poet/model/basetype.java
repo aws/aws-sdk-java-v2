@@ -114,8 +114,16 @@ public final class BaseType implements SdkPojo, Serializable, ToCopyableBuilder<
             return false;
         }
         BaseType other = (BaseType) obj;
-        return Objects.equals(baseMember(), other.baseMember()) && Objects.equals(customShape1(), other.customShape1())
-               && Objects.equals(customShape2(), other.customShape2());
+        if (!Objects.equals(baseMember(), other.baseMember())) {
+            return false;
+        }
+        if (!Objects.equals(customShape1(), other.customShape1())) {
+            return false;
+        }
+        if (!Objects.equals(customShape2(), other.customShape2())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -124,8 +132,11 @@ public final class BaseType implements SdkPojo, Serializable, ToCopyableBuilder<
      */
     @Override
     public final String toString() {
-        return ToString.builder("BaseType").add("BaseMember", baseMember()).add("CustomShape1", customShape1())
-                       .add("CustomShape2", customShape2()).build();
+        ToString toStringBuilder = ToString.builder("BaseType");
+        toStringBuilder.add("BaseMember", baseMember());
+        toStringBuilder.add("CustomShape1", customShape1());
+        toStringBuilder.add("CustomShape2", customShape2());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

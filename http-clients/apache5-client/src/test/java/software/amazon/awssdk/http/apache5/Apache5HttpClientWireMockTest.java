@@ -169,7 +169,7 @@ public class Apache5HttpClientWireMockTest extends SdkHttpClientTestSuite {
 
     @Test(expected = UnknownHostException.class)
     public void overrideDnsResolver_WithUnknownHost_throwsException() throws Exception {
-        overrideDnsResolver("sad.local.host");
+        overrideDnsResolver("sad.invalid");
     }
 
     @Test

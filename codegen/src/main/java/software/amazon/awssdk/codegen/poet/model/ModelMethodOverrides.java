@@ -23,7 +23,6 @@ import java.util.Objects;
 import javax.lang.model.element.Modifier;
 import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
-import software.amazon.awssdk.codegen.poet.PoetCollectors;
 import software.amazon.awssdk.codegen.poet.PoetExtension;
 import software.amazon.awssdk.utils.ToString;
 
@@ -31,6 +30,8 @@ import software.amazon.awssdk.utils.ToString;
  * Creates the method specs for common method overrides for service models.
  */
 public class ModelMethodOverrides {
+    private static final String SENSITIVE_DATA_REDACTED = "*** Sensitive Data Redacted ***";
+
     private final ClassName className;
     private final PoetExtension poetExtensions;
 
@@ -63,27 +64,26 @@ public class ModelMethodOverrides {
         }
 
         List<MemberModel> memberModels = shapeModel.getNonStreamingMembers();
-        CodeBlock.Builder memberEqualsStmt = CodeBlock.builder();
-        if (memberModels.isEmpty()) {
-            memberEqualsStmt.addStatement("return true");
-        } else {
-            memberEqualsStmt.add("return ");
-            memberEqualsStmt.add(memberModels.stream().map(m -> {
-                String getterName = m.getFluentGetterMethodName();
+        addMemberEqualsStatements(methodBuilder, memberModels);
+        return methodBuilder.build();
+    }
 
-                CodeBlock.Builder result = CodeBlock.builder();
-                if (m.getAutoConstructClassIfExists().isPresent()) {
-                    String existenceCheckMethodName = m.getExistenceCheckMethodName();
-                    result.add("$1N() == other.$1N() && ", existenceCheckMethodName);
-                }
+    private void addMemberEqualsStatements(MethodSpec.Builder methodBuilder, List<MemberModel> memberModels) {
+        memberModels.forEach(m -> {
+            String getterName = m.getFluentGetterMethodName();
 
-                return result.add("$T.equals($N(), other.$N())", Objects.class, getterName, getterName)
-                             .build();
-            }).collect(PoetCollectors.toDelimitedCodeBlock("&&")));
-            memberEqualsStmt.add(";");
-        }
+            if (m.getAutoConstructClassIfExists().isPresent()) {
+                String existenceCheckMethodName = m.getExistenceCheckMethodName();
+                methodBuilder.beginControlFlow("if ($1N() != other.$1N())", existenceCheckMethodName)
+                             .addStatement("return false")
+                             .endControlFlow();
+            }
 
-        return methodBuilder.addCode(memberEqualsStmt.build()).build();
+            methodBuilder.beginControlFlow("if (!$T.equals($N(), other.$N()))", Objects.class, getterName, getterName)
+                         .addStatement("return false")
+                         .endControlFlow();
+        });
+        methodBuilder.addStatement("return true");
     }
 
     public MethodSpec equalsMethod(ShapeModel shapeModel) {
@@ -116,12 +116,18 @@ public class ModelMethodOverrides {
                                                       .addModifiers(Modifier.PUBLIC)
                                                       .addJavadoc(javadoc);
 
-        toStringMethod.addCode("return $T.builder($S)", ToString.class, shapeModel.getShapeName());
-        shapeModel.getNonStreamingMembers()
-                  .forEach(m -> toStringMethod.addCode(".add($S, ", m.getName())
-                                              .addCode(toStringValue(m))
-                                              .addCode(")"));
-        toStringMethod.addCode(".build();");
+        if (shapeModel.isSensitive()) {
+            return toStringMethod.addStatement("return $S", shapeModel.getShapeName() + "(" + SENSITIVE_DATA_REDACTED + ")")
+                                 .build();
+        }
+
+        List<MemberModel> memberModels = shapeModel.getNonStreamingMembers();
+        toStringMethod.addStatement("$T toStringBuilder = $T.builder($S)",
+                                    ToString.class, ToString.class, shapeModel.getShapeName());
+        memberModels.forEach(m -> toStringMethod.addCode("toStringBuilder.add($S, ", m.getName())
+                                                         .addCode(toStringValue(m))
+                                                         .addCode(");\n"));
+        toStringMethod.addStatement("return toStringBuilder.build()");
 
         return toStringMethod.build();
     }
@@ -130,7 +136,7 @@ public class ModelMethodOverrides {
         if (member.isSensitive()) {
             return CodeBlock.of("$L() == null ? null : $S",
                                 member.getFluentGetterMethodName(),
-                                "*** Sensitive Data Redacted ***");
+                                SENSITIVE_DATA_REDACTED);
         }
 
         if (member.getAutoConstructClassIfExists().isPresent()) {

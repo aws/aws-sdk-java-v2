@@ -275,12 +275,25 @@ public final class NestedContainersResponse extends JsonProtocolTestsResponse im
             return false;
         }
         NestedContainersResponse other = (NestedContainersResponse) obj;
-        return hasListOfListOfStrings() == other.hasListOfListOfStrings()
-               && Objects.equals(listOfListOfStrings(), other.listOfListOfStrings())
-               && hasListOfListOfListOfStrings() == other.hasListOfListOfListOfStrings()
-               && Objects.equals(listOfListOfListOfStrings(), other.listOfListOfListOfStrings())
-               && hasMapOfStringToListOfListOfStrings() == other.hasMapOfStringToListOfListOfStrings()
-               && Objects.equals(mapOfStringToListOfListOfStrings(), other.mapOfStringToListOfListOfStrings());
+        if (hasListOfListOfStrings() != other.hasListOfListOfStrings()) {
+            return false;
+        }
+        if (!Objects.equals(listOfListOfStrings(), other.listOfListOfStrings())) {
+            return false;
+        }
+        if (hasListOfListOfListOfStrings() != other.hasListOfListOfListOfStrings()) {
+            return false;
+        }
+        if (!Objects.equals(listOfListOfListOfStrings(), other.listOfListOfListOfStrings())) {
+            return false;
+        }
+        if (hasMapOfStringToListOfListOfStrings() != other.hasMapOfStringToListOfListOfStrings()) {
+            return false;
+        }
+        if (!Objects.equals(mapOfStringToListOfListOfStrings(), other.mapOfStringToListOfListOfStrings())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -289,12 +302,11 @@ public final class NestedContainersResponse extends JsonProtocolTestsResponse im
      */
     @Override
     public final String toString() {
-        return ToString
-            .builder("NestedContainersResponse")
-            .add("ListOfListOfStrings", hasListOfListOfStrings() ? listOfListOfStrings() : null)
-            .add("ListOfListOfListOfStrings", hasListOfListOfListOfStrings() ? listOfListOfListOfStrings() : null)
-            .add("MapOfStringToListOfListOfStrings",
-                 hasMapOfStringToListOfListOfStrings() ? mapOfStringToListOfListOfStrings() : null).build();
+        ToString toStringBuilder = ToString.builder("NestedContainersResponse");
+        toStringBuilder.add("ListOfListOfStrings", hasListOfListOfStrings() ? listOfListOfStrings() : null);
+        toStringBuilder.add("ListOfListOfListOfStrings", hasListOfListOfListOfStrings() ? listOfListOfListOfStrings() : null);
+        toStringBuilder.add("MapOfStringToListOfListOfStrings", hasMapOfStringToListOfListOfStrings() ? mapOfStringToListOfListOfStrings() : null);
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

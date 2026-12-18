@@ -8351,6 +8351,7 @@
           "me-south-1" : { },
           "mx-central-1" : { },
           "sa-east-1" : { },
+          "sa-west-1" : { },
           "us-east-1" : {
             "variants" : [ {
               "hostname" : "drs-fips.us-east-1.amazonaws.com",
@@ -12108,6 +12109,7 @@
           "me-south-1" : { },
           "mx-central-1" : { },
           "sa-east-1" : { },
+          "sa-west-1" : { },
           "us-east-1" : { },
           "us-east-2" : { },
           "us-west-1" : { },
@@ -17878,6 +17880,7 @@
             },
             "hostname" : "oidc.sa-east-1.amazonaws.com"
           },
+          "sa-west-1" : { },
           "us-east-1" : {
             "credentialScope" : {
               "region" : "us-east-1"
@@ -18956,6 +18959,7 @@
             },
             "hostname" : "portal.sso.sa-east-1.amazonaws.com"
           },
+          "sa-west-1" : { },
           "us-east-1" : {
             "credentialScope" : {
               "region" : "us-east-1"
@@ -25867,6 +25871,7 @@
           "me-south-1" : { },
           "mx-central-1" : { },
           "sa-east-1" : { },
+          "sa-west-1" : { },
           "us-east-1" : { },
           "us-east-2" : { },
           "us-west-1" : { },
@@ -30678,6 +30683,12 @@
           "cn-northwest-1" : { }
         }
       },
+      "ssm-quicksetup" : {
+        "endpoints" : {
+          "cn-north-1" : { },
+          "cn-northwest-1" : { }
+        }
+      },
       "sso" : {
         "endpoints" : {
           "cn-north-1" : { },
@@ -31045,6 +31056,12 @@
               "tags" : [ "fips" ]
             } ]
           }
+        }
+      },
+      "airflow" : {
+        "endpoints" : {
+          "us-gov-east-1" : { },
+          "us-gov-west-1" : { }
         }
       },
       "aoss" : {
@@ -38302,7 +38319,8 @@
       },
       "guardduty" : {
         "endpoints" : {
-          "us-isob-east-1" : { }
+          "us-isob-east-1" : { },
+          "us-isob-west-1" : { }
         }
       },
       "health" : {
@@ -40471,6 +40489,11 @@
         }
       },
       "codepipeline" : {
+        "endpoints" : {
+          "eusc-de-east-1" : { }
+        }
+      },
+      "codestar-connections" : {
         "endpoints" : {
           "eusc-de-east-1" : { }
         }

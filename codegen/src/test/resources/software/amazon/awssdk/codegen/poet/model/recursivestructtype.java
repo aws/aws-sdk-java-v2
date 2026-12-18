@@ -213,9 +213,25 @@ public final class RecursiveStructType implements SdkPojo, Serializable,
             return false;
         }
         RecursiveStructType other = (RecursiveStructType) obj;
-        return Objects.equals(noRecurse(), other.noRecurse()) && Objects.equals(recursiveStruct(), other.recursiveStruct())
-               && hasRecursiveList() == other.hasRecursiveList() && Objects.equals(recursiveList(), other.recursiveList())
-               && hasRecursiveMap() == other.hasRecursiveMap() && Objects.equals(recursiveMap(), other.recursiveMap());
+        if (!Objects.equals(noRecurse(), other.noRecurse())) {
+            return false;
+        }
+        if (!Objects.equals(recursiveStruct(), other.recursiveStruct())) {
+            return false;
+        }
+        if (hasRecursiveList() != other.hasRecursiveList()) {
+            return false;
+        }
+        if (!Objects.equals(recursiveList(), other.recursiveList())) {
+            return false;
+        }
+        if (hasRecursiveMap() != other.hasRecursiveMap()) {
+            return false;
+        }
+        if (!Objects.equals(recursiveMap(), other.recursiveMap())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -224,9 +240,12 @@ public final class RecursiveStructType implements SdkPojo, Serializable,
      */
     @Override
     public final String toString() {
-        return ToString.builder("RecursiveStructType").add("NoRecurse", noRecurse()).add("RecursiveStruct", recursiveStruct())
-                       .add("RecursiveList", hasRecursiveList() ? recursiveList() : null)
-                       .add("RecursiveMap", hasRecursiveMap() ? recursiveMap() : null).build();
+        ToString toStringBuilder = ToString.builder("RecursiveStructType");
+        toStringBuilder.add("NoRecurse", noRecurse());
+        toStringBuilder.add("RecursiveStruct", recursiveStruct());
+        toStringBuilder.add("RecursiveList", hasRecursiveList() ? recursiveList() : null);
+        toStringBuilder.add("RecursiveMap", hasRecursiveMap() ? recursiveMap() : null);
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {
