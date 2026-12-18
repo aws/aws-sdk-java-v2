@@ -21,6 +21,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 
+import static org.mockito.Mockito.when;
+
 import java.util.Arrays;
 import org.junit.Before;
 import org.junit.Test;
@@ -33,6 +35,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.extensions.VersionedRecordExtension;
 import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.ChainExtension;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableMetadata;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -61,6 +64,8 @@ public class DefaultDynamoDbEnhancedClientTest {
 
     @Test
     public void table() {
+        when(mockTableSchema.tableMetadata()).thenReturn(StaticTableMetadata.builder().build());
+
         DefaultDynamoDbTable<Object> mappedTable = dynamoDbEnhancedClient.table("table-name", mockTableSchema);
 
         assertThat(mappedTable.dynamoDbClient(), is(mockDynamoDbClient));
