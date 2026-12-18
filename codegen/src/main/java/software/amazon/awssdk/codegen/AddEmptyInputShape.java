@@ -37,10 +37,12 @@ final class AddEmptyInputShape implements IntermediateModelShapeProcessor {
 
     private final ServiceModel serviceModel;
     private final NamingStrategy namingStrategy;
+    private final IntermediateModelBuilder builder;
 
     AddEmptyInputShape(IntermediateModelBuilder builder) {
         this.serviceModel = builder.getService();
         this.namingStrategy = builder.getNamingStrategy();
+        this.builder = builder;
     }
 
     @Override
@@ -62,6 +64,8 @@ final class AddEmptyInputShape implements IntermediateModelShapeProcessor {
             Input input = operation.getInput();
             if (input == null) {
                 String inputShape = namingStrategy.getRequestClassName(operationName);
+                builder.getShapeNameCollisionChecker().claim(inputShape,
+                                                             ShapeNameCollisionChecker.Source.emptyRequest(operationName));
                 OperationModel operationModel = javaOperationMap.get(operationName);
 
                 operationModel.setInput(new VariableModel(unCapitalize(inputShape), inputShape));

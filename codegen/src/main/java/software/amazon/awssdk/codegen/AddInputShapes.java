@@ -56,6 +56,9 @@ final class AddInputShapes extends AddShapes implements IntermediateModelShapePr
 
                 String javaRequestShapeName = getNamingStrategy()
                         .getRequestClassName(operationName);
+                getShapeNameCollisionChecker().claim(javaRequestShapeName,
+                                                     ShapeNameCollisionChecker.Source.request(operationName,
+                                                                                              input.getShape()));
 
                 ShapeModel inputShape = generateInputShapeModel(operation, javaRequestShapeName);
 
