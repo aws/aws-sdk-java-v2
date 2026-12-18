@@ -322,12 +322,12 @@ public class DeleteItemEnhancedRequestTest {
     }
 
     @Test
-    public void returnValues_withNullEnum_remainsUnset() {
+    public void returnValues_withNullEnum_usesDefault() {
         DeleteItemEnhancedRequest request = DeleteItemEnhancedRequest.builder()
                                                                      .returnValues((ReturnValue) null)
                                                                      .build();
 
-        assertThat(request.returnValues(), is(nullValue()));
-        assertThat(request.returnValuesAsString(), is(nullValue()));
+        assertThat(request.returnValues(), is(ReturnValue.ALL_OLD));
+        assertThat(request.returnValuesAsString(), is(ReturnValue.ALL_OLD.toString()));
     }
 }

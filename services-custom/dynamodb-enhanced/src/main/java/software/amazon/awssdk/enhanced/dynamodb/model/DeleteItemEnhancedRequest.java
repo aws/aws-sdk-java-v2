@@ -262,12 +262,15 @@ public final class DeleteItemEnhancedRequest {
          * <p>DynamoDB supports {@link ReturnValue#NONE} and {@link ReturnValue#ALL_OLD} for delete operations. If this is
          * not configured, the enhanced client uses {@link ReturnValue#ALL_OLD}.
          *
-         * @param returnValues The return values setting.
+         * <p>This setting applies only to {@code deleteItem} and {@code deleteItemWithResponse} operations. It is ignored
+         * when this request is used with {@link WriteBatch}.
+         *
+         * @param returnValues The return values setting. If null, {@link ReturnValue#ALL_OLD} is used.
          * @return A builder of this type.
          * @see DeleteItemRequest.Builder#returnValues(ReturnValue)
          */
         public Builder returnValues(ReturnValue returnValues) {
-            this.returnValues = returnValues == null ? null : returnValues.toString();
+            this.returnValues = returnValues == null ? ReturnValue.ALL_OLD.toString() : returnValues.toString();
             return this;
         }
 
@@ -275,6 +278,9 @@ public final class DeleteItemEnhancedRequest {
          * Sets which item attributes DynamoDB returns after deletion.
          *
          * <p>If this is not configured, the enhanced client uses {@link ReturnValue#ALL_OLD}.
+         *
+         * <p>This setting applies only to {@code deleteItem} and {@code deleteItemWithResponse} operations. It is ignored
+         * when this request is used with {@link WriteBatch}.
          *
          * @param returnValues The return values setting.
          * @return A builder of this type.

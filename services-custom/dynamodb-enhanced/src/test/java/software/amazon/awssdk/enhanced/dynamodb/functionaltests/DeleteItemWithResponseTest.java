@@ -16,19 +16,26 @@
 package software.amazon.awssdk.enhanced.dynamodb.functionaltests;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
+import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.model.DeleteItemEnhancedResponse;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.DeleteTableRequest;
+import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.ReturnValue;
 
@@ -36,6 +43,7 @@ public class DeleteItemWithResponseTest extends LocalDynamoDbSyncTestBase {
     private static class Record {
         private Integer id;
         private String stringAttr1;
+        private Map<String, String> mapAttr;
 
         private Integer getId() {
             return id;
@@ -55,6 +63,15 @@ public class DeleteItemWithResponseTest extends LocalDynamoDbSyncTestBase {
             return this;
         }
 
+        private Map<String, String> getMapAttr() {
+            return mapAttr;
+        }
+
+        private Record setMapAttr(Map<String, String> mapAttr) {
+            this.mapAttr = mapAttr;
+            return this;
+        }
+
         @Override
         public boolean equals(Object o) {
             if (this == o) {
@@ -64,12 +81,14 @@ public class DeleteItemWithResponseTest extends LocalDynamoDbSyncTestBase {
                 return false;
             }
             Record record = (Record) o;
-            return Objects.equals(id, record.id) && Objects.equals(stringAttr1, record.stringAttr1);
+            return Objects.equals(id, record.id)
+                   && Objects.equals(stringAttr1, record.stringAttr1)
+                   && Objects.equals(mapAttr, record.mapAttr);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(id, stringAttr1);
+            return Objects.hash(id, stringAttr1, mapAttr);
         }
     }
 
@@ -83,6 +102,10 @@ public class DeleteItemWithResponseTest extends LocalDynamoDbSyncTestBase {
                          .addAttribute(String.class, a -> a.name("stringAttr1")
                                                            .getter(Record::getStringAttr1)
                                                            .setter(Record::setStringAttr1))
+                         .addAttribute(EnhancedType.mapOf(String.class, String.class),
+                                       a -> a.name("mapAttr")
+                                             .getter(Record::getMapAttr)
+                                             .setter(Record::setMapAttr))
                          .build();
 
     private DynamoDbEnhancedClient enhancedClient;
@@ -154,5 +177,40 @@ public class DeleteItemWithResponseTest extends LocalDynamoDbSyncTestBase {
 
         assertThat(response.attributes()).isNull();
         assertThat(mappedTable1.getItem(r -> r.key(k -> k.partitionValue(22)))).isNull();
+    }
+
+    @Test
+    public void deleteItem_withIncompatibleAttributeAndDefaultReturnValues_shouldDeleteAndThrowMappingException() {
+        int id = 31;
+        putItemWithIncompatibleAttribute(id);
+
+        assertThatThrownBy(() -> mappedTable1.deleteItem(r -> r.key(k -> k.partitionValue(id))))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("MapAttributeConverter cannot convert an attribute of type B");
+
+        assertThat(mappedTable1.getItem(r -> r.key(k -> k.partitionValue(id)))).isNull();
+    }
+
+    @Test
+    public void deleteItem_withIncompatibleAttributeAndReturnValuesNone_shouldDeleteWithoutMapping() {
+        int id = 32;
+        putItemWithIncompatibleAttribute(id);
+
+        Record deleted = mappedTable1.deleteItem(r -> r.key(k -> k.partitionValue(id))
+                                                       .returnValues(ReturnValue.NONE));
+
+        assertThat(deleted).isNull();
+        assertThat(mappedTable1.getItem(r -> r.key(k -> k.partitionValue(id)))).isNull();
+    }
+
+    private void putItemWithIncompatibleAttribute(int id) {
+        Map<String, AttributeValue> item = new HashMap<>();
+        item.put("id_1", AttributeValue.builder().n(Integer.toString(id)).build());
+        item.put("mapAttr", AttributeValue.builder().b(SdkBytes.fromUtf8String("not-a-map")).build());
+
+        getDynamoDbClient().putItem(PutItemRequest.builder()
+                                                  .tableName(mappedTable1.tableName())
+                                                  .item(item)
+                                                  .build());
     }
 }
