@@ -64,7 +64,9 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  * (and an offset of 0 seconds will be returned).
  *
  * <p>
- * This serialization is lexicographically orderable when the year is not negative.
+ * The string form does not sort in chronological order when compared lexicographically, because 
+ * it includes the offset or zone, and the seconds are omitted when zero.
+ *
  * <p>
  * This can be created via {@link #create()}.
  */
