@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon SNS Message Manager",
+    "contributor": "",
+    "description": "Fixed SNS message certificate validation in the me-west-1 and sa-west-1 Regions."
+}
