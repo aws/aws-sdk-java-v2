@@ -116,7 +116,9 @@ public final class GetVerifiers {
     public static List<Read> reads(S3Server server, StoredObject object) {
         List<Read> reads = new ArrayList<>();
         for (CapturedRequest request : server.requestsMatching(S3RequestFilters.getObject())) {
-            reads.add(decode(request, object));
+            if (!readsNoBytes(request, object)) {
+                reads.add(decode(request, object));
+            }
         }
         return reads;
     }
@@ -193,6 +195,15 @@ public final class GetVerifiers {
         List<Read> reads = new ArrayList<>(byScope.values());
         reads.sort(Comparator.comparingInt(Read::offset));
         return reads;
+    }
+
+    private static boolean readsNoBytes(CapturedRequest request, StoredObject object) {
+        if (request.queryParameters().containsKey("partNumber")) {
+            int partNumber = Integer.parseInt(request.queryParameter("partNumber"));
+            return partNumber > object.partCount() && partNumber <= 10000;
+        }
+        return request.optionalHeader("Range").map(r -> GetMockResponders.unsatisfiable(r, object.size()))
+                .orElse(false);
     }
 
     private static Read decode(CapturedRequest request, StoredObject object) {

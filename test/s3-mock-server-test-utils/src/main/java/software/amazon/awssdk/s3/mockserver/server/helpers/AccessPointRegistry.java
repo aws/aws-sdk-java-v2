@@ -148,8 +148,10 @@ public final class AccessPointRegistry {
         if (accessPoint.region().equals(host.region()) && !global) {
             return null;
         }
-        boolean captured = host.style() == S3Host.Style.VIRTUAL_HOSTED && host.region() != null
-                && !global && !US_EAST_1.equals(accessPoint.region());
+        if (global && US_EAST_1.equals(accessPoint.region()) && host.style() == S3Host.Style.VIRTUAL_HOSTED) {
+            return null;
+        }
+        boolean captured = host.style() == S3Host.Style.VIRTUAL_HOSTED && host.region() != null && !global;
         if (!captured) {
             return notModelled(request, "the alias " + name + " of an access point in " + accessPoint.region()
                     + " addressed through host " + host.host());
@@ -163,10 +165,14 @@ public final class AccessPointRegistry {
                 .body("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>PermanentRedirect</Code>"
                         + "<Message>The bucket you are attempting to access must be addressed using the "
                         + "specified endpoint. Please send all future requests to this endpoint.</Message>"
-                        + "<Endpoint>" + accessPoint.alias() + ".s3-" + accessPoint.region()
-                        + ".amazonaws.com</Endpoint>"
+                        + "<Endpoint>" + accessPoint.alias() + redirectHostSuffix(accessPoint.region())
+                        + "</Endpoint>"
                         + "<Bucket>" + accessPoint.alias() + "</Bucket>" + REQUEST_ID + "</Error>")
                 .build();
+    }
+
+    private static String redirectHostSuffix(String region) {
+        return US_EAST_1.equals(region) ? GLOBAL_ENDPOINT_SUFFIX : ".s3-" + region + ".amazonaws.com";
     }
 
     public static String accessPointAddressedBy(Request request) {
