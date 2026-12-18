@@ -28,6 +28,7 @@ public enum ValidationErrorId {
     UNKNOWN_OPERATION("The model references an unknown operation."),
     INVALID_PAGINATOR_DEFINITION("The paginator definition references members that do not exist in the model."),
     INVALID_IDENTIFIER_NAME("The model contains an invalid or non-idiomatic name or identifier."),
+    SHAPE_NAME_COLLISION("Multiple shapes in the model map to the same Java class name."),
     SHARED_EVENTSTREAM_EVENT("Event shape shared between multiple EventStreams. "
                              + "Missing duplicateAndRenameSharedEvents customization.");
 
