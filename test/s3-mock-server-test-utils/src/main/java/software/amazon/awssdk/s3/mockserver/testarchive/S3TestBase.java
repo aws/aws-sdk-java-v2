@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
+import java.util.function.LongPredicate;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -530,6 +531,7 @@ public abstract class S3TestBase {
         attachSink(opened);
         Iteration current = new Iteration();
         iteration = current;
+        CallerFutures.activate(current.futures);
         java.util.Set<Thread> before = Thread.getAllStackTraces().keySet();
         Throwable failure = null;
         try {
@@ -537,7 +539,11 @@ public abstract class S3TestBase {
         } catch (Throwable t) {
             failure = t;
         }
-        finishIteration(current, before, failure);
+        try {
+            finishIteration(current, before, failure);
+        } finally {
+            CallerFutures.deactivate(current.futures);
+        }
     }
 
     private void finishIteration(Iteration current, java.util.Set<Thread> before, Throwable bodyFailure) {
@@ -614,7 +620,7 @@ public abstract class S3TestBase {
         server.exchanges().stream().filter(CapturedExchange::inFlight).forEach(wire::add);
         for (CapturedExchange e : wire) {
             mine.checked(Invariant.CLIENT_THREADS_END_AT_CLOSE);
-            if (e.startNanos() > closedNanos) {
+            if (sdkStartNanos(e) > closedNanos) {
                 mine.record(new Observation(Invariant.CLIENT_THREADS_END_AT_CLOSE, e.request().method() + " "
                         + e.request().path() + " started after the client was closed"));
             }
@@ -628,13 +634,26 @@ public abstract class S3TestBase {
         }
         for (CapturedExchange e : wire) {
             mine.checked(Invariant.NO_REQUEST_AFTER_THE_CALLER_FUTURE);
-            if (e.startNanos() > last.getAsLong() && e.startNanos() <= closedNanos
+            if (startsAfterTheOutcome(e, last.getAsLong(), closedNanos, current.futures::handedOverAfterTheOutcome)
                     && !S3RequestFilters.abortMultipartUpload().test(e.request())) {
                 mine.record(new Observation(Invariant.NO_REQUEST_AFTER_THE_CALLER_FUTURE, e.request().method() + " "
                         + e.request().path() + queryOf(e.request())
                         + " started after the last future the client returned completed" + handOver(e, last.getAsLong())));
             }
         }
+    }
+
+    static boolean startsAfterTheOutcome(CapturedExchange e, long completedNanos, long closedNanos,
+                                         LongPredicate handedOverAfterTheOutcome) {
+        long handed = e.handedOverNanos();
+        if (handed >= 0) {
+            return handed <= closedNanos && handedOverAfterTheOutcome.test(handed);
+        }
+        return e.startNanos() > completedNanos && e.startNanos() <= closedNanos;
+    }
+
+    static long sdkStartNanos(CapturedExchange e) {
+        return e.handedOverNanos() >= 0 ? e.handedOverNanos() : e.startNanos();
     }
 
     private static String queryOf(CapturedRequest request) {

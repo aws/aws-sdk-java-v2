@@ -45,6 +45,7 @@
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>http-client-spi</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>checksums</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>auth</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>software.amazon.awssdk</groupId><artifactId>profiles</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>apache-client</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>apache5-client</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>software.amazon.awssdk</groupId><artifactId>netty-nio-client</artifactId><version>${project.version}</version></dependency>
