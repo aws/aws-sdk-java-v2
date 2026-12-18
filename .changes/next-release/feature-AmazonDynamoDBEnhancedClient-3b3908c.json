@@ -1,0 +1,6 @@
+{
+  "type": "feature",
+  "category": "Amazon DynamoDB Enhanced Client",
+  "contributor": "",
+  "description": "Added support for `@DynamoDbUpdateBehavior` on fields in named nested objects when using `IgnoreNullsMode.SCALAR_ONLY`, preserving existing `WRITE_IF_NOT_EXISTS` values when those fields are updated individually and throwing `IllegalArgumentException` for empty map keys, names containing the reserved marker `_NESTED_ATTR_UPDATE_`, or flattened paths made ambiguous by that marker."
+}

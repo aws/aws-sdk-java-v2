@@ -52,15 +52,17 @@ public final class NestedRecordUtils {
      * nested hierarchy based on that path to locate the correct schema for the target attribute. Otherwise, it directly resolves
      * the list element type from the root schema using reflection.
      * <p>
-     * If the list element type is not annotated with {@code @DynamoDbBean} or {@code @DynamoDbImmutable} (e.g. when a custom
-     * converter handles serialization via {@code @DynamoDbConvertedBy}), this method returns {@code null} to indicate that no
-     * schema introspection is possible or necessary for that element type.
+     * For a top-level list, this method returns {@code null} if its element has no schema and is not annotated with
+     * {@code @DynamoDbBean} or {@code @DynamoDbImmutable}.
+     * <p>
+     * This method also returns {@code null} when an intermediate path segment has no schema or the schema does not support
+     * converter lookup. For a nested list with a converter that does not expose a schema, the converter handles its elements.
      *
      * @param rootSchema The root {@link TableSchema} representing the top-level entity.
      * @param key        The key representing the list attribute, either flat or nested (using a delimiter).
-     * @return The {@link TableSchema} representing the list element type, or {@code null} if the element type is not a
-     *         DynamoDB-annotated class.
-     * @throws IllegalArgumentException If no converter is found for the attribute or if the converter has no type parameters.
+     * @return The list element schema, or {@code null} when introspection is unavailable as described above.
+     * @throws IllegalArgumentException If a top-level list has no converter or type parameters, or a nested list's parent
+     *         supports converter lookup but has no converter for the final attribute.
      */
     public static TableSchema<?> getTableSchemaForListElement(TableSchema<?> rootSchema, String key) {
         return getTableSchemaForListElement(rootSchema, key, new HashMap<>());
@@ -119,14 +121,27 @@ public final class NestedRecordUtils {
         for (int i = 0; i < parts.length - 1; i++) {
             Optional<TableSchema<?>> nestedSchema =
                 getNestedSchemaCached(nestedSchemaCache, currentSchema, parts[i]);
-            if (nestedSchema.isPresent()) {
-                currentSchema = nestedSchema.get();
+            if (!nestedSchema.isPresent()) {
+                return null;
             }
+            currentSchema = nestedSchema.get();
         }
 
         String attributeName = parts[parts.length - 1];
-        return getNestedSchemaCached(nestedSchemaCache, currentSchema, attributeName)
-            .orElseThrow(() -> new IllegalArgumentException("Unable to resolve schema for list element at: " + key));
+        Optional<TableSchema<?>> listSchema = getNestedSchemaCached(nestedSchemaCache, currentSchema, attributeName);
+        if (listSchema.isPresent()) {
+            return listSchema.get();
+        }
+
+        // An empty schema lookup also covers mapped lists whose converter does not expose an element schema.
+        try {
+            if (currentSchema.converterForAttribute(attributeName) == null) {
+                throw new IllegalArgumentException("Unable to resolve schema for list element at: " + key);
+            }
+        } catch (UnsupportedOperationException e) {
+            return null;
+        }
+        return null;
     }
 
     /**
@@ -272,7 +287,7 @@ public final class NestedRecordUtils {
                 return false;
             }
             SchemaLookupKey that = (SchemaLookupKey) o;
-            return Objects.equals(parentSchema, that.parentSchema) && Objects.equals(attributeName, that.attributeName);
+            return parentSchema == that.parentSchema && Objects.equals(attributeName, that.attributeName);
         }
 
         @Override
