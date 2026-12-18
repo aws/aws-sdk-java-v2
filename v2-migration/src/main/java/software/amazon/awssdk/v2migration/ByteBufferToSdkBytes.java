@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.v2migration;
 
+import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isAssignableTo;
+
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -92,7 +94,7 @@ public class ByteBufferToSdkBytes extends Recipe {
                     return false;
                 }
 
-                boolean isByteBufferParam = javaType.isAssignableFrom(BYTE_BUFFER_PATTERN);
+                boolean isByteBufferParam = isAssignableTo(BYTE_BUFFER_PATTERN, javaType);
                 if (SdkTypeUtils.isV2ModelBuilder(declaringType) && isByteBufferParam) {
                     return true;
                 }
