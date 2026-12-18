@@ -1,6 +1,0 @@
-{
-    "type": "documentation",
-    "category": "AWS SDK for Java v2",
-    "contributor": "",
-    "description": "Added Javadoc explaining the `UNKNOWN_TO_SDK_VERSION` constant of generated enums."
-}

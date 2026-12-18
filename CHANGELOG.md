@@ -1,4 +1,32 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.4__ __2026-12-18__
+## __AWS CloudFormation__
+  - ### Features
+    - AWS CloudFormation ListStacks now returns AliasName in each StackSummary, so you can identify the alias associated with each stack directly from the list results.
+
+## __AWS IAM CODA__
+  - ### Features
+    - This release removes the optional Message and StatusReason members from AWS IAM CODA delegation operations and responses. It also removes ExpiresAt from capability grant responses. Use the delegation's ExpiresAt instead.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Documentations
+    - Added Javadoc explaining the `UNKNOWN_TO_SDK_VERSION` constant of generated enums.
+
+## __Amazon Polly__
+  - ### Features
+    - Added support for the new voices - Gergely (hu-HU), Kieran (en-GB), Lubomir (sk-SK), Maitane (eu-ES), Nick (en-GB), Sadie (en-GB), Spencer (en-GB) and Tereixa (gl-ES). They are available as a Generative voices only.
+
+## __Amazon SNS Message Manager__
+  - ### Bugfixes
+    - Fixed SNS message certificate validation in the me-west-1 and sa-west-1 Regions.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds ClusterConfig to ComputeSpec in CreateAIRecommendationJob, so recommendations can be benchmarked on an existing SageMaker HyperPod cluster.
+
 # __2.61.3__ __2026-12-17__
 ## __AWS CodeDeploy__
   - ### Features
