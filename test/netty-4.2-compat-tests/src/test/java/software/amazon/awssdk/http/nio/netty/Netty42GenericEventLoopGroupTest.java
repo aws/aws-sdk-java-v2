@@ -67,14 +67,13 @@ public class Netty42GenericEventLoopGroupTest {
     @BeforeEach
     void setUp() {
         group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
-        mockServer = new WireMockServer(wireMockConfig().bindAddress("localhost").dynamicPort());
-        mockServer.start();
-        mockServer.stubFor(get(urlPathEqualTo("/")).willReturn(aResponse().withStatus(200)));
     }
 
     @AfterEach
     void tearDown() throws InterruptedException {
-        mockServer.stop();
+        if (mockServer != null) {
+            mockServer.stop();
+        }
         assertThat(group.shutdownGracefully(0, 0, TimeUnit.SECONDS).await(5, TimeUnit.SECONDS)).isTrue();
     }
 
@@ -96,6 +95,7 @@ public class Netty42GenericEventLoopGroupTest {
 
     @Test
     void execute_withNioGenericGroup_completesRequest() throws Exception {
+        startMockServer();
         try (SdkAsyncHttpClient client = NettyNioAsyncHttpClient.builder()
                                                                 .eventLoopGroup(SdkEventLoopGroup.create(group))
                                                                 .build()) {
@@ -105,6 +105,7 @@ public class Netty42GenericEventLoopGroupTest {
 
     @Test
     void execute_withUndetectableIoHandlerAndExplicitFactories_usesSuppliedFactories() throws Exception {
+        startMockServer();
         EventLoopGroup customGroup =
             new MultiThreadIoEventLoopGroup(1, new ForwardingIoHandlerFactory(NioIoHandler.newFactory()));
         RecordingChannelFactory<Channel> socketChannelFactory = new RecordingChannelFactory<>(NioSocketChannel::new);
@@ -128,6 +129,12 @@ public class Netty42GenericEventLoopGroupTest {
         } finally {
             assertThat(customGroup.shutdownGracefully(0, 0, TimeUnit.SECONDS).await(5, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    private void startMockServer() {
+        mockServer = new WireMockServer(wireMockConfig().bindAddress("localhost").dynamicPort());
+        mockServer.start();
+        mockServer.stubFor(get(urlPathEqualTo("/")).willReturn(aResponse().withStatus(200)));
     }
 
     private int executeGet(SdkAsyncHttpClient client) throws Exception {

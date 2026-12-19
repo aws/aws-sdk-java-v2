@@ -34,12 +34,11 @@ import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.http.nio.netty.SdkEventLoopGroup;
 
 /**
- * Checks shared by the Netty 4.1 and Netty 4.2 native image entry points. Each check throws on failure so the native
- * executable exits non-zero.
+ * Provides assertions and lifecycle helpers for Netty native-image tests.
  */
-public final class NettyNativeImageFixture {
+public final class NettyNativeImageTestUtils {
 
-    private NettyNativeImageFixture() {
+    private NettyNativeImageTestUtils() {
     }
 
     public static void assertRegistersChannels(SdkEventLoopGroup sdkGroup, Class<?> socketType, Class<?> datagramType) {

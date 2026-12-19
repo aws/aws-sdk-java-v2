@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFactory;
 import io.netty.channel.EventLoopGroup;
+import io.netty.channel.IoHandler;
 import io.netty.channel.IoHandlerFactory;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.epoll.Epoll;
@@ -40,16 +41,19 @@ import io.netty.channel.socket.nio.NioSocketChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.http.nio.netty.internal.DelegatingEventLoopGroup;
 
 /**
- * Tests channel type resolution for Netty 4.2 native and delegated NIO event loop groups, plus explicit factory behavior
- * when the SDK cannot identify an IO handler.
+ * Tests channel resolution for Netty 4.2 NIO, epoll, kqueue, io_uring, and delegated event loop groups, plus explicit
+ * factory behavior for unknown handlers.
  */
 public class Netty42IoHandlerDetectionTest {
+
+    private static final String IO_URING_IO_HANDLER = "io.netty.channel.uring.IoUringIoHandler";
 
     private final List<EventLoopGroup> groups = new ArrayList<>();
 
@@ -78,6 +82,30 @@ public class Netty42IoHandlerDetectionTest {
 
         assertRegistersChannel(sdkGroup, sdkGroup.channelFactory(), KQueueSocketChannel.class);
         assertRegistersChannel(sdkGroup, sdkGroup.datagramChannelFactory(), KQueueDatagramChannel.class);
+    }
+
+    @Test
+    void create_withIoUringGenericGroup_resolvesIoUringChannelFactories() {
+        Assumptions.assumeTrue(canLoad(IO_URING_IO_HANDLER), "io_uring classes need Java 9 or later");
+        IoUringReportingGroup group = new IoUringReportingGroup();
+        groups.add(group);
+
+        SdkEventLoopGroup sdkGroup = SdkEventLoopGroup.create(group);
+
+        assertThat(sdkGroup.channelFactory()).hasToString("ReflectiveChannelFactory(IoUringSocketChannel.class)");
+        assertThat(sdkGroup.datagramChannelFactory()).hasToString("ReflectiveChannelFactory(IoUringDatagramChannel.class)");
+    }
+
+    @Test
+    void create_withNioGenericGroup_checksIoHandlerTypeOnce() {
+        CountingNioGroup group = new CountingNioGroup();
+        groups.add(group);
+
+        SdkEventLoopGroup sdkGroup = SdkEventLoopGroup.create(group);
+
+        assertThat(group.isIoTypeCalls).hasValue(1);
+        assertRegistersChannel(sdkGroup, sdkGroup.channelFactory(), NioSocketChannel.class);
+        assertRegistersChannel(sdkGroup, sdkGroup.datagramChannelFactory(), NioDatagramChannel.class);
     }
 
     @Test
@@ -135,5 +163,40 @@ public class Netty42IoHandlerDetectionTest {
         assertThat(channel).isInstanceOf(expectedType);
         sdkGroup.eventLoopGroup().register(channel).syncUninterruptibly();
         channel.close().syncUninterruptibly();
+    }
+
+    private static boolean canLoad(String className) {
+        try {
+            Class.forName(className);
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
+    // Runs NIO but reports the io_uring handler, so detection can be tested on hosts without io_uring.
+    private static final class IoUringReportingGroup extends MultiThreadIoEventLoopGroup {
+        private IoUringReportingGroup() {
+            super(1, NioIoHandler.newFactory());
+        }
+
+        @Override
+        public boolean isIoType(Class<? extends IoHandler> handlerType) {
+            return IO_URING_IO_HANDLER.equals(handlerType.getName());
+        }
+    }
+
+    private static final class CountingNioGroup extends MultiThreadIoEventLoopGroup {
+        private final AtomicInteger isIoTypeCalls = new AtomicInteger();
+
+        private CountingNioGroup() {
+            super(1, NioIoHandler.newFactory());
+        }
+
+        @Override
+        public boolean isIoType(Class<? extends IoHandler> handlerType) {
+            isIoTypeCalls.incrementAndGet();
+            return NioIoHandler.class.equals(handlerType);
+        }
     }
 }

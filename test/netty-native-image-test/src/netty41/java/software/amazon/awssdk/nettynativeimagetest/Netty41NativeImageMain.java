@@ -15,11 +15,11 @@
 
 package software.amazon.awssdk.nettynativeimagetest;
 
-import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageFixture.assertRegistersChannels;
-import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageFixture.assertRequestSucceeds;
-import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageFixture.assertUnknownEventLoopGroupRejected;
-import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageFixture.check;
-import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageFixture.shutdown;
+import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageTestUtils.assertRegistersChannels;
+import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageTestUtils.assertRequestSucceeds;
+import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageTestUtils.assertUnknownEventLoopGroupRejected;
+import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageTestUtils.check;
+import static software.amazon.awssdk.nettynativeimagetest.NettyNativeImageTestUtils.shutdown;
 
 import io.netty.channel.DefaultEventLoopGroup;
 import io.netty.channel.EventLoopGroup;
@@ -28,6 +28,9 @@ import io.netty.channel.socket.nio.NioDatagramChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import software.amazon.awssdk.http.nio.netty.SdkEventLoopGroup;
 
+/**
+ * Runs Netty 4.1 native-image checks.
+ */
 public final class Netty41NativeImageMain {
 
     private Netty41NativeImageMain() {

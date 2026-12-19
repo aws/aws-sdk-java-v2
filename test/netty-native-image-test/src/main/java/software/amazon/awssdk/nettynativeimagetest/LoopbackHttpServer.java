@@ -26,7 +26,7 @@ import java.nio.charset.StandardCharsets;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 
 /**
- * Answers every HTTP/1.1 request on a loopback port with {@code 200 OK}, so the fixture needs no network or mock library.
+ * Answers every HTTP/1.1 request on a loopback port with {@code 200 OK}.
  */
 final class LoopbackHttpServer implements SdkAutoCloseable {
     private static final byte[] RESPONSE =

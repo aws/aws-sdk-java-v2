@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.concurrent.ThreadFactory;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.http.nio.netty.internal.utils.ChannelResolver;
+import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.ThreadFactoryBuilder;
 import software.amazon.awssdk.utils.Validate;
 
@@ -40,9 +41,7 @@ import software.amazon.awssdk.utils.Validate;
  *
  *
  * <li>Using {@link #create(EventLoopGroup)} to provide a custom {@link EventLoopGroup}. {@link ChannelFactory} will
- * be resolved based on the type of {@link EventLoopGroup} provided via
- * {@link ChannelResolver#resolveSocketChannelFactory(EventLoopGroup)} and
- * {@link ChannelResolver#resolveDatagramChannelFactory(EventLoopGroup)}
+ * be resolved based on the type of {@link EventLoopGroup} provided.
  * </li>
  *
  * <li>Using {@link #create(EventLoopGroup, ChannelFactory)} to provide a custom {@link EventLoopGroup} and
@@ -52,7 +51,7 @@ import software.amazon.awssdk.utils.Validate;
  * <li>Using {@link #create(EventLoopGroup, ChannelFactory, ChannelFactory)} to provide a custom {@link EventLoopGroup} and
  * both the socket and datagram {@link ChannelFactory}. Use this when the SDK cannot resolve the socket or datagram
  * channel types from the {@link EventLoopGroup}, such as for a custom implementation or a Netty 4.2 group with an IO
- * handler other than NIO, epoll, or kqueue. The other {@code create} methods throw {@link IllegalArgumentException} for
+ * handler other than NIO, epoll, kqueue, or io_uring. The other {@code create} methods throw {@link IllegalArgumentException} for
  * those groups.</li>
  * </ul>
  *
@@ -164,7 +163,7 @@ public final class SdkEventLoopGroup {
      *
      * <p>
      * {@link ChannelFactory} will be resolved based on the type of {@link EventLoopGroup} provided. With Netty 4.2, an event
-     * loop group that uses the NIO, epoll, or kqueue IO handler is resolved to the matching channel types.
+     * loop group that uses the NIO, epoll, kqueue, or io_uring IO handler is resolved to the matching channel types.
      * IllegalArgumentException will be thrown for any unknown EventLoopGroup type. Use
      * {@link #create(EventLoopGroup, ChannelFactory, ChannelFactory)} for other event loop groups.
      *
@@ -173,7 +172,9 @@ public final class SdkEventLoopGroup {
      * @throws IllegalArgumentException if the channel factories cannot be resolved from the event loop group type
      */
     public static SdkEventLoopGroup create(EventLoopGroup eventLoopGroup) {
-        return create(eventLoopGroup, ChannelResolver.resolveSocketChannelFactory(eventLoopGroup));
+        Pair<ChannelFactory<? extends Channel>, ChannelFactory<? extends DatagramChannel>> channelFactories =
+            ChannelResolver.resolveChannelFactories(eventLoopGroup);
+        return create(eventLoopGroup, channelFactories.left(), channelFactories.right());
     }
 
     public static Builder builder() {

@@ -33,20 +33,19 @@
     </description>
 
     <properties>
-        <!-- The netty42 profile overrides this. It is imported in this pom so a profile property can change it. -->
-        <fixture.netty.version>${netty.version}</fixture.netty.version>
+        <test.netty.version>${netty.version}</test.netty.version>
         <exec-maven-plugin.version>1.6.0</exec-maven-plugin.version>
-        <!-- Native Build Tools 1.x bundles a reachability metadata schema that GraalVM for JDK 21 (23.1) cannot read. -->
+        <!-- 0.10.6 because Native Build Tools 1.x uses a reachability metadata format that GraalVM for JDK 21 cannot read, so the build fails before the image is created. -->
         <graalvm.native.maven.plugin.version>0.10.6</graalvm.native.maven.plugin.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <!-- Imported before bom-internal so the fixture's Netty version overrides the SDK's Netty dependency. -->
+            <!-- Imported before bom-internal so the selected Netty version overrides the SDK's Netty dependency. -->
             <dependency>
                 <groupId>io.netty</groupId>
                 <artifactId>netty-bom</artifactId>
-                <version>${fixture.netty.version}</version>
+                <version>${test.netty.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -112,9 +111,9 @@
         <profile>
             <id>netty41</id>
             <properties>
-                <fixture.image.name>netty-native-image-test-netty41</fixture.image.name>
-                <fixture.main.class>software.amazon.awssdk.nettynativeimagetest.Netty41NativeImageMain</fixture.main.class>
-                <fixture.source.dir>src/netty41/java</fixture.source.dir>
+                <test.image.name>netty-native-image-test-netty41</test.image.name>
+                <test.main.class>software.amazon.awssdk.nettynativeimagetest.Netty41NativeImageMain</test.main.class>
+                <test.source.dir>src/netty41/java</test.source.dir>
             </properties>
             <build>
                 <plugins>
@@ -130,7 +129,7 @@
                                 </goals>
                                 <configuration>
                                     <sources>
-                                        <source>${fixture.source.dir}</source>
+                                        <source>${test.source.dir}</source>
                                     </sources>
                                 </configuration>
                             </execution>
@@ -150,8 +149,8 @@
                             </execution>
                         </executions>
                         <configuration>
-                            <imageName>${fixture.image.name}</imageName>
-                            <mainClass>${fixture.main.class}</mainClass>
+                            <imageName>${test.image.name}</imageName>
+                            <mainClass>${test.main.class}</mainClass>
                         </configuration>
                     </plugin>
                     <plugin>
@@ -166,7 +165,7 @@
                                     <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <executable>${project.build.directory}/${fixture.image.name}</executable>
+                                    <executable>${project.build.directory}/${test.image.name}</executable>
                                 </configuration>
                             </execution>
                         </executions>
@@ -177,10 +176,10 @@
         <profile>
             <id>netty42</id>
             <properties>
-                <fixture.netty.version>4.2.21.Final</fixture.netty.version>
-                <fixture.image.name>netty-native-image-test-netty42</fixture.image.name>
-                <fixture.main.class>software.amazon.awssdk.nettynativeimagetest.Netty42NativeImageMain</fixture.main.class>
-                <fixture.source.dir>src/netty42/java</fixture.source.dir>
+                <test.netty.version>4.2.21.Final</test.netty.version>
+                <test.image.name>netty-native-image-test-netty42</test.image.name>
+                <test.main.class>software.amazon.awssdk.nettynativeimagetest.Netty42NativeImageMain</test.main.class>
+                <test.source.dir>src/netty42/java</test.source.dir>
             </properties>
             <build>
                 <plugins>
@@ -196,7 +195,7 @@
                                 </goals>
                                 <configuration>
                                     <sources>
-                                        <source>${fixture.source.dir}</source>
+                                        <source>${test.source.dir}</source>
                                     </sources>
                                 </configuration>
                             </execution>
@@ -216,9 +215,9 @@
                             </execution>
                         </executions>
                         <configuration>
-                            <imageName>${fixture.image.name}</imageName>
-                            <mainClass>${fixture.main.class}</mainClass>
-                            <!-- Keep Netty 4.2's embedded common and buffer metadata instead of the repository's Netty 4.1 overrides. -->
+                            <imageName>${test.image.name}</imageName>
+                            <mainClass>${test.main.class}</mainClass>
+                            <!-- Exclude repository metadata for other Netty lines so Netty 4.2's embedded common and buffer metadata is used. -->
                             <metadataRepository>
                                 <enabled>true</enabled>
                                 <dependencies>
@@ -248,7 +247,7 @@
                                     <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <executable>${project.build.directory}/${fixture.image.name}</executable>
+                                    <executable>${project.build.directory}/${test.image.name}</executable>
                                 </configuration>
                             </execution>
                         </executions>
