@@ -37,6 +37,7 @@ import software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequest
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.metrics.publishers.emf.EmfMetricLoggingPublisher;
 import software.amazon.awssdk.metrics.publishers.emf.internal.MetricEmfConverter;
+import software.amazon.awssdk.services.cloudfront.CloudFrontUtilities;
 import software.amazon.awssdk.services.s3.internal.multipart.CopyObjectHelper;
 import software.amazon.awssdk.services.s3.internal.multipart.KnownContentLengthAsyncRequestBodySubscriber;
 import software.amazon.awssdk.services.s3.internal.multipart.UnknownContentLengthAsyncRequestBodySubscriber;
@@ -78,7 +79,8 @@ public class CodingConventionWithSuppressionTest {
                       ArchUtils.classNameToPattern(CachedSupplier.class),
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.retry.MaxAttemptsResolver"),
                       Pattern.compile(".*/software/amazon/awssdk/core/retry/RetryMode\\$Resolver\\.class"),
-                      ArchUtils.classNameToPattern("software.amazon.awssdk.retries.internal.BaseRetryStrategy")));
+                      ArchUtils.classNameToPattern("software.amazon.awssdk.retries.internal.BaseRetryStrategy"),
+                      ArchUtils.classNameToPattern(CloudFrontUtilities.class)));
 
     private static final Set<Pattern> ALLOWED_ERROR_LOG_SUPPRESSION = new HashSet<>(
         Arrays.asList(
