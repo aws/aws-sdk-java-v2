@@ -33,10 +33,13 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
@@ -139,7 +142,7 @@ class StsWebIdentityCredentialsProviderFactoryTest {
     @ValueSource(strings = {"legacy", "standard", "adaptive"})
     void create_withGlobalRetryMode_retriesIdpCommunicationErrorAndResolvesCredentials(String retryMode) {
         System.setProperty(RETRY_MODE_PROPERTY, retryMode);
-        stubIdpCommunicationErrorThenSuccess("AKID-1");
+        stubErrorThenSuccess(400, "IDPCommunicationError", "AKID-1");
 
         AwsCredentialsProvider provider = createProvider();
         try {
@@ -148,6 +151,28 @@ class StsWebIdentityCredentialsProviderFactoryTest {
         } finally {
             IoUtils.closeIfCloseable(provider, null);
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("retryModesAndDefaultRetryableErrors")
+    void create_withGlobalRetryMode_retriesDefaultRetryableErrorAndResolvesCredentials(String retryMode, int statusCode,
+                                                                                       String errorCode) {
+        System.setProperty(RETRY_MODE_PROPERTY, retryMode);
+        stubErrorThenSuccess(statusCode, errorCode, "AKID-1");
+
+        AwsCredentialsProvider provider = createProvider();
+        try {
+            assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("AKID-1");
+            stsServer.verify(2, postRequestedFor(urlPathEqualTo("/")));
+        } finally {
+            IoUtils.closeIfCloseable(provider, null);
+        }
+    }
+
+    private static Stream<Arguments> retryModesAndDefaultRetryableErrors() {
+        return Stream.of("legacy", "standard", "adaptive")
+                     .flatMap(mode -> Stream.of(Arguments.of(mode, 500, "InternalFailure"),
+                                                Arguments.of(mode, 400, "Throttling")));
     }
 
     private AwsCredentialsProvider createProvider() {
@@ -177,18 +202,22 @@ class StsWebIdentityCredentialsProviderFactoryTest {
                               .willReturn(assumeRoleWithWebIdentityResponse(secondAccessKeyId)));
     }
 
-    private void stubIdpCommunicationErrorThenSuccess(String accessKeyId) {
-        String scenario = "IdpCommunicationError";
+    /**
+     * Stub STS so that the first AssumeRoleWithWebIdentity call fails with the given status and error code and every later call
+     * returns {@code accessKeyId}.
+     */
+    private void stubErrorThenSuccess(int statusCode, String errorCode, String accessKeyId) {
+        String scenario = "ErrorThenSuccess";
         String secondCall = "second call";
         String errorBody = "<ErrorResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\">"
-                           + "<Error><Type>Sender</Type><Code>IDPCommunicationError</Code>"
-                           + "<Message>The identity provider could not be reached</Message></Error>"
+                           + "<Error><Type>Sender</Type><Code>" + errorCode + "</Code>"
+                           + "<Message>Stubbed error</Message></Error>"
                            + "<RequestId>request-id</RequestId>"
                            + "</ErrorResponse>";
         stsServer.stubFor(post(urlPathEqualTo("/"))
                               .inScenario(scenario)
                               .whenScenarioStateIs(Scenario.STARTED)
-                              .willReturn(aResponse().withStatus(400)
+                              .willReturn(aResponse().withStatus(statusCode)
                                                      .withHeader("Content-Type", "text/xml")
                                                      .withBody(errorBody))
                               .willSetStateTo(secondCall));
