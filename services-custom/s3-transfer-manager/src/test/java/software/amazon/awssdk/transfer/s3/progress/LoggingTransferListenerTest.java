@@ -18,6 +18,7 @@ package software.amazon.awssdk.transfer.s3.progress;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import java.nio.file.NoSuchFileException;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.Level;
@@ -31,6 +32,7 @@ import software.amazon.awssdk.transfer.s3.model.TransferObjectRequest;
 import software.amazon.awssdk.transfer.s3.internal.progress.DefaultTransferProgress;
 import software.amazon.awssdk.transfer.s3.internal.progress.DefaultTransferProgressSnapshot;
 import software.amazon.awssdk.transfer.s3.internal.progress.TransferListenerContext;
+import software.amazon.awssdk.transfer.s3.internal.progress.TransferListenerFailedContext;
 
 class LoggingTransferListenerTest {
 
@@ -111,6 +113,42 @@ class LoggingTransferListenerTest {
             assertLogged(filteredEvents, Level.INFO, "Transfer complete!");
             assertThat(filteredEvents).isEmpty();
         }
+    }
+
+    @Test
+    void transferFailed_exceptionWithControlCharacters_logsEscapedThrowable() {
+        NoSuchFileException cause = new NoSuchFileException("/tmp/dir\nFORGED\u001b[2K/file.txt");
+        RuntimeException exception = new RuntimeException("Download failed", cause);
+        TransferListenerFailedContext failedContext = TransferListenerFailedContext.builder()
+                                                                                   .transferContext(context)
+                                                                                   .exception(exception)
+                                                                                   .build();
+        try (LogCaptor logCaptor = LogCaptor.create()) {
+            listener.transferFailed(failedContext);
+
+            List<LogEvent> filteredEvents = eventsForListener(logCaptor);
+            assertThat(filteredEvents).hasSize(1);
+            LogEvent event = filteredEvents.get(0);
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getMessage().getFormattedMessage()).isEqualTo("Transfer failed.");
+
+            Throwable thrown = event.getThrown();
+            assertThat(thrown.toString()).doesNotContain("\n", "\r", "\u001b");
+            assertThat(thrown.getCause()).hasToString("java.nio.file.NoSuchFileException: "
+                                                      + "/tmp/dir\\nFORGED\\u001b[2K/file.txt");
+            for (Throwable t = thrown; t != null; t = t.getCause()) {
+                assertThat(t.toString()).doesNotContain("\n", "\r", "\u001b");
+            }
+        }
+        assertThat(failedContext.exception()).isSameAs(exception);
+        assertThat(exception.getCause()).isSameAs(cause);
+    }
+
+    private static List<LogEvent> eventsForListener(LogCaptor logCaptor) {
+        String loggerName = LoggingTransferListener.class.getName();
+        return logCaptor.loggedEvents().stream()
+                        .filter(e -> e.getLoggerName().equals(loggerName))
+                        .collect(Collectors.toList());
     }
 
     private void invokeSuccessfulLifecycle() {
