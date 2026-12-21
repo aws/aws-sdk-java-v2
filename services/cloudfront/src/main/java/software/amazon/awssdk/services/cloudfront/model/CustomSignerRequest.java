@@ -169,10 +169,12 @@ public final class CustomSignerRequest implements CloudFrontSignerRequest,
          * resource as wildcards, so a signed URL or signed cookies created from a URL that contains a wildcard grant
          * access to every URL that the wildcard matches, not only to this URL.
          * <p>
-         * Do not build this URL from untrusted input, such as a user-supplied object key, without first rejecting or
-         * percent-encoding these characters (for example, {@code *} as {@code %2A}). Note that
-         * {@link java.net.URLEncoder} does not encode {@code *}. To grant access to multiple resources on purpose, set
-         * {@link #resourceUrlPattern(String)} instead of putting a wildcard in this URL.
+         * Before adding untrusted input to this URL, such as a user-supplied object key, reject or percent-encode
+         * these characters in that input (for example, {@code *} as {@code %2A}). Note that
+         * {@link java.net.URLEncoder} does not encode {@code *}. Do not percent-encode the {@code ?} that begins the
+         * query string, because CloudFront reads it as the separator between the path and the query string. To grant
+         * access to multiple resources on purpose, set {@link #resourceUrlPattern(String)} instead of putting a
+         * wildcard in this URL.
          */
         Builder resourceUrl(String resourceUrl);
 
