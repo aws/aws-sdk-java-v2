@@ -134,7 +134,6 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
     private String buildUserAgent(List<AdditionalMetadata> userAgentMetadata,
                                   BusinessMetricCollection businessMetrics,
                                   List<ApiName> customApiNames) {
-        //create builder for the user agent string
         String prefix = userAgent.prefix();
         StringBuilder javaUserAgent = new StringBuilder(prefix.length() + PER_REQUEST_CAPACITY);
         javaUserAgent.append(prefix);
