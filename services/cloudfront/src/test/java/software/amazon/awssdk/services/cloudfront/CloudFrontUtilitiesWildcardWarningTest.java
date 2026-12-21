@@ -89,6 +89,20 @@ class CloudFrontUtilitiesWildcardWarningTest {
     }
 
     @Test
+    void customPolicy_whenWarnIsDisabledOnFirstWildcardCall_logsWarningAfterWarnIsEnabled() {
+        logCaptor.close();
+        try (LogCaptor errorOnlyCaptor = LogCaptor.create(Level.ERROR)) {
+            cloudFrontUtilities.getSignedUrlWithCustomPolicy(customRequest(WILDCARD_RESOURCE_URL, null));
+            assertThat(errorOnlyCaptor.loggedEvents()).isEmpty();
+        }
+        logCaptor = LogCaptor.create(Level.WARN);
+
+        cloudFrontUtilities.getSignedUrlWithCustomPolicy(customRequest(WILDCARD_RESOURCE_URL, null));
+
+        assertThat(wildcardWarnings()).hasSize(1);
+    }
+
+    @Test
     void customPolicy_whenPatternIsSet_doesNotLogWarning() {
         cloudFrontUtilities.getSignedUrlWithCustomPolicy(customRequest(RESOURCE_URL, WILDCARD_RESOURCE_URL));
         cloudFrontUtilities.getCookiesForCustomPolicy(customRequest(RESOURCE_URL, WILDCARD_RESOURCE_URL));

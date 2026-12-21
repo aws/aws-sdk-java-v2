@@ -518,7 +518,10 @@ public final class CloudFrontUtilities {
         }
 
         String resourceUrl = request.resourceUrl();
-        if (resourceUrl.indexOf('*') >= 0 && WILDCARD_RESOURCE_URL_WARNING_LOGGED.compareAndSet(false, true)) {
+        // '?' is also a CloudFront wildcard, but it is not checked because it begins the query string of an ordinary URL.
+        if (resourceUrl.indexOf('*') >= 0
+            && log.logger().isWarnEnabled()
+            && WILDCARD_RESOURCE_URL_WARNING_LOGGED.compareAndSet(false, true)) {
             log.warn(() -> "The resourceUrl of a CloudFront custom policy request contains '*' and no resourceUrlPattern is "
                            + "set. CloudFront treats '*' in the policy resource as a wildcard, so the signed URL or signed "
                            + "cookies grant access to every URL that the resourceUrl matches. To grant access to multiple "
