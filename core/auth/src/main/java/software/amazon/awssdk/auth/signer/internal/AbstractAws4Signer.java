@@ -53,6 +53,7 @@ import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.cache.FifoCache;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
+import software.amazon.awssdk.utils.internal.UriPathNormalizer;
 
 /**
  * Abstract base class for the AWS SigV4 signer implementations.
@@ -528,7 +529,7 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
                                                   SdkHttpRequest request,
                                                   boolean urlEncode,
                                                   boolean normalizePath) {
-            String path = normalizePath ? request.getUri().normalize().getRawPath()
+            String path = normalizePath ? UriPathNormalizer.normalizeAbsolutePath(request.getUri().getRawPath())
                                         : request.encodedPath();
 
             if (StringUtils.isEmpty(path)) {
