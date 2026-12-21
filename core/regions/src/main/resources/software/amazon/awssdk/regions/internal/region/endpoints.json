@@ -10967,6 +10967,7 @@
           "eu-north-1" : { },
           "eu-south-2" : { },
           "eu-west-1" : { },
+          "eu-west-2" : { },
           "us-east-1" : { },
           "us-east-2" : { },
           "us-west-2" : { }
@@ -35860,6 +35861,12 @@
               "tags" : [ "fips" ]
             } ]
           }
+        }
+      },
+      "ssm-quicksetup" : {
+        "endpoints" : {
+          "us-gov-east-1" : { },
+          "us-gov-west-1" : { }
         }
       },
       "sso" : {
