@@ -36,6 +36,8 @@ import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.WebIdentityTokenCredentialsProviderFactory;
@@ -47,11 +49,13 @@ import software.amazon.awssdk.utils.IoUtils;
 class StsWebIdentityCredentialsProviderFactoryTest {
     private static final String REGION_PROPERTY = "aws.region";
     private static final String STS_ENDPOINT_PROPERTY = "aws.endpointUrlSts";
+    private static final String RETRY_MODE_PROPERTY = "aws.retryMode";
 
     private WireMockServer stsServer;
     private Path tokenFile;
     private String originalRegion;
     private String originalStsEndpoint;
+    private String originalRetryMode;
 
     @BeforeEach
     void setup() throws IOException {
@@ -63,6 +67,7 @@ class StsWebIdentityCredentialsProviderFactoryTest {
 
         originalRegion = System.getProperty(REGION_PROPERTY);
         originalStsEndpoint = System.getProperty(STS_ENDPOINT_PROPERTY);
+        originalRetryMode = System.getProperty(RETRY_MODE_PROPERTY);
         System.setProperty(REGION_PROPERTY, "us-east-1");
         System.setProperty(STS_ENDPOINT_PROPERTY, "http://localhost:" + stsServer.port());
     }
@@ -71,6 +76,7 @@ class StsWebIdentityCredentialsProviderFactoryTest {
     void teardown() throws IOException {
         restoreProperty(REGION_PROPERTY, originalRegion);
         restoreProperty(STS_ENDPOINT_PROPERTY, originalStsEndpoint);
+        restoreProperty(RETRY_MODE_PROPERTY, originalRetryMode);
         stsServer.stop();
         Files.deleteIfExists(tokenFile);
     }
@@ -129,6 +135,21 @@ class StsWebIdentityCredentialsProviderFactoryTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"legacy", "standard", "adaptive"})
+    void create_withGlobalRetryMode_retriesIdpCommunicationErrorAndResolvesCredentials(String retryMode) {
+        System.setProperty(RETRY_MODE_PROPERTY, retryMode);
+        stubIdpCommunicationErrorThenSuccess("AKID-1");
+
+        AwsCredentialsProvider provider = createProvider();
+        try {
+            assertThat(provider.resolveCredentials().accessKeyId()).isEqualTo("AKID-1");
+            stsServer.verify(2, postRequestedFor(urlPathEqualTo("/")));
+        } finally {
+            IoUtils.closeIfCloseable(provider, null);
+        }
+    }
+
     private AwsCredentialsProvider createProvider() {
         return new StsWebIdentityCredentialsProviderFactory().create(
             WebIdentityTokenCredentialProperties.builder()
@@ -154,6 +175,27 @@ class StsWebIdentityCredentialsProviderFactoryTest {
                               .inScenario(scenario)
                               .whenScenarioStateIs(secondCall)
                               .willReturn(assumeRoleWithWebIdentityResponse(secondAccessKeyId)));
+    }
+
+    private void stubIdpCommunicationErrorThenSuccess(String accessKeyId) {
+        String scenario = "IdpCommunicationError";
+        String secondCall = "second call";
+        String errorBody = "<ErrorResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\">"
+                           + "<Error><Type>Sender</Type><Code>IDPCommunicationError</Code>"
+                           + "<Message>The identity provider could not be reached</Message></Error>"
+                           + "<RequestId>request-id</RequestId>"
+                           + "</ErrorResponse>";
+        stsServer.stubFor(post(urlPathEqualTo("/"))
+                              .inScenario(scenario)
+                              .whenScenarioStateIs(Scenario.STARTED)
+                              .willReturn(aResponse().withStatus(400)
+                                                     .withHeader("Content-Type", "text/xml")
+                                                     .withBody(errorBody))
+                              .willSetStateTo(secondCall));
+        stsServer.stubFor(post(urlPathEqualTo("/"))
+                              .inScenario(scenario)
+                              .whenScenarioStateIs(secondCall)
+                              .willReturn(assumeRoleWithWebIdentityResponse(accessKeyId)));
     }
 
     private static ResponseDefinitionBuilder assumeRoleWithWebIdentityResponse(String accessKeyId) {
