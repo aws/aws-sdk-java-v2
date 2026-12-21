@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Connect Health",
+    "contributor": "",
+    "description": "Amazon Connect Health adds baseSectionsToInclude to CustomTemplate. A custom note template can now keep some or all standard sections of its base template and only give instructions for sections it rewrites or adds."
+}
