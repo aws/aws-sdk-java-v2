@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `pause()` on a download to record the size of the whole download in `ResumableFileDownload#totalSizeInBytes` instead of the length of the latest part, and to omit it for an empty object instead of throwing `IllegalArgumentException`."
+}

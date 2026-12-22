@@ -22,8 +22,8 @@ import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncC
 import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_OPTION;
 import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_PATH;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.CRT_PAUSE_RESUME_TOKEN;
-import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.hasUnresumableRange;
-import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.isObjectOrFileModified;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.headObjectRequestMutation;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.resumeAction;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toCrtDownloadFileRequest;
 
 import java.nio.file.Path;
@@ -52,6 +52,7 @@ import software.amazon.awssdk.transfer.s3.internal.model.DefaultDownload;
 import software.amazon.awssdk.transfer.s3.internal.model.DefaultUpload;
 import software.amazon.awssdk.transfer.s3.internal.progress.ResumeTransferProgress;
 import software.amazon.awssdk.transfer.s3.internal.progress.TransferProgressUpdater;
+import software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.ResumeAction;
 import software.amazon.awssdk.transfer.s3.model.CompletedDownload;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileDownload;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileUpload;
@@ -243,29 +244,29 @@ class CrtS3TransferManager extends GenericS3TransferManager {
                                                            requestToSaveOnPauseRef::get,
                                                            resumableFileDownload);
 
-        CompletableFuture<HeadObjectResponse> headFuture =
-            s3AsyncClient.headObject(b -> b.bucket(getObjectRequest.bucket()).key(getObjectRequest.key()));
+        CompletableFuture<HeadObjectResponse> headFuture = s3AsyncClient.headObject(headObjectRequestMutation(getObjectRequest));
 
         // Ensure cancellations are forwarded to the head future
         CompletableFutureUtils.forwardExceptionTo(returnFuture, headFuture);
 
         headFuture.thenAccept(headObjectResponse -> {
-            boolean restartFromBeginning = isObjectOrFileModified(resumableFileDownload, headObjectResponse)
-                                           || hasCompletedParts(resumableFileDownload)
-                                           || hasUnresumableRange(originalDownloadRequest,
-                                                                  resumableFileDownload.bytesTransferred(),
-                                                                  headObjectResponse.contentLength())
-                                           || getObjectRequest.partNumber() != null;
+            boolean canContinueParts = false;
+            ResumeAction resumeAction = resumeAction(resumableFileDownload, headObjectResponse, canContinueParts);
+            if (resumeAction == ResumeAction.COMPLETE) {
+                completeResumedDownload(resumableFileDownload, headObjectResponse, returnFuture, progressFuture);
+                return;
+            }
 
             DownloadFileRequest newDownloadFileRequest = toCrtDownloadFileRequest(resumableFileDownload, headObjectResponse,
                                                                                  originalDownloadRequest,
-                                                                                 restartFromBeginning);
+                                                                                 resumeAction);
             requestToSaveOnPauseRef.set(requestToSaveOnPause(originalDownloadRequest, newDownloadFileRequest));
 
             // CRT appends to whatever the destination file already holds, so appending is only correct when the download is
             // genuinely being continued. Otherwise the file has to be replaced.
-            ResponseFileOption responseFileOption = restartFromBeginning ? ResponseFileOption.CREATE_OR_REPLACE
-                                                                        : ResponseFileOption.CREATE_OR_APPEND;
+            ResponseFileOption responseFileOption = resumeAction == ResumeAction.RESTART
+                                                    ? ResponseFileOption.CREATE_OR_REPLACE
+                                                    : ResponseFileOption.CREATE_OR_APPEND;
 
             TransferProgressUpdater progressUpdater = new TransferProgressUpdater(newDownloadFileRequest, null);
             DownloadFileRequest crtDownloadRequest = crtDownloadFileRequest(newDownloadFileRequest, observable,
@@ -282,23 +283,6 @@ class CrtS3TransferManager extends GenericS3TransferManager {
         });
 
         return fileDownload;
-    }
-
-    /**
-     * A download that was paused while fetching individual parts can leave gaps in the destination file, because parts are
-     * written at their own offsets rather than in order. The CRT-based client only ever appends to the end of the file, so
-     * such a download cannot be continued and has to start over. Completed parts come from the Java-based transfer manager,
-     * either directly or carried over by a CRT pause that has not yet written to the file. The Java-based transfer manager
-     * restarts in the same way when the token no longer has the state needed to continue the parts, for example after the
-     * token was serialized.
-     */
-    private static boolean hasCompletedParts(ResumableFileDownload resumableFileDownload) {
-        if (resumableFileDownload.completedParts().isEmpty()) {
-            return false;
-        }
-        log.debug(() -> "The paused download had completed individual parts, so the destination file may have gaps between "
-                        + "them. The SDK will download the S3 object from the beginning.");
-        return true;
     }
 
     private void initiateCrtDownload(DownloadFileRequest downloadRequest,

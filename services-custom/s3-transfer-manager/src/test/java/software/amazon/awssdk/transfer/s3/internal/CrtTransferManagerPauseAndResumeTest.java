@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_OPTION;
@@ -30,6 +31,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -391,6 +393,55 @@ class CrtTransferManagerPauseAndResumeTest {
     }
 
     @Test
+    void resumeDownloadFile_resumeContextHasCompletedParts_shouldReplaceDestinationFile() {
+        MultipartDownloadResumeContext resumeContext = new MultipartDownloadResumeContext(Collections.singletonList(1), 0L);
+        resumeContext.totalParts(2);
+        GetObjectRequest getObjectRequest =
+            getObjectRequest().toBuilder()
+                              .overrideConfiguration(c -> c.putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT,
+                                                                                  resumeContext))
+                              .build();
+        Instant s3ObjectLastModified = Instant.now();
+        stubGetObject();
+        when(mockS3Crt.headObject(any(Consumer.class)))
+            .thenReturn(CompletableFuture.completedFuture(headObjectResponse(s3ObjectLastModified, "etag")));
+
+        tm.resumeDownloadFile(r -> r.bytesTransferred(file.length())
+                                    .downloadFileRequest(d -> d.getObjectRequest(getObjectRequest).destination(file))
+                                    .fileLastModified(Instant.ofEpochMilli(file.lastModified()))
+                                    .s3ObjectEtag("etag")
+                                    .s3ObjectLastModified(s3ObjectLastModified))
+          .completionFuture()
+          .join();
+
+        GetObjectRequest actualRequest = capturedGetObjectRequest();
+        assertThat(actualRequest.range()).isNull();
+        assertThat(responseFileOption(actualRequest)).isEqualTo(ResponseFileOption.CREATE_OR_REPLACE);
+    }
+
+    @Test
+    void resumeDownloadFile_destinationHoldsEveryByte_shouldCompleteWithoutGetObject() {
+        Instant s3ObjectLastModified = Instant.now();
+        HeadObjectResponse headObjectResponse = headObjectResponse(s3ObjectLastModified, "etag").toBuilder()
+                                                                                                .contentLength(file.length())
+                                                                                                .build();
+        when(mockS3Crt.headObject(any(Consumer.class))).thenReturn(CompletableFuture.completedFuture(headObjectResponse));
+
+        FileDownload download = tm.resumeDownloadFile(r -> r.bytesTransferred(file.length())
+                                                            .downloadFileRequest(downloadFileRequest())
+                                                            .fileLastModified(Instant.ofEpochMilli(file.lastModified()))
+                                                            .s3ObjectEtag("etag")
+                                                            .s3ObjectLastModified(s3ObjectLastModified));
+
+        assertThat(download.completionFuture()).succeedsWithin(Duration.ofSeconds(10))
+                                               .satisfies(completed -> {
+                                                   assertThat(completed.response().eTag()).isEqualTo("etag");
+                                                   assertThat(completed.response().contentLength()).isEqualTo(file.length());
+                                               });
+        verify(mockS3Crt, never()).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
+    }
+
+    @Test
     void resumeDownloadFile_partNumberSet_shouldRestartFromBeginning() {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                                                             .bucket("bucket")
@@ -440,7 +491,9 @@ class CrtTransferManagerPauseAndResumeTest {
         GetObjectResponse response = GetObjectResponse.builder().build();
         Instant s3ObjectLastModified = Instant.now();
         Instant fileLastModified = Instant.ofEpochMilli(file.lastModified());
-        HeadObjectResponse headObjectResponse = headObjectResponse(s3ObjectLastModified);
+        HeadObjectResponse headObjectResponse = headObjectResponse(s3ObjectLastModified).toBuilder()
+                                                                                        .contentLength(8192L)
+                                                                                        .build();
 
         DownloadFileRequest downloadFileRequest = DownloadFileRequest.builder()
                                                                      .getObjectRequest(getObjectRequest)
@@ -488,8 +541,9 @@ class CrtTransferManagerPauseAndResumeTest {
             .thenReturn(getFuture);
 
         Instant s3LastModified = Instant.now();
+        HeadObjectResponse headObjectResponse = headObjectResponse(s3LastModified).toBuilder().contentLength(8192L).build();
         when(mockS3Crt.headObject(any(Consumer.class)))
-            .thenReturn(CompletableFuture.completedFuture(headObjectResponse(s3LastModified)));
+            .thenReturn(CompletableFuture.completedFuture(headObjectResponse));
 
         ResumableFileDownload firstToken = ResumableFileDownload.builder()
                                                                 .bytesTransferred(file.length())
@@ -508,7 +562,7 @@ class CrtTransferManagerPauseAndResumeTest {
         when(mockS3Crt.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
             .thenReturn(CompletableFuture.completedFuture(response));
         when(mockS3Crt.headObject(any(Consumer.class)))
-            .thenReturn(CompletableFuture.completedFuture(headObjectResponse(s3LastModified)));
+            .thenReturn(CompletableFuture.completedFuture(headObjectResponse));
 
         tm.resumeDownloadFile(pauseToken).completionFuture().join();
 

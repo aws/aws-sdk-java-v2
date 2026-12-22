@@ -16,6 +16,7 @@
 package software.amazon.awssdk.transfer.s3.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -28,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -88,6 +90,31 @@ public class MultipartDownloadResumeContextTest {
 
         assertThat(resume2.downloadFileRequest().getObjectRequest())
             .matches(hasMultipartContextAttribute(), "[2] hasMultipartContextAttribute");
+    }
+
+    @Test
+    void resumeDownloadFile_completedResumeContextWithoutByteCount_shouldReportEveryByteTransferred() {
+        // The resume context a pause records after the last part completes and before its bytes are counted.
+        MultipartDownloadResumeContext resumeContext = new MultipartDownloadResumeContext(Arrays.asList(1, 2), 0L);
+        resumeContext.totalParts(2);
+        resumeContext.response(GetObjectResponse.builder().partsCount(2).contentLength(1024L).build());
+        GetObjectRequest getObjectRequest =
+            GetObjectRequest.builder()
+                            .bucket("bucket")
+                            .key("key")
+                            .overrideConfiguration(c -> c.putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT,
+                                                                                resumeContext))
+                            .build();
+        ResumableFileDownload token =
+            ResumableFileDownload.builder()
+                                 .downloadFileRequest(d -> d.getObjectRequest(getObjectRequest)
+                                                            .destination(Paths.get("some", "path")))
+                                 .bytesTransferred(2048L)
+                                 .build();
+
+        FileDownload download = assertDoesNotThrow(() -> tm.resumeDownloadFile(token));
+
+        assertThat(download.progress().snapshot().ratioTransferred()).hasValue(1.0);
     }
 
     @Test

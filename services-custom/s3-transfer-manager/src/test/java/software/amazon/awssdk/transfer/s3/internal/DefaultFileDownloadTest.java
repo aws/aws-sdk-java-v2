@@ -16,6 +16,8 @@
 package software.amazon.awssdk.transfer.s3.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.MULTIPART_DOWNLOAD_RESUME_CONTEXT;
 
 import com.google.common.jimfs.Jimfs;
 import java.io.File;
@@ -27,11 +29,17 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
+import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadResumeContext;
+import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadUtils;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.transfer.s3.internal.model.DefaultFileDownload;
@@ -108,6 +116,85 @@ class DefaultFileDownloadTest {
         ResumableFileDownload resumableFileDownload = fileDownload.pause();
         assertThat(resumableFileDownload.bytesTransferred()).isEqualTo(file.length());
         assertThat(resumableFileDownload.totalSizeInBytes()).hasValue(OBJECT_CONTENT_LENGTH);
+    }
+
+    static Stream<Arguments> latestResponses() {
+        return Stream.of(
+            // description, range, part number, Content-Range and Content-Length of the latest response, expected total size
+            Arguments.of("part of a multipart download", null, null, "bytes 4096-8191/8192", 4096L, 8192L),
+            Arguments.of("resumed range", "bytes=2048-6143", null, "bytes 3072-6143/8192", 3072L, 4096L),
+            Arguments.of("resumed range past the object end", "bytes=2048-99999", null, "bytes 4096-8191/8192", 4096L, 6144L),
+            Arguments.of("part number", null, 2, "bytes 4096-8191/8192", 4096L, 4096L));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("latestResponses")
+    void pause_shouldRecordSizeOfCompletedFileAsTotalSize(String description, String range, Integer partNumber,
+                                                          String contentRange, long contentLength, long expectedTotalSize) {
+        GetObjectResponse latestResponse = GetObjectResponse.builder()
+                                                            .contentRange(contentRange)
+                                                            .contentLength(contentLength)
+                                                            .build();
+        TransferProgress transferProgress = Mockito.mock(TransferProgress.class);
+        Mockito.when(transferProgress.snapshot()).thenReturn(DefaultTransferProgressSnapshot.builder()
+                                                                                            .transferredBytes(contentLength)
+                                                                                            .sdkResponse(latestResponse)
+                                                                                            .build());
+        DownloadFileRequest request =
+            DownloadFileRequest.builder()
+                               .destination(file)
+                               .getObjectRequest(g -> g.bucket("BUCKET").key("KEY").range(range).partNumber(partNumber))
+                               .build();
+
+        ResumableFileDownload pause = new DefaultFileDownload(new CompletableFuture<>(), transferProgress, () -> request, null)
+            .pause();
+
+        assertThat(pause.totalSizeInBytes()).hasValue(expectedTotalSize);
+    }
+
+    @Test
+    void pause_emptyObjectDownloaded_shouldOmitTotalSize() {
+        GetObjectResponse response = GetObjectResponse.builder().contentLength(0L).build();
+        TransferProgress transferProgress = Mockito.mock(TransferProgress.class);
+        Mockito.when(transferProgress.snapshot()).thenReturn(DefaultTransferProgressSnapshot.builder()
+                                                                                            .transferredBytes(0L)
+                                                                                            .totalBytes(0L)
+                                                                                            .sdkResponse(response)
+                                                                                            .build());
+        DefaultFileDownload fileDownload =
+            new DefaultFileDownload(CompletableFuture.completedFuture(CompletedFileDownload.builder().response(response).build()),
+                                    transferProgress,
+                                    this::getDownloadFileRequest,
+                                    null);
+
+        ResumableFileDownload pause = assertDoesNotThrow(() -> fileDownload.pause());
+
+        assertThat(pause.totalSizeInBytes()).isEmpty();
+    }
+
+    @Test
+    void pause_downloadRecordsPartAfterPause_shouldNotChangeToken() {
+        MultipartDownloadResumeContext resumeContext = new MultipartDownloadResumeContext();
+        resumeContext.addCompletedPart(1);
+        resumeContext.totalParts(2);
+        DownloadFileRequest request =
+            DownloadFileRequest.builder()
+                               .destination(file)
+                               .getObjectRequest(g -> g.bucket("BUCKET").key("KEY").overrideConfiguration(
+                                   o -> o.putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT, resumeContext)))
+                               .build();
+        TransferProgress transferProgress = Mockito.mock(TransferProgress.class);
+        Mockito.when(transferProgress.snapshot()).thenReturn(DefaultTransferProgressSnapshot.builder()
+                                                                                            .transferredBytes(1000L)
+                                                                                            .build());
+        DefaultFileDownload fileDownload = new DefaultFileDownload(new CompletableFuture<>(), transferProgress, () -> request,
+                                                                   null);
+
+        ResumableFileDownload pause = fileDownload.pause();
+        // A part that was in flight when the download was paused can still complete.
+        resumeContext.addCompletedPart(2);
+
+        assertThat(MultipartDownloadUtils.completedParts(pause.downloadFileRequest().getObjectRequest())).containsExactly(1);
     }
 
     @Test
