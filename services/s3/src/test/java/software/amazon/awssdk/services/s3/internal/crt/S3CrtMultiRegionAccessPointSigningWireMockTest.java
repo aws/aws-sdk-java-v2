@@ -47,11 +47,14 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3CrtAsyncClientBuilder;
 
 /**
- * Verifies that the CRT-based client signs Multi-Region Access Point requests with SigV4A, as the endpoint rules require.
+ * Verifies that the CRT-based client signs requests with SigV4A when the endpoint rules select it: Multi-Region Access
+ * Points, and S3 on Outposts, which prefers SigV4A.
  */
 @WireMockTest
 class S3CrtMultiRegionAccessPointSigningWireMockTest {
     private static final String MRAP_ARN = "arn:aws:s3::123456789012:accesspoint/mfzwi23gnjvgw.mrap";
+    private static final String OUTPOSTS_ACCESS_POINT_ARN =
+        "arn:aws:s3-outposts:eu-west-1:123456789012:outpost:op-01234567890123456:accesspoint:reports";
     private static final String SIGV4A_ALGORITHM = "AWS4-ECDSA-P256-SHA256";
     private static final String SIGV4_ALGORITHM = "AWS4-HMAC-SHA256";
     private static final String KEY = "key";
@@ -107,7 +110,15 @@ class S3CrtMultiRegionAccessPointSigningWireMockTest {
     void getObject_whenBucketIsMultiRegionAccessPoint_shouldSignWithSigV4a() {
         s3.getObject(r -> r.bucket(MRAP_ARN).key(KEY).range("bytes=0-0"), AsyncResponseTransformer.toBytes()).join();
 
-        assertAllSignedWithSigV4a(1);
+        assertAllSignedWithSigV4a("s3", 1);
+    }
+
+    @Test
+    void getObject_whenBucketIsOutpostsAccessPoint_shouldSignWithSigV4a() {
+        s3.getObject(r -> r.bucket(OUTPOSTS_ACCESS_POINT_ARN).key(KEY).range("bytes=0-0"),
+                     AsyncResponseTransformer.toBytes()).join();
+
+        assertAllSignedWithSigV4a("s3-outposts", 1);
     }
 
     @Test
@@ -117,7 +128,7 @@ class S3CrtMultiRegionAccessPointSigningWireMockTest {
         s3.putObject(r -> r.bucket(MRAP_ARN).key(KEY), AsyncRequestBody.fromBytes(body)).join();
 
         // CreateMultipartUpload, three UploadPart requests, CompleteMultipartUpload
-        assertAllSignedWithSigV4a(5);
+        assertAllSignedWithSigV4a("s3", 5);
     }
 
     @Test
@@ -132,14 +143,14 @@ class S3CrtMultiRegionAccessPointSigningWireMockTest {
         assertThat(request.containsHeader("X-Amz-Region-Set")).isFalse();
     }
 
-    private static void assertAllSignedWithSigV4a(int expectedRequests) {
+    private static void assertAllSignedWithSigV4a(String signingName, int expectedRequests) {
         List<LoggedRequest> requests = findAll(anyRequestedFor(anyUrl()));
         assertThat(requests).hasSize(expectedRequests);
         for (LoggedRequest request : requests) {
             assertThat(request.getHeader("Authorization"))
                 .as("%s %s", request.getMethod(), request.getUrl())
                 .startsWith(SIGV4A_ALGORITHM + " Credential=akid/")
-                .containsPattern("/\\d{8}/s3/aws4_request");
+                .containsPattern("/\\d{8}/" + signingName + "/aws4_request");
             assertThat(request.getHeader("X-Amz-Region-Set")).isEqualTo("*");
         }
     }
