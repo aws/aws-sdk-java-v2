@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS CRT-based S3 Client",
+    "contributor": "",
+    "description": "Fixed an issue in the AWS CRT-based S3 client where requests to Multi-Region Access Points were signed with SigV4 instead of SigV4A, so S3 rejected them with `AuthorizationHeaderMalformed` unless the client region matched the region S3 routed the request to. When `software.amazon.awssdk:http-auth-aws-crt` is on the classpath, requests to S3 on Outposts are now also signed with SigV4A, matching the default S3 client."
+}
