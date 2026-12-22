@@ -55,6 +55,7 @@ import software.amazon.awssdk.s3.mockserver.client.MockTransport;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
 import software.amazon.awssdk.s3.mockserver.client.SyncOverAsync;
 import software.amazon.awssdk.s3.mockserver.client.feature.transport.HttpClientFeature;
+import software.amazon.awssdk.s3.mockserver.client.feature.transport.MultipartFeature;
 import software.amazon.awssdk.s3.mockserver.invariants.Destination;
 import software.amazon.awssdk.s3.mockserver.invariants.Invariant;
 import software.amazon.awssdk.s3.mockserver.invariants.Observation;
@@ -65,7 +66,9 @@ import software.amazon.awssdk.s3.mockserver.server.S3RequestFilters;
 import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPoint;
 import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPointRegistry;
+import software.amazon.awssdk.s3.mockserver.server.helpers.MultiRegionAccessPoint;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
+import software.amazon.awssdk.s3.mockserver.server.helpers.sigv4a.SigV4aVerifier;
 import software.amazon.awssdk.s3.mockserver.server.invariants.DestinationCheck;
 import software.amazon.awssdk.s3.mockserver.server.invariants.WireInvariants;
 import software.amazon.awssdk.s3.mockserver.testarchive.helpers.MockBucket;
@@ -81,6 +84,8 @@ public abstract class S3TestBase {
 
     private static final int NO_PORT = -1;
 
+    private static final int PROVOCATION_NETTY_EVENT_LOOPS = 64;
+
     private static final String SDK_THREAD_PREFIX = "sdk-";
 
     private static final long CLIENT_THREAD_END_MILLIS = 10_000;
@@ -93,6 +98,20 @@ public abstract class S3TestBase {
 
     private static final String MOCK_ACCESS_POINT_ALIAS =
             MOCK_ACCESS_POINT_NAME + "-0000000000000000000000000000000000" + S3Host.ALIAS_SUFFIX;
+
+    private static final String MOCK_MRAP_NAME = "sdk-testing-mrap";
+
+    private static final String MOCK_MRAP_ALIAS = "mock000000000" + MultiRegionAccessPoint.ALIAS_SUFFIX;
+
+    private static final String MOCK_FSX_ONTAP_NAME = "sdk-testing-fsx-ontap";
+
+    private static final String MOCK_FSX_ONTAP_ALIAS =
+            "sdk-fsx-ontap-0000000000000000000000000000000000" + S3Host.EXTERNAL_ALIAS_SUFFIX;
+
+    private static final String MOCK_FSX_OPENZFS_NAME = "sdk-testing-fsx-openzfs";
+
+    private static final String MOCK_FSX_OPENZFS_ALIAS =
+            "sdk-fsx-openzfs-0000000000000000000000000000000000" + S3Host.EXTERNAL_ALIAS_SUFFIX;
 
     private static final long LATE_REQUEST_TIMEOUT_MILLIS = 5_000;
 
@@ -179,7 +198,7 @@ public abstract class S3TestBase {
     }
 
     protected final void expectInvariantViolation(Invariant invariant, String finding, String detailMarker) {
-        if (!getClass().getPackage().getName().equals(S3TestBase.class.getPackage().getName() + ".concurrency.provocation")) {
+        if (!isProvocationRow()) {
             throw new IllegalStateException(getClass().getName()
                     + " may not pin an invariant: only classes in the testarchive.concurrency.provocation package may");
         }
@@ -204,17 +223,44 @@ public abstract class S3TestBase {
             case S3_ACCESS_POINT:
                 return ResolvedTarget.of(target, AccessPoint.of(MOCK_ACCESS_POINT_NAME,
                         MockBucket.ACCOUNT_ID, region().id(), MOCK_ACCESS_POINT_ALIAS, bucket()));
+            case MULTI_REGION_ACCESS_POINT:
+                return ResolvedTarget.of(target, MultiRegionAccessPoint.of(MOCK_MRAP_NAME, MockBucket.ACCOUNT_ID,
+                        MOCK_MRAP_ALIAS, Collections.singletonMap(region().id(), bucket())));
+            case FSX_ONTAP:
+                return ResolvedTarget.of(target, AccessPoint.of(MOCK_FSX_ONTAP_NAME,
+                        MockBucket.ACCOUNT_ID, region().id(), MOCK_FSX_ONTAP_ALIAS, bucket()));
+            case FSX_OPENZFS:
+                return ResolvedTarget.of(target, AccessPoint.of(MOCK_FSX_OPENZFS_NAME,
+                        MockBucket.ACCOUNT_ID, region().id(), MOCK_FSX_OPENZFS_ALIAS, bucket()));
             default:
                 throw new IllegalArgumentException("no MOCK access point for a target of kind " + target.kind());
         }
     }
 
     protected final AccessPointRegistry accessPoints() {
+        return accessPoints(S3Target.Kind.S3_ACCESS_POINT);
+    }
+
+    protected final AccessPointRegistry accessPoints(S3Target.Kind kind) {
+        Objects.requireNonNull(kind, "kind");
+        if (kind == S3Target.Kind.MULTI_REGION_ACCESS_POINT) {
+            throw new IllegalArgumentException("a Multi-Region Access Point is registered through "
+                    + "accessPointsWithMultiRegion(), not accessPoints(kind)");
+        }
         java.util.Set<AccessPoint> accessPoints = new java.util.LinkedHashSet<>();
-        for (S3Target target : S3Target.values()) {
+        for (S3Target target : S3Target.ofKind(kind)) {
             accessPoints.add(target(target).accessPoint());
         }
         return AccessPointRegistry.of(accessPoints.toArray(new AccessPoint[0]));
+    }
+
+    protected final AccessPointRegistry accessPointsWithMultiRegion() {
+        java.util.Set<MultiRegionAccessPoint> multiRegion = new java.util.LinkedHashSet<>();
+        for (S3Target target : S3Target.ofKind(S3Target.Kind.MULTI_REGION_ACCESS_POINT)) {
+            multiRegion.add(target(target).multiRegionAccessPoint());
+        }
+        return accessPoints().withMultiRegionAccessPoints(SigV4aVerifier.of(credentials()),
+                multiRegion.toArray(new MultiRegionAccessPoint[0]));
     }
 
     protected Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport() {
@@ -432,12 +478,19 @@ public abstract class S3TestBase {
         return (S3AsyncClient) keep(built);
     }
 
+    private boolean isProvocationRow() {
+        return getClass().getPackage().getName().equals(S3TestBase.class.getPackage().getName() + ".concurrency.provocation");
+    }
+
     private ClientBuilder newBuilder() {
         Optional<MockTransport> transport = MockTransport.installed();
         ClientBuilder builder = new ClientBuilder(transport.isPresent() ? NO_PORT : server.port())
                 .credentials(credentials())
                 .region(region());
         builder.setSyncTransport(syncTransport());
+        if (isProvocationRow()) {
+            builder.setNettyEventLoopThreads(PROVOCATION_NETTY_EVENT_LOOPS);
+        }
         Iteration current = iteration;
         if (current != null) {
             builder.onBuilt(current.clients::add);
@@ -462,6 +515,10 @@ public abstract class S3TestBase {
 
     protected static boolean isManagedCrt(S3AsyncClient client) {
         return CallerFutures.unwrap(client).getClass().getSimpleName().contains("Crt");
+    }
+
+    protected static boolean sendsAfterReturning(ConfiguredClient c) {
+        return c.asyncClient() != null && (isManagedCrt(c.asyncClient()) || c.value(MultipartFeature.class) != null);
     }
 
     protected ConfiguredClient client(ClientConfig config) {

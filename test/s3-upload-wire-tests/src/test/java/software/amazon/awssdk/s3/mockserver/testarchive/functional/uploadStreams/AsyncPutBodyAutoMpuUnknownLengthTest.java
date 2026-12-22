@@ -19,6 +19,7 @@ package software.amazon.awssdk.s3.mockserver.testarchive.functional.uploadStream
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -135,8 +136,37 @@ public class AsyncPutBodyAutoMpuUnknownLengthTest extends S3TestBase {
         drainLateTrafficAndClear();
     }
 
+    @ParameterizedTest(name = Sweep.ROW)
+    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#nettyNioWithMultipartOn")
+    void putObject_synchronousSplitPublisherNoRetry_uploadsEveryPart(ClientConfig config) throws Exception {
+        S3AsyncClient s3 = asyncClient(config);
+        PutMpuMockResponders.registerMultipartUpload(mockServer());
+
+        FutureWait.await(s3.putObject(putRequest(), resubscribableShrinkingBody()));
+
+        assertThat(mockServer().exchangesMatching(S3RequestFilters.uploadPart()).stream()
+                .map(e -> e.request().queryParameters().get("partNumber").get(0) + ":" + declaredLength(e.request()))
+                .sorted().collect(Collectors.toList()))
+                .as("every part of the body is uploaded, declaring its full length")
+                .containsExactly("1:" + PART, "2:" + PART, "3:" + PART);
+        assertThat(mockServer().exchangesMatching(S3RequestFilters.completeMultipartUpload()))
+                .as("one CompleteMultipartUpload")
+                .hasSize(1)
+                .allSatisfy(e -> assertThat(new String(bodyOf(e.request()), StandardCharsets.UTF_8))
+                        .as("CompleteMultipartUpload lists all three parts")
+                        .contains("<PartNumber>1</PartNumber>", "<PartNumber>2</PartNumber>",
+                                "<PartNumber>3</PartNumber>"));
+        drainLateTrafficAndClear();
+    }
+
     private PutObjectRequest putRequest() {
         return PutObjectRequest.builder().bucket(bucket()).key("async-put-body-unknown-length").build();
+    }
+
+    private static String declaredLength(CapturedRequest req) {
+        java.util.List<String> decoded = req.headers().get("x-amz-decoded-content-length");
+        java.util.List<String> plain = req.headers().get("content-length");
+        return decoded != null && !decoded.isEmpty() ? decoded.get(0) : plain == null || plain.isEmpty() ? "none" : plain.get(0);
     }
 
     private static byte[] bodyOf(CapturedRequest req) {

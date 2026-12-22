@@ -18,6 +18,7 @@ package software.amazon.awssdk.s3.mockserver.testarchive.functional.uploadStream
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -30,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.s3.mockserver.client.ClientConfig;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
 import software.amazon.awssdk.s3.mockserver.client.feature.Category;
@@ -95,6 +97,21 @@ public class MpuResponseChecksumTest extends S3TestBase {
             return b.build();
         }
 
+        String expectedAlgorithm(RequestChecksumCalculation calculation) {
+            switch (this) {
+                case CRC32C_ALGORITHM:
+                    return "CRC32C";
+                case CALLER_CRC32:
+                    return "CRC32";
+                default:
+                    return calculation == RequestChecksumCalculation.WHEN_REQUIRED ? "CRC64NVME" : "CRC32";
+            }
+        }
+
+        String expectedMultipartType() {
+            return this == CALLER_CRC32 ? "FULL_OBJECT" : "COMPOSITE";
+        }
+
         static Dimension<RequestChecksum> all() {
             return dimension(Arrays.asList(values()));
         }
@@ -132,11 +149,17 @@ public class MpuResponseChecksumTest extends S3TestBase {
         Payload payload = payload(payloadSize);
         PutObjectResponse response = upload(s3, requestChecksum, payload);
 
+        String algorithm = requestChecksum.expectedAlgorithm(config.value(ChecksumCalculationFeature.class));
+        String type = requestChecksum.expectedMultipartType();
         CompletedAnswer answer = completedAnswer();
-        assertThat(checksumOf(response, answer.algorithm()))
-                .as("the %s the Complete answer reported", answer.algorithm()).isEqualTo(answer.checksum());
+        assertThat(answer.algorithm()).as("the algorithm of the Complete answer, from the request configuration")
+                .isEqualTo(algorithm);
+        assertThat(answer.type()).as("the checksum type of the Complete answer, from the request configuration")
+                .isEqualTo(type);
+        assertThat(checksumOf(response, algorithm))
+                .as("the %s the Complete answer reported", algorithm).isEqualTo(answer.checksum());
         assertThat(response.checksumTypeAsString()).as("the checksum type the Complete answer reported")
-                .isEqualTo(answer.type());
+                .isEqualTo(type);
         assertThat(response.eTag()).as("the ETag the Complete answer reported").isEqualTo(answer.eTag());
         PutMpuVerifiers.assertMultipartUpload(mockServer(), payload);
     }
@@ -157,18 +180,22 @@ public class MpuResponseChecksumTest extends S3TestBase {
         Payload payload = payload(ONE_PUT);
         PutObjectResponse response = upload(s3, requestChecksum, payload);
 
+        String algorithm = requestChecksum.expectedAlgorithm(config.value(ChecksumCalculationFeature.class));
         CapturedResponse put = mockServer().exchangeMatching(S3RequestFilters.simplePut()).response();
-        String algorithm = null;
+        List<String> reported = new ArrayList<>();
         for (String candidate : ALGORITHMS) {
             if (put.headers().containsKey("x-amz-checksum-" + candidate.toLowerCase(Locale.ROOT))) {
-                algorithm = candidate;
+                reported.add(candidate);
             }
         }
-        assertThat(algorithm).as("the PutObject answer reports a checksum").isNotNull();
+        assertThat(reported).as("the algorithms of the PutObject answer, from the request configuration")
+                .containsExactly(algorithm);
+        assertThat(put.header("x-amz-checksum-type")).as("the checksum type of the PutObject answer")
+                .isEqualTo("FULL_OBJECT");
         assertThat(checksumOf(response, algorithm)).as("the %s the PutObject answer reported", algorithm)
                 .isEqualTo(put.header("x-amz-checksum-" + algorithm.toLowerCase(Locale.ROOT)));
         assertThat(response.checksumTypeAsString()).as("the checksum type the PutObject answer reported")
-                .isEqualTo(put.header("x-amz-checksum-type"));
+                .isEqualTo("FULL_OBJECT");
         PutMpuVerifiers.assertSimplePut(mockServer(), payload, 1);
     }
 

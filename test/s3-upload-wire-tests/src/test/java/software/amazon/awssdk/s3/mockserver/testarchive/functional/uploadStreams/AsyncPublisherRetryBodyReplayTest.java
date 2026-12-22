@@ -29,12 +29,15 @@ import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 import software.amazon.awssdk.checksums.internal.Crc32Checksum;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.s3.mockserver.client.ClientConfig;
 import software.amazon.awssdk.s3.mockserver.client.ConfiguredClient;
 import software.amazon.awssdk.s3.mockserver.client.HttpClient;
@@ -49,11 +52,19 @@ import software.amazon.awssdk.s3.mockserver.testarchive.S3TestBase;
 import software.amazon.awssdk.s3.mockserver.testarchive.Sweep;
 import software.amazon.awssdk.s3.mockserver.testarchive.helpers.FutureWait;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 public class AsyncPublisherRetryBodyReplayTest extends S3TestBase {
 
     private static final String KEY = "mockserver-test-key";
+
+    private static final String ONE_SHOT_REFUSAL = "publisher is one-shot, cannot re-subscribe for a retry";
+
+    static Stream<Arguments> allAsyncCalls() {
+        return Sweep.clients()
+                .group(HttpClientFeature.class, HttpClientFeature.AllAsync.class)
+                .with(UploadCall.both())
+                .arguments();
+    }
 
     private static AsyncRequestBody emittingPublisher(long declaredLength, byte[]... emissions) {
         AtomicInteger subscription = new AtomicInteger();
@@ -114,8 +125,7 @@ public class AsyncPublisherRetryBodyReplayTest extends S3TestBase {
                     subscriber.onSubscribe(new Subscription() {
                         @Override
                         public void request(long n) {
-                            subscriber.onError(new IllegalStateException(
-                                    "publisher is one-shot, cannot re-subscribe for a retry"));
+                            subscriber.onError(new IllegalStateException(ONE_SHOT_REFUSAL));
                         }
                         @Override
                         public void cancel() {
@@ -127,14 +137,14 @@ public class AsyncPublisherRetryBodyReplayTest extends S3TestBase {
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#allAsync")
-    void putObject_mutatingPublisherOnRetry_resendsPinnedChecksum(ClientConfig config) throws Exception {
+    @MethodSource("allAsyncCalls")
+    void putObjectOrUploadPart_mutatingPublisherOnRetry_resendsPinnedChecksum(ClientConfig config, UploadCall call) throws Exception {
         S3AsyncClient s3 = asyncClient(config);
         byte[] first = repeat('A', 24);
         byte[] second = repeat('B', 24);
 
         CannedResponses.inOrder(mockServer(), Response.builder().statusCode(500).build(), okResponse());
-        FutureWait.await(s3.putObject(putRequest(), emittingPublisher(first.length, first, second)));
+        FutureWait.await(call.send(s3, bucket(), KEY, emittingPublisher(first.length, first, second)));
 
         List<CapturedRequest> attempts = mockServer().takeRequests();
         assertThat(attempts.size()).as(() -> "expected two attempts, saw:\n" + render(attempts)).isEqualTo(2);
@@ -160,8 +170,8 @@ public class AsyncPublisherRetryBodyReplayTest extends S3TestBase {
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#allAsync")
-    void putObject_nonReplayablePublisherRetry_failsOrReplaysOnManagedCrt(ClientConfig config) throws Exception {
+    @MethodSource("allAsyncCalls")
+    void putObjectOrUploadPart_nonReplayablePublisherRetry_failsOrReplaysOnManagedCrt(ClientConfig config, UploadCall call) throws Exception {
         ConfiguredClient c = client(config);
         S3AsyncClient s3 = c.asyncClient();
         byte[] payload = repeat('A', 24);
@@ -170,37 +180,44 @@ public class AsyncPublisherRetryBodyReplayTest extends S3TestBase {
         AsyncRequestBody body = oneShotPublisher(payload);
 
         if (isManagedCrt(s3)) {
-            FutureWait.await(s3.putObject(putRequest(), body));
+            FutureWait.await(call.send(s3, bucket(), KEY, body));
             List<CapturedRequest> attempts = mockServer().takeRequests();
             assertThat(attempts.size()).as(() -> "expected two attempts, saw:\n" + render(attempts)).isEqualTo(2);
             for (CapturedRequest req : attempts) {
                 assertBody(req, payload.length, payload);
             }
         } else {
-            expectThrows(ExecutionException.class, () -> FutureWait.await(s3.putObject(putRequest(), body)));
-            int expected = isCrtHttp(c) ? CRT_PUBLISHER_ATTEMPTS : 1;
+            ExecutionException thrown = expectThrows(ExecutionException.class,
+                    () -> FutureWait.await(call.send(s3, bucket(), KEY, body)));
+            assertThat(String.valueOf(thrown.getMessage()))
+                    .as(() -> "expected the call to fail after " + PUBLISHER_SDK_ATTEMPTS + " SDK attempts: " + thrown)
+                    .contains("(SDK Attempt Count: " + PUBLISHER_SDK_ATTEMPTS + ")");
+            assertThat(thrown.getCause()).as(() -> "the call's failure: " + thrown).isInstanceOf(SdkClientException.class);
+            assertThat(thrown).as(() -> "the publisher's re-subscription error as the cause of " + thrown)
+                    .rootCause().isInstanceOf(IllegalStateException.class).hasMessage(ONE_SHOT_REFUSAL);
+            if (!isCrtHttp(c)) {
+                assertNettyNioOneShotRetry(c, payload);
+                return;
+            }
+            int expected = CRT_PUBLISHER_ATTEMPTS;
             mockServer().awaitExchangeCount(expected, S3Server.Inclusion.SETTLED, ABORT_SETTLE_MILLIS);
             List<CapturedRequest> attempts = mockServer().requests();
             assertThat(attempts.size()).as(() -> "expected " + expected + " attempt(s), saw:\n" + render(attempts))
                     .isEqualTo(expected);
             assertBody(attempts.get(0), payload.length, payload);
-            if (expected > 1) {
-                assertUploadStartedButNotDelivered(c, expected, 0);
-            } else {
-                assertTotalRequests(1);
-            }
+            assertUploadStartedButNotDelivered(c, expected, 0);
         }
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#allAsync")
-    void putObject_publisherShorterThanDeclaredLength_isRejected(ClientConfig config) {
+    @MethodSource("allAsyncCalls")
+    void putObjectOrUploadPart_publisherShorterThanDeclaredLength_isRejected(ClientConfig config, UploadCall call) {
         ConfiguredClient c = client(config);
         S3AsyncClient s3 = c.asyncClient();
         byte[] shorter = "short".getBytes(StandardCharsets.UTF_8);
         ShortBodyPublisher body = ShortBodyPublisher.forClient(c, mockServer(), shorter, HEAD_WAIT_MILLIS);
 
-        expectThrows(ExecutionException.class, () -> FutureWait.await(s3.putObject(putRequest(), body)));
+        expectThrows(ExecutionException.class, () -> FutureWait.await(call.send(s3, bucket(), KEY, body)));
         if (body.waitsForHead()) {
             assertThat(body.emissionsWithoutHead()).as("the server registered the request head before the body emitted its bytes")
                     .isEqualTo(0);
@@ -219,10 +236,6 @@ public class AsyncPublisherRetryBodyReplayTest extends S3TestBase {
         return Response.builder()
                 .addHeader("ETag", "\"d41d8cd98f00b204e9800998ecf8427e\"")
                 .build();
-    }
-
-    private PutObjectRequest putRequest() {
-        return PutObjectRequest.builder().bucket(bucket()).key(KEY).build();
     }
 
     private static byte[] bodyOf(CapturedRequest req) {
@@ -257,6 +270,40 @@ public class AsyncPublisherRetryBodyReplayTest extends S3TestBase {
     }
 
     private static final int CRT_PUBLISHER_ATTEMPTS = 2;
+
+    private static final int PUBLISHER_SDK_ATTEMPTS = 2;
+
+    private void assertNettyNioOneShotRetry(ConfiguredClient c, byte[] payload) {
+        mockServer().awaitExchangeCount(1, S3Server.Inclusion.SETTLED, ABORT_SETTLE_MILLIS);
+        awaitWireQuiescence();
+        List<CapturedExchange> exchanges = mockServer().exchanges();
+        String seen = render(exchanges.stream().map(CapturedExchange::request).collect(Collectors.toList()));
+        assertThat(exchanges.size()).as(() -> "attempts on the wire, saw:\n" + seen).isBetween(1, PUBLISHER_SDK_ATTEMPTS);
+        String invocation = exchanges.get(0).request().header("amz-sdk-invocation-id");
+        java.util.Set<String> attemptHeaders = new java.util.HashSet<>();
+        int full = 0;
+        for (CapturedExchange e : exchanges) {
+            CapturedRequest req = e.request();
+            String attempt = req.header("amz-sdk-request");
+            assertThat(req.header("amz-sdk-invocation-id"))
+                    .as(() -> "every exchange should belong to the one call, saw:\n" + seen).isEqualTo(invocation);
+            assertThat(attemptHeaders).as(() -> "attempt " + attempt + " reached the wire twice:\n" + seen).doesNotContain(attempt);
+            attemptHeaders.add(attempt);
+            if (attempt.startsWith("attempt=1;")) {
+                full++;
+                assertBody(req, payload.length, payload);
+            } else {
+                assertThat(attempt).as(() -> "unexpected retry header " + attempt + ":\n" + seen).startsWith("attempt=2;");
+                assertThat(Long.parseLong(req.header("x-amz-decoded-content-length")))
+                        .as("the retry head declares the body's length").isEqualTo(payload.length);
+                assertThat(req.fullBodyLength()).as(() -> attempt + " should deliver zero body bytes:\n" + seen).isEqualTo(0);
+                assertThat(acceptableAbortStates(c)).as(() -> attempt + " should end aborted, was " + e.state() + ":\n" + seen)
+                        .contains(e.state());
+            }
+        }
+        assertThat(full).as(() -> "expected exactly one full-body attempt=1, saw:\n" + seen).isEqualTo(1);
+        assertTotalRequests(exchanges.size());
+    }
 
     private static final long ABORT_SETTLE_MILLIS = 5_000;
 

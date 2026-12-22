@@ -18,6 +18,7 @@ package software.amazon.awssdk.s3.mockserver.testarchive.functional.uploadStream
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -33,6 +34,7 @@ import software.amazon.awssdk.s3.mockserver.client.ClientConfig;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
 import software.amazon.awssdk.s3.mockserver.client.feature.transport.HttpClientFeature;
 import software.amazon.awssdk.s3.mockserver.client.feature.transport.HttpClientFeature.AllSync;
+import software.amazon.awssdk.s3.mockserver.server.CapturedExchange;
 import software.amazon.awssdk.s3.mockserver.server.CapturedRequest;
 import software.amazon.awssdk.s3.mockserver.server.Response;
 import software.amazon.awssdk.s3.mockserver.testarchive.S3TestBase;
@@ -52,6 +54,20 @@ public class PutBodyTest extends S3TestBase {
         return Sweep.clients()
                 .group(HttpClientFeature.class, AllSync.class)
                 .with(Payloads.sizes(SMALL_SIZE, LARGE_SIZE))
+                .arguments();
+    }
+
+    static Stream<Arguments> withinReadLimitSweep() {
+        return Sweep.clients()
+                .group(HttpClientFeature.class, AllSync.class)
+                .with(Payloads.sizes(SMALL_SIZE))
+                .arguments();
+    }
+
+    static Stream<Arguments> pastReadLimitSweep() {
+        return Sweep.clients()
+                .group(HttpClientFeature.class, AllSync.class)
+                .with(Payloads.sizes(LARGE_SIZE))
                 .arguments();
     }
 
@@ -98,13 +114,28 @@ public class PutBodyTest extends S3TestBase {
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("putSweep")
+    @MethodSource("withinReadLimitSweep")
     void putObject_fromInputStreamBody_sendsPayloadAndReplaysOnRetry(ClientConfig config, int payloadSize) {
         S3Client s3 = syncClient(config);
         Payload payload = payload(payloadSize);
         runBodyTest(s3,
                 () -> RequestBody.fromInputStream(payload.newInputStream(), payload.size()),
                 payload);
+    }
+
+    @ParameterizedTest(name = Sweep.ROW)
+    @MethodSource("pastReadLimitSweep")
+    void putObject_fromInputStreamBodyPastReadLimit_failsRetry(ClientConfig config, int payloadSize) {
+        S3Client s3 = syncClient(config);
+        Payload payload = payload(payloadSize);
+        CannedResponses.inOrder(mockServer(), Response.builder().statusCode(500).build(), okResponse());
+
+        RuntimeException thrown = expectThrows(RuntimeException.class,
+                () -> s3.putObject(putRequest(), RequestBody.fromInputStream(payload.newInputStream(), payload.size())));
+        assertThat(thrown).as(() -> "the stream's reset failure as the root cause of " + thrown)
+                .hasRootCauseInstanceOf(IOException.class)
+                .hasRootCauseMessage("Resetting to invalid mark");
+        assertOnlyTheFirstAttemptCarriedTheBody(payload);
     }
 
     @ParameterizedTest(name = Sweep.ROW)
@@ -219,5 +250,18 @@ public class PutBodyTest extends S3TestBase {
             sb.append("--- request ").append(i).append(" ---\n").append(requests.get(i)).append('\n');
         }
         return sb.toString();
+    }
+
+    private void assertOnlyTheFirstAttemptCarriedTheBody(Payload payload) {
+        awaitWireQuiescence();
+        List<CapturedExchange> exchanges = mockServer().exchanges();
+        assertThat(exchanges).as("attempts on the wire").isNotEmpty();
+        assertBody(exchanges.get(0).request(), payload);
+        assertThat(exchanges.get(0).settled()).as("the first attempt was answered").isTrue();
+        for (CapturedExchange later : exchanges.subList(1, exchanges.size())) {
+            assertThat(later.request().fullBodyLength()).as("body bytes of a later attempt").isEqualTo(0);
+            assertThat(later.requestAborted()).as(() -> "a later attempt ends aborted, was " + later.state()).isTrue();
+        }
+        assertTotalRequests(exchanges.size());
     }
 }

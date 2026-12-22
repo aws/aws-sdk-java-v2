@@ -27,10 +27,13 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.checksums.internal.Crc32Checksum;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -49,7 +52,6 @@ import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.testarchive.S3TestBase;
 import software.amazon.awssdk.s3.mockserver.testarchive.Sweep;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 public class RetryBodyReplayTest extends S3TestBase {
 
@@ -59,6 +61,21 @@ public class RetryBodyReplayTest extends S3TestBase {
     @BeforeEach
     void declareSources() {
         Payload.declare(PAYLOAD);
+    }
+
+    static Stream<Arguments> allSyncCalls() {
+        return Sweep.clients()
+                .group(HttpClientFeature.class, HttpClientFeature.AllSync.class)
+                .with(UploadCall.both())
+                .arguments();
+    }
+
+    static Stream<Arguments> allSyncButAwsCrtCalls() {
+        return Sweep.clients()
+                .feature(HttpClientFeature.class, HttpClientFeature.Apache.class, HttpClientFeature.Apache5.class,
+                        HttpClientFeature.UrlConnection.class)
+                .with(UploadCall.both())
+                .arguments();
     }
 
     private static InputStream nonResettable(byte[] bytes) {
@@ -78,13 +95,13 @@ public class RetryBodyReplayTest extends S3TestBase {
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#allSync")
-    void putObject_nonResettableStreamRetry_failsWithOneAttempt(ClientConfig config) {
+    @MethodSource("allSyncCalls")
+    void putObjectOrUploadPart_nonResettableStreamRetry_failsWithOneAttempt(ClientConfig config, UploadCall call) {
         S3Client s3 = syncClient(config);
         CannedResponses.inOrder(mockServer(), Response.builder().statusCode(500).build(), okResponse());
 
         IllegalStateException thrown = expectThrows(IllegalStateException.class,
-                () -> s3.putObject(putRequest(),
+                () -> call.send(s3, bucket(), KEY,
                         RequestBody.fromInputStream(nonResettable(PAYLOAD), PAYLOAD.length)));
         assertThat(thrown.getMessage()).as(() -> "unexpected rejection: " + thrown)
                 .contains("does not support mark/reset, and was already read once");
@@ -95,24 +112,24 @@ public class RetryBodyReplayTest extends S3TestBase {
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#allSyncButAwsCrt")
-    void putObject_providerReyieldsConsumedStream_rejectsShortRetry(ClientConfig config) {
+    @MethodSource("allSyncButAwsCrtCalls")
+    void putObjectOrUploadPart_providerReyieldsConsumedStream_rejectsShortRetry(ClientConfig config, UploadCall call) {
         ConfiguredClient c = client(config);
-        reyieldConsumedStreamOnRetry(c, RetryBodyReplayTest::assertShortBodyRejected);
+        reyieldConsumedStreamOnRetry(c, call, RetryBodyReplayTest::assertShortBodyRejected);
     }
 
-    private void reyieldConsumedStreamOnRetry(ConfiguredClient c, Consumer<RuntimeException> rejection) {
+    private void reyieldConsumedStreamOnRetry(ConfiguredClient c, UploadCall call, Consumer<RuntimeException> rejection) {
         InputStream consumedOnRetry = SingleReaderInputStream.wrap(new ByteArrayInputStream(PAYLOAD), "test body");
         ContentStreamProvider faulty = () -> consumedOnRetry;
 
         CannedResponses.inOrder(mockServer(), Response.builder().statusCode(500).build(), okResponse());
 
         RuntimeException thrown = expectThrows(RuntimeException.class,
-                () -> c.client().putObject(putRequest(),
+                () -> call.send(c.client(), bucket(), KEY,
                         RequestBody.fromContentProvider(faulty, PAYLOAD.length, "application/octet-stream")));
         rejection.accept(thrown);
 
-        mockServer().awaitExchangeCount(2, S3Server.Inclusion.SETTLED, ABORT_SETTLE_MILLIS);
+        awaitAttemptsAtRest(2, 2);
         if (c.value(HttpClientFeature.class) == HttpClient.Type.APACHE5) {
             assertApache5RetryAttempts(c);
             return;
@@ -124,7 +141,7 @@ public class RetryBodyReplayTest extends S3TestBase {
     }
 
     private void assertApache5RetryAttempts(ConfiguredClient c) {
-        awaitWireQuiescence();
+        awaitAttemptsAtRest(1, 2);
         List<CapturedRequest> attempts = mockServer().requests();
         assertThat(attempts.size() == 1 || attempts.size() == 2)
                 .as(() -> "expected one or two attempts, saw:\n" + render(attempts)).isTrue();
@@ -137,8 +154,8 @@ public class RetryBodyReplayTest extends S3TestBase {
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#allSync")
-    void putObject_mutatingProviderOnRetry_resendsPinnedChecksum(ClientConfig config) {
+    @MethodSource("allSyncCalls")
+    void putObjectOrUploadPart_mutatingProviderOnRetry_resendsPinnedChecksum(ClientConfig config, UploadCall call) {
         S3Client s3 = syncClient(config);
         byte[] first = repeat('A', 24);
         byte[] second = repeat('B', 24);
@@ -148,7 +165,7 @@ public class RetryBodyReplayTest extends S3TestBase {
                         new ByteArrayInputStream(invocation[0]++ == 0 ? first : second), "test body");
 
         CannedResponses.inOrder(mockServer(), Response.builder().statusCode(500).build(), okResponse());
-        s3.putObject(putRequest(),
+        call.send(s3, bucket(), KEY,
                 RequestBody.fromContentProvider(mutating, first.length, "application/octet-stream"));
 
         List<CapturedRequest> attempts = mockServer().takeRequests();
@@ -170,18 +187,18 @@ public class RetryBodyReplayTest extends S3TestBase {
     }
 
     @ParameterizedTest(name = Sweep.ROW)
-    @MethodSource("software.amazon.awssdk.s3.mockserver.testarchive.Sweeps#allSyncButAwsCrt")
-    void putObject_providerShorterThanDeclaredLength_isRejected(ClientConfig config) {
+    @MethodSource("allSyncButAwsCrtCalls")
+    void putObjectOrUploadPart_providerShorterThanDeclaredLength_isRejected(ClientConfig config, UploadCall call) {
         ConfiguredClient c = client(config);
-        sendShorterThanDeclaredLength(c, RetryBodyReplayTest::assertShortBodyRejected);
+        sendShorterThanDeclaredLength(c, call, RetryBodyReplayTest::assertShortBodyRejected);
     }
 
-    private void sendShorterThanDeclaredLength(ConfiguredClient c, Consumer<RuntimeException> rejection) {
+    private void sendShorterThanDeclaredLength(ConfiguredClient c, UploadCall call, Consumer<RuntimeException> rejection) {
         byte[] shorter = "short".getBytes(StandardCharsets.UTF_8);
         ContentStreamProvider provider = () -> SingleReaderInputStream.wrap(new ByteArrayInputStream(shorter), "test body");
 
         RuntimeException thrown = expectThrows(RuntimeException.class,
-                () -> c.client().putObject(putRequest(),
+                () -> call.send(c.client(), bucket(), KEY,
                         RequestBody.fromContentProvider(provider, shorter.length + 1, "application/octet-stream")));
         rejection.accept(thrown);
 
@@ -190,6 +207,42 @@ public class RetryBodyReplayTest extends S3TestBase {
 
     private static final long ABORT_SETTLE_MILLIS = 5_000;
 
+    private static final long AT_REST_MILLIS = 1_000;
+
+    private void awaitAttemptsAtRest(int min, int max) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ABORT_SETTLE_MILLIS);
+        if (min > 0) {
+            mockServer().awaitExchangeCount(min, S3Server.Inclusion.REGISTERED, ABORT_SETTLE_MILLIS);
+        }
+        String last = wireSignature();
+        long unchangedSince = System.nanoTime();
+        while (System.nanoTime() < deadline) {
+            List<CapturedExchange> exchanges = mockServer().exchanges();
+            if (exchanges.size() >= max && exchanges.stream().allMatch(CapturedExchange::settled)) {
+                return;
+            }
+            String now = wireSignature();
+            if (!now.equals(last)) {
+                last = now;
+                unchangedSince = System.nanoTime();
+            } else if (System.nanoTime() - unchangedSince >= TimeUnit.MILLISECONDS.toNanos(AT_REST_MILLIS)) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    private String wireSignature() {
+        return mockServer().exchanges().stream()
+                .map(e -> e.state() + ":" + e.request().fullBodyLength())
+                .collect(Collectors.joining(","));
+    }
+
     private void assertUploadStartedButNotDelivered(ConfiguredClient c, int expectedAttempts,
                                                     long deliveredOnLast) {
         assertUploadStartedButNotDelivered(c, expectedAttempts, expectedAttempts, deliveredOnLast);
@@ -197,11 +250,7 @@ public class RetryBodyReplayTest extends S3TestBase {
 
     private void assertUploadStartedButNotDelivered(ConfiguredClient c, int minAttempts,
                                                     int maxAttempts, long deliveredOnLast) {
-        mockServer().awaitExchangeCount(maxAttempts, S3Server.Inclusion.SETTLED,
-                ABORT_SETTLE_MILLIS);
-        if (minAttempts != maxAttempts) {
-            awaitWireQuiescence();
-        }
+        awaitAttemptsAtRest(minAttempts, maxAttempts);
         List<CapturedExchange> exchanges = mockServer().exchanges();
         assertThat(exchanges.size() >= minAttempts && exchanges.size() <= maxAttempts)
                 .as(() -> "expected " + (minAttempts == maxAttempts ? String.valueOf(minAttempts)
@@ -245,10 +294,6 @@ public class RetryBodyReplayTest extends S3TestBase {
         return Response.builder()
                 .addHeader("ETag", "\"d41d8cd98f00b204e9800998ecf8427e\"")
                 .build();
-    }
-
-    private PutObjectRequest putRequest() {
-        return PutObjectRequest.builder().bucket(bucket()).key(KEY).build();
     }
 
     private static byte[] bodyOf(CapturedRequest req) {

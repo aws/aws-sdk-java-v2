@@ -17,6 +17,8 @@ package software.amazon.awssdk.s3.mockserver.testarchive.helpers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -31,7 +33,6 @@ import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPoint;
 import software.amazon.awssdk.s3.mockserver.testarchive.ResolvedTarget;
 import software.amazon.awssdk.s3.mockserver.testarchive.S3Target;
-import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 public final class AccessPointRequests {
 
@@ -96,7 +97,7 @@ public final class AccessPointRequests {
         assertThat(complete)
                 .as(() -> "the Complete answer names " + bucketElement + ": " + complete)
                 .contains(bucketElement);
-        String location = "<Location>https://" + host(target, clientRegion) + "/" + SdkHttpUtils.urlEncode(key)
+        String location = "<Location>https://" + host(target, clientRegion) + "/" + formEncoded(key)
                 + "</Location>";
         assertThat(complete).as(() -> "the Complete answer carries " + location + ": " + complete).contains(location);
     }
@@ -125,5 +126,13 @@ public final class AccessPointRequests {
 
     private static String describe(CapturedRequest request) {
         return request.method() + " " + request.path() + " " + request.queryParameters().keySet();
+    }
+
+    private static String formEncoded(String key) {
+        try {
+            return URLEncoder.encode(key, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

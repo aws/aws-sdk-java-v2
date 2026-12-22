@@ -15,10 +15,13 @@
 
 package software.amazon.awssdk.s3.mockserver.server.helpers.get;
 
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import software.amazon.awssdk.checksums.DefaultChecksumAlgorithm;
 import software.amazon.awssdk.checksums.SdkChecksum;
 import software.amazon.awssdk.s3.mockserver.client.Payload;
@@ -28,6 +31,10 @@ public final class StoredObject {
 
     public static final int DEFAULT_SIZE = 18 * 1024 * 1024;
     public static final int DEFAULT_PART_SIZE = 8 * 1024 * 1024;
+
+    public static final Set<String> OBJECT_HEADERS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
+            "Content-Type", "Content-Disposition", "Content-Language", "Content-Encoding", "Cache-Control",
+            "x-amz-website-redirect-location")));
 
     private static final String SINGLE_PUT_CONTENT_TYPE = "application/octet-stream";
     private static final String MULTIPART_CONTENT_TYPE = "binary/octet-stream";
@@ -68,6 +75,8 @@ public final class StoredObject {
 
     private final Map<String, String> userMetadata;
 
+    private final Map<String, String> objectHeaders;
+
     private StoredObject(Payload payload, int partSize, boolean multipart,
                          Algorithm algorithm, ChecksumType checksumType) {
         if (multipart && partSize <= 0) {
@@ -84,10 +93,11 @@ public final class StoredObject {
         this.versionId = null;
         this.tags = Collections.emptyMap();
         this.userMetadata = Collections.emptyMap();
+        this.objectHeaders = Collections.emptyMap();
     }
 
     private StoredObject(StoredObject source, String versionId, Map<String, String> tags,
-                         Map<String, String> userMetadata) {
+                         Map<String, String> userMetadata, Map<String, String> objectHeaders) {
         this.payload = source.payload;
         this.partSize = source.partSize;
         this.multipart = source.multipart;
@@ -99,6 +109,7 @@ public final class StoredObject {
         this.versionId = versionId;
         this.tags = Collections.unmodifiableMap(new LinkedHashMap<>(tags));
         this.userMetadata = Collections.unmodifiableMap(new LinkedHashMap<>(userMetadata));
+        this.objectHeaders = Collections.unmodifiableMap(new LinkedHashMap<>(objectHeaders));
     }
 
     private StoredObject(StoredObject source, int onePartSize) {
@@ -113,6 +124,7 @@ public final class StoredObject {
         this.versionId = source.versionId;
         this.tags = source.tags;
         this.userMetadata = source.userMetadata;
+        this.objectHeaders = source.objectHeaders;
     }
 
     public StoredObject asOnePart() {
@@ -140,7 +152,8 @@ public final class StoredObject {
     }
 
     public String contentType() {
-        return contentType;
+        String written = objectHeaders.get("Content-Type");
+        return written != null ? written : contentType;
     }
 
     public String eTag() {
@@ -168,15 +181,37 @@ public final class StoredObject {
             throw new IllegalArgumentException("a version id must be a non-blank value; use the "
                     + "object as-is to model an unversioned bucket");
         }
-        return new StoredObject(this, versionId, tags, userMetadata);
+        return new StoredObject(this, versionId, tags, userMetadata, objectHeaders);
     }
 
     public StoredObject withTags(Map<String, String> tags) {
-        return new StoredObject(this, versionId, tags, userMetadata);
+        return new StoredObject(this, versionId, tags, userMetadata, objectHeaders);
     }
 
     public StoredObject withMetadata(Map<String, String> metadata) {
-        return new StoredObject(this, versionId, tags, metadata);
+        for (Map.Entry<String, String> entry : metadata.entrySet()) {
+            if (entry.getValue() == null) {
+                throw new IllegalArgumentException("user metadata " + entry.getKey() + " has no value");
+            }
+        }
+        return new StoredObject(this, versionId, tags, metadata, objectHeaders);
+    }
+
+    public Map<String, String> objectHeaders() {
+        return objectHeaders;
+    }
+
+    public StoredObject withObjectHeaders(Map<String, String> headers) {
+        for (Map.Entry<String, String> header : headers.entrySet()) {
+            if (!OBJECT_HEADERS.contains(header.getKey())) {
+                throw new IllegalArgumentException(header.getKey() + " is not one of the stored object headers "
+                        + OBJECT_HEADERS);
+            }
+            if (header.getValue() == null) {
+                throw new IllegalArgumentException("stored object header " + header.getKey() + " has no value");
+            }
+        }
+        return new StoredObject(this, versionId, tags, userMetadata, headers);
     }
 
     public static StoredObject singlePutCrc32() {

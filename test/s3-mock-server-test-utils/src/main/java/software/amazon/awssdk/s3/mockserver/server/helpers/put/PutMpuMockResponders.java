@@ -16,6 +16,8 @@
 package software.amazon.awssdk.s3.mockserver.server.helpers.put;
 
 import java.io.ByteArrayOutputStream;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -29,6 +31,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -43,6 +46,7 @@ import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPointRegistry;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3ServiceHeader;
+import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 public final class PutMpuMockResponders {
 
@@ -68,7 +72,27 @@ public final class PutMpuMockResponders {
             "arn:aws:sts::000000000000:assumed-role/MockServerMock/mockserver-mock";
     private static final String MOCK_INITIATOR_NAME = "MockServerMock/mockserver-mock";
 
+    private static final Pattern UPLOAD_ID_ALPHABET = Pattern.compile("[A-Za-z0-9._-]+");
+
     private PutMpuMockResponders() {
+    }
+
+    public static boolean echoesKey(String key) {
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            if (c < 0x20 || (c >= 0x7F && c <= 0x9F) || c == 0xFFFE || c == 0xFFFF) {
+                return false;
+            }
+            if (Character.isHighSurrogate(c)) {
+                if (i + 1 >= key.length() || !Character.isLowSurrogate(key.charAt(i + 1))) {
+                    return false;
+                }
+                i++;
+            } else if (Character.isLowSurrogate(c)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static void registerMultipartUpload(S3Server server) {
@@ -92,16 +116,16 @@ public final class PutMpuMockResponders {
 
     private static List<MockResponder> multipartUploadResponders(boolean versioned, AccessPointRegistry accessPoints) {
         return Collections.unmodifiableList(Arrays.asList(
-                responder(RequestMatchers.method("POST").and(RequestMatchers.pathContains("uploads")),
+                responder(RequestMatchers.method("POST").and(query("uploads")),
                         (request, body) -> accessPoints.refusalOr(request,
                                 () -> createMultipartUpload(request, body, versioned, accessPoints))),
-                responder(RequestMatchers.method("PUT").and(RequestMatchers.pathContains("partNumber"))
+                responder(RequestMatchers.method("PUT").and(query("partNumber")).and(query("uploadId"))
                                 .and(PutMpuMockResponders::notACopy),
                         (request, body) -> accessPoints.refusalOr(request, () -> uploadPart(request, body, versioned))),
-                responder(RequestMatchers.method("POST").and(RequestMatchers.pathContains("uploadId")),
+                responder(RequestMatchers.method("POST").and(query("uploadId")),
                         (request, body) -> accessPoints.refusalOr(request,
                                 () -> completeMultipartUpload(request, body, versioned, accessPoints))),
-                responder(RequestMatchers.method("DELETE").and(RequestMatchers.pathContains("uploadId")),
+                responder(RequestMatchers.method("DELETE").and(query("uploadId")),
                         (request, body) -> accessPoints.refusalOr(request, () -> abortMultipartUpload(request, body)))));
     }
 
@@ -128,6 +152,35 @@ public final class PutMpuMockResponders {
                         .header("ETag", syntheticETag(request, "get", 0))
                         .body("mock-object-body")
                         .build())));
+    }
+
+    public static void registerDeleteObject(S3Server server, AccessPointRegistry accessPoints) {
+        server.enqueueResponder(responder(RequestMatchers.method("DELETE").and(PutMpuMockResponders::isDeleteObject),
+                (request, body) -> accessPoints.refusalOr(request, () -> deleteObject(request, body))));
+    }
+
+    static boolean isDeleteObject(Request request) {
+        String path = request.path();
+        int q = path.indexOf('?');
+        if (q >= 0) {
+            for (String parameter : path.substring(q + 1).split("&")) {
+                String name = parameter.indexOf('=') < 0 ? parameter : parameter.substring(0, parameter.indexOf('='));
+                if (!name.isEmpty() && !"x-id".equals(name)) {
+                    return false;
+                }
+            }
+            path = path.substring(0, q);
+        }
+        S3Host host = S3Host.of(request);
+        if (host != null && host.pathIsKey()) {
+            return path.length() > 1;
+        }
+        int slash = path.indexOf('/', 1);
+        return slash > 0 && slash < path.length() - 1;
+    }
+
+    public static Response deleteObject(Request request, CapturedBody body) {
+        return S3ServiceHeader.apply(Response.builder()).status(204).build();
     }
 
     public static void registerBadDigestOn(S3Server server, Predicate<Request> where) {
@@ -187,7 +240,7 @@ public final class PutMpuMockResponders {
 
     public static void registerListParts(S3Server server, UploadedParts uploaded, AccessPointRegistry accessPoints) {
         server.enqueueResponder(responder(
-                RequestMatchers.method("GET").and(RequestMatchers.pathContains("uploadId")),
+                RequestMatchers.method("GET").and(query("uploadId")),
                 (request, body) -> accessPoints.refusalOr(request, () -> listParts(request, uploaded, accessPoints))));
     }
 
@@ -213,8 +266,8 @@ public final class PutMpuMockResponders {
                 .append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
                 .append("<ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">")
                 .append("<Bucket>").append(bucket(request, accessPoints)).append("</Bucket>")
-                .append("<Key>").append(key).append("</Key>")
-                .append("<UploadId>").append(queryParam(request, "uploadId")).append("</UploadId>")
+                .append("<Key>").append(listingKeyText(key, "ListParts")).append("</Key>")
+                .append("<UploadId>").append(uploadIdOf(request)).append("</UploadId>")
                 .append("<Initiator><ID>").append(MOCK_INITIATOR_ARN).append("</ID>")
                 .append("<DisplayName>").append(MOCK_INITIATOR_NAME).append("</DisplayName>")
                 .append("</Initiator>")
@@ -286,7 +339,7 @@ public final class PutMpuMockResponders {
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                         + "<InitiateMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
                         + "<Bucket>" + bucket(request, accessPoints) + "</Bucket>"
-                        + "<Key>" + key + "</Key>"
+                        + "<Key>" + listingKeyText(key, "CreateMultipartUpload") + "</Key>"
                         + "<UploadId>" + uploadIdFor(request) + "</UploadId>"
                         + "</InitiateMultipartUploadResult>");
         String algorithm = header(request, "x-amz-checksum-algorithm");
@@ -339,10 +392,10 @@ public final class PutMpuMockResponders {
                 .append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
                 .append("<CompleteMultipartUploadResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">")
                 .append("<Location>https://").append(endpoint(request)).append('/')
-                .append(percentEncode(key))
+                .append(locationPath(request))
                 .append("</Location>")
                 .append("<Bucket>").append(bucket(request, accessPoints)).append("</Bucket>")
-                .append("<Key>").append(key).append("</Key>")
+                .append("<Key>").append(resultKeyText(key, "CompleteMultipartUpload")).append("</Key>")
                 .append("<ETag>\"").append(hex32(key + "|complete|" + parts))
                 .append('-').append(parts).append("\"</ETag>");
 
@@ -365,7 +418,7 @@ public final class PutMpuMockResponders {
     }
 
     public static Response noSuchUpload(Request request) {
-        String uploadId = queryParam(request, "uploadId");
+        String uploadId = uploadIdOf(request);
         return S3ServiceHeader.apply(Response.builder()).status(404)
                 .header("Content-Type", "application/xml")
                 .body("<Error><Code>NoSuchUpload</Code><Message>The specified upload does not exist. The upload ID may"
@@ -586,14 +639,30 @@ public final class PutMpuMockResponders {
 
             @Override
             public Response respond(Request request, byte[] body) {
-                return producer.apply(request, CapturedBody.of(body));
+                return respond(request, CapturedBody.of(body));
             }
 
             @Override
             public Response respond(Request request, CapturedBody body) {
-                return producer.apply(request, body);
+                return notModelledOr(request, () -> producer.apply(request, body));
             }
         };
+    }
+
+    public static Response notModelledOr(Request request, Supplier<Response> answer) {
+        try {
+            return answer.get();
+        } catch (KeyNotModelledException notModelled) {
+            return AccessPointRegistry.notModelled(request, notModelled.getMessage());
+        }
+    }
+
+    static final class KeyNotModelledException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        KeyNotModelledException(String message) {
+            super(message);
+        }
     }
 
     private static String syntheticETag(Request request, String role, long length) {
@@ -619,15 +688,136 @@ public final class PutMpuMockResponders {
         return String.format("%016x%016x", a, c);
     }
 
-    private static String key(Request request) {
+    static String key(Request request) {
+        String decoded = decodedPath(request);
+        String noSlash = decoded.startsWith("/") ? decoded.substring(1) : decoded;
+        S3Host host = S3Host.of(request);
+        if (host == null || host.style() != S3Host.Style.PATH_STYLE) {
+            return noSlash;
+        }
+        int slash = noSlash.indexOf('/');
+        String key = slash < 0 ? "" : noSlash.substring(slash + 1);
+        if (climbsAboveRoot(key)) {
+            throw new KeyNotModelledException("S3's answer to the path-style key \"" + escapedKey(key) + "\""
+                    + ", whose dot segments climb out of the bucket, is not captured; this mock does not model it");
+        }
+        return key;
+    }
+
+    private static String decodedPath(Request request) {
         String path = request.path();
         int q = path.indexOf('?');
         String noQuery = q < 0 ? path : path.substring(0, q);
-        return noQuery.startsWith("/") ? noQuery.substring(1) : noQuery;
+        try {
+            return SdkHttpUtils.urlDecode(noQuery.replace("+", "%2B"));
+        } catch (IllegalArgumentException malformed) {
+            return noQuery;
+        }
+    }
+
+    private static boolean climbsAboveRoot(String key) {
+        int depth = 0;
+        for (String segment : key.split("/", -1)) {
+            if ("..".equals(segment)) {
+                depth--;
+                if (depth < 0) {
+                    return true;
+                }
+            } else if (!".".equals(segment)) {
+                depth++;
+            }
+        }
+        return false;
     }
 
     private static String uploadIdFor(Request request) {
-        return "mock-upload-" + key(request);
+        String key = key(request);
+        return UPLOAD_ID_ALPHABET.matcher(key).matches() ? "mock-upload-" + key : "mock-upload-" + hex32(key);
+    }
+
+    private static String uploadIdOf(Request request) {
+        String raw = queryParam(request, "uploadId");
+        try {
+            String decoded = SdkHttpUtils.urlDecode(raw.replace("+", "%2B"));
+            return UPLOAD_ID_ALPHABET.matcher(decoded).matches() ? decoded : raw;
+        } catch (IllegalArgumentException malformed) {
+            return raw;
+        }
+    }
+
+    static String listingKeyText(String key, String operation) {
+        requireEchoed(key, operation);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            switch (c) {
+                case '&':
+                    out.append("&amp;");
+                    break;
+                case '<':
+                    out.append("&lt;");
+                    break;
+                case '>':
+                    out.append("&gt;");
+                    break;
+                case '\'':
+                    out.append("&apos;");
+                    break;
+                case '"':
+                    out.append("&quot;");
+                    break;
+                default:
+                    out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    static String resultKeyText(String key, String operation) {
+        requireEchoed(key, operation);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < key.length(); ) {
+            int cp = key.codePointAt(i);
+            if (cp == '&') {
+                out.append("&amp;");
+            } else if (cp == '<') {
+                out.append("&lt;");
+            } else if (cp == '>') {
+                out.append("&gt;");
+            } else if (Character.isSupplementaryCodePoint(cp)) {
+                out.append("&#x").append(Integer.toHexString(cp)).append(';');
+            } else {
+                out.appendCodePoint(cp);
+            }
+            i += Character.charCount(cp);
+        }
+        return out.toString();
+    }
+
+    private static String escapedKey(String key) {
+        StringBuilder escaped = new StringBuilder();
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            escaped.append(c < 0x20 || c > 0x7E ? String.format("\\u%04X", (int) c) : String.valueOf(c));
+        }
+        return escaped.toString();
+    }
+
+    private static void requireEchoed(String key, String operation) {
+        if (!echoesKey(key)) {
+            throw new KeyNotModelledException("S3's rendering of the key \"" + escapedKey(key) + "\" in a " + operation
+                    + " result is not captured; this mock does not model it");
+        }
+    }
+
+    private static String locationPath(Request request) {
+        String decoded = decodedPath(request);
+        String noSlash = decoded.startsWith("/") ? decoded.substring(1) : decoded;
+        try {
+            return URLEncoder.encode(noSlash, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String bucket(Request request, AccessPointRegistry accessPoints) {
@@ -656,20 +846,6 @@ public final class PutMpuMockResponders {
         return colon < 0 ? host : host.substring(0, colon);
     }
 
-    private static String percentEncode(String key) {
-        StringBuilder out = new StringBuilder();
-        for (byte b : key.getBytes(StandardCharsets.UTF_8)) {
-            char c = (char) (b & 0xFF);
-            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
-                    || c == '-' || c == '_' || c == '.' || c == '~') {
-                out.append(c);
-            } else {
-                out.append('%').append(String.format("%02X", b & 0xFF));
-            }
-        }
-        return out.toString();
-    }
-
     private static String header(Request request, String name) {
         List<String> values = request.headers().get(name);
         return values == null || values.isEmpty() ? null : values.get(0);
@@ -689,6 +865,23 @@ public final class PutMpuMockResponders {
             }
         }
         return "";
+    }
+
+    private static Predicate<Request> query(String name) {
+        return request -> {
+            String path = request.path();
+            int q = path.indexOf('?');
+            if (q < 0) {
+                return false;
+            }
+            for (String pair : path.substring(q + 1).split("&")) {
+                int eq = pair.indexOf('=');
+                if ((eq < 0 ? pair : pair.substring(0, eq)).equals(name)) {
+                    return true;
+                }
+            }
+            return false;
+        };
     }
 
     private static int intQueryParam(Request request, String name, int fallback, int minimum) {

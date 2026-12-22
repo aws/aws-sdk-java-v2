@@ -62,7 +62,10 @@ public class MpuCompleteFailureAbortTest extends S3TestBase {
     public void putObject_completeRejectedOnManagedMpu_surfacesBadDigestAndAborts(ClientConfig config) {
         S3AsyncClient s3 = asyncClient(config);
         int aborts = uploadAndCountAborts(s3, false);
-        assertThat(aborts).as("the upload is aborted").isGreaterThanOrEqualTo(1);
+        assertThat(aborts)
+                .as("AbortMultipartUpload count: at least one; the managed multipart path may send it more than once"
+                        + " on this path, and this row asserts only that the upload is aborted")
+                .isGreaterThanOrEqualTo(1);
     }
 
     @ParameterizedTest(name = Sweep.ROW)
@@ -70,7 +73,10 @@ public class MpuCompleteFailureAbortTest extends S3TestBase {
     public void putObject_errorIn200CompleteOnManagedMpu_surfacesBadDigestAndAborts(ClientConfig config) {
         S3AsyncClient s3 = asyncClient(config);
         int aborts = uploadAndCountAborts(s3, true);
-        assertThat(aborts).as("the upload is aborted").isGreaterThanOrEqualTo(1);
+        assertThat(aborts)
+                .as("AbortMultipartUpload count: at least one; the managed multipart path may send it more than once"
+                        + " on this path, and this row asserts only that the upload is aborted")
+                .isGreaterThanOrEqualTo(1);
     }
 
     @ParameterizedTest(name = Sweep.ROW)

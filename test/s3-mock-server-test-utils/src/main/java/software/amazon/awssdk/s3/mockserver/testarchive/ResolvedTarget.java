@@ -17,19 +17,34 @@ package software.amazon.awssdk.s3.mockserver.testarchive;
 
 import java.util.Objects;
 import software.amazon.awssdk.s3.mockserver.server.helpers.AccessPoint;
+import software.amazon.awssdk.s3.mockserver.server.helpers.MultiRegionAccessPoint;
 
 public final class ResolvedTarget {
 
     private final S3Target target;
     private final AccessPoint accessPoint;
+    private final MultiRegionAccessPoint multiRegionAccessPoint;
 
-    private ResolvedTarget(S3Target target, AccessPoint accessPoint) {
+    private ResolvedTarget(S3Target target, AccessPoint accessPoint, MultiRegionAccessPoint multiRegionAccessPoint) {
         this.target = Objects.requireNonNull(target, "target");
-        this.accessPoint = Objects.requireNonNull(accessPoint, "accessPoint");
+        this.accessPoint = accessPoint;
+        this.multiRegionAccessPoint = multiRegionAccessPoint;
     }
 
     public static ResolvedTarget of(S3Target target, AccessPoint accessPoint) {
-        return new ResolvedTarget(target, accessPoint);
+        Objects.requireNonNull(accessPoint, "accessPoint");
+        if (target.kind() == S3Target.Kind.MULTI_REGION_ACCESS_POINT) {
+            throw new IllegalArgumentException(target + " addresses a Multi-Region Access Point, not " + accessPoint);
+        }
+        return new ResolvedTarget(target, accessPoint, null);
+    }
+
+    public static ResolvedTarget of(S3Target target, MultiRegionAccessPoint multiRegionAccessPoint) {
+        Objects.requireNonNull(multiRegionAccessPoint, "multiRegionAccessPoint");
+        if (target.kind() != S3Target.Kind.MULTI_REGION_ACCESS_POINT) {
+            throw new IllegalArgumentException(target + " does not address a Multi-Region Access Point");
+        }
+        return new ResolvedTarget(target, null, multiRegionAccessPoint);
     }
 
     public S3Target target() {
@@ -37,11 +52,21 @@ public final class ResolvedTarget {
     }
 
     public AccessPoint accessPoint() {
+        if (accessPoint == null) {
+            throw new IllegalStateException(target + " addresses a Multi-Region Access Point: " + multiRegionAccessPoint);
+        }
         return accessPoint;
     }
 
+    public MultiRegionAccessPoint multiRegionAccessPoint() {
+        if (multiRegionAccessPoint == null) {
+            throw new IllegalStateException(target + " does not address a Multi-Region Access Point: " + accessPoint);
+        }
+        return multiRegionAccessPoint;
+    }
+
     public String bucket() {
-        return target.bucketFor(accessPoint);
+        return accessPoint != null ? target.bucketFor(accessPoint) : target.bucketFor(multiRegionAccessPoint);
     }
 
     @Override
@@ -53,16 +78,19 @@ public final class ResolvedTarget {
             return false;
         }
         ResolvedTarget that = (ResolvedTarget) o;
-        return target == that.target && accessPoint.equals(that.accessPoint);
+        return target == that.target && Objects.equals(accessPoint, that.accessPoint)
+                && Objects.equals(multiRegionAccessPoint, that.multiRegionAccessPoint);
     }
 
     @Override
     public int hashCode() {
-        return 31 * target.hashCode() + accessPoint.hashCode();
+        return 31 * (31 * target.hashCode() + Objects.hashCode(accessPoint)) + Objects.hashCode(multiRegionAccessPoint);
     }
 
     @Override
     public String toString() {
-        return "ResolvedTarget[target=" + target + ", accessPoint=" + accessPoint + "]";
+        return "ResolvedTarget[target=" + target + ", "
+                + (accessPoint != null ? "accessPoint=" + accessPoint : "multiRegionAccessPoint=" + multiRegionAccessPoint)
+                + "]";
     }
 }
