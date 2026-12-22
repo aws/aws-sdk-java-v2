@@ -22,9 +22,12 @@ import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionA
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.PAUSE_OBSERVABLE;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.REPORT_PROGRESS_IN_SINGLE_CHUNK;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.RESUME_TOKEN;
+import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.lastModified;
+import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.length;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toDownloadFileRequestAndTransformer;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -218,13 +221,34 @@ class GenericS3TransferManager implements S3TransferManager {
      * symbolic link in any path component below it. May be overridden by subclasses to provide customized behavior.
      */
     FileUpload uploadFile(UploadFileRequest uploadFileRequest, Path confineToRoot) {
+        return uploadFile(uploadFileRequest, confineToRoot, null);
+    }
+
+    private FileUpload uploadFile(UploadFileRequest uploadFileRequest, Path confineToRoot,
+                                  ResumableFileUpload resumableFileUpload) {
         Validate.paramNotNull(uploadFileRequest, "uploadFileRequest");
+
+        Instant fileLastModified = null;
+        Long fileLength = null;
+        if (resumableFileUpload != null) {
+            fileLastModified = resumableFileUpload.fileLastModified();
+            fileLength = resumableFileUpload.fileLength();
+        } else if (isS3ClientMultipartEnabled()) {
+            fileLastModified = lastModified(uploadFileRequest.source());
+            fileLength = length(uploadFileRequest.source());
+        }
 
         AsyncRequestBody requestBody =
             FileAsyncRequestBody.builder()
                                 .path(uploadFileRequest.source())
                                 .confineToRoot(confineToRoot)
                                 .build();
+
+        // Checked after the request body records the file state, which detects a later change of the file's size or last
+        // modified time, so that a change made since resumeUploadFile checked the file is not missed.
+        if (resumableFileUpload != null && PAUSE_RESUME_HELPER.fileModified(resumableFileUpload, s3AsyncClient)) {
+            return uploadFile(uploadFileRequest, confineToRoot, null);
+        }
 
         CompletableFuture<CompletedFileUpload> returnFuture = new CompletableFuture<>();
 
@@ -236,13 +260,17 @@ class GenericS3TransferManager implements S3TransferManager {
         progressUpdater.registerCompletion(returnFuture);
 
         PutObjectRequest putObjectRequest = uploadFileRequest.putObjectRequest();
+        if (resumableFileUpload != null) {
+            S3ResumeToken s3ResumeToken = s3ResumeToken(resumableFileUpload);
+            putObjectRequest = attachSdkAttribute(putObjectRequest, b -> b.putExecutionAttribute(RESUME_TOKEN, s3ResumeToken));
+        }
         PauseObservable pauseObservable;
         if (isS3ClientMultipartEnabled()) {
             pauseObservable = new PauseObservable();
             Consumer<AwsRequestOverrideConfiguration.Builder> attachObservableAndListener =
                 b -> b.putExecutionAttribute(PAUSE_OBSERVABLE, pauseObservable)
                       .putExecutionAttribute(JAVA_PROGRESS_LISTENER, progressUpdater.multipartClientProgressListener());
-            putObjectRequest = attachSdkAttribute(uploadFileRequest.putObjectRequest(), attachObservableAndListener);
+            putObjectRequest = attachSdkAttribute(putObjectRequest, attachObservableAndListener);
         } else {
             pauseObservable = null;
         }
@@ -263,7 +291,8 @@ class GenericS3TransferManager implements S3TransferManager {
         } catch (Throwable throwable) {
             returnFuture.completeExceptionally(throwable);
         }
-        return new DefaultFileUpload(returnFuture, progressUpdater.progress(), pauseObservable, uploadFileRequest);
+        return new DefaultFileUpload(returnFuture, progressUpdater.progress(), pauseObservable, uploadFileRequest,
+                                     fileLastModified, fileLength);
     }
 
     @Override
@@ -295,18 +324,7 @@ class GenericS3TransferManager implements S3TransferManager {
      * Can be overridden by subclasses to provide different implementation
      */
     FileUpload doResumeUpload(ResumableFileUpload resumableFileUpload) {
-        UploadFileRequest uploadFileRequest = resumableFileUpload.uploadFileRequest();
-        PutObjectRequest putObjectRequest = uploadFileRequest.putObjectRequest();
-        S3ResumeToken s3ResumeToken = s3ResumeToken(resumableFileUpload);
-
-        Consumer<AwsRequestOverrideConfiguration.Builder> attachResumeToken =
-            b -> b.putExecutionAttribute(RESUME_TOKEN, s3ResumeToken);
-
-        PutObjectRequest modifiedPutObjectRequest = attachSdkAttribute(putObjectRequest, attachResumeToken);
-
-        return uploadFile(uploadFileRequest.toBuilder()
-                                           .putObjectRequest(modifiedPutObjectRequest)
-                                           .build());
+        return uploadFile(resumableFileUpload.uploadFileRequest(), null, resumableFileUpload);
     }
 
     private static S3ResumeToken s3ResumeToken(ResumableFileUpload resumableFileUpload) {

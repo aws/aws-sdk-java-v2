@@ -15,7 +15,6 @@
 
 package software.amazon.awssdk.transfer.s3.internal.model;
 
-import java.io.File;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import software.amazon.awssdk.annotations.SdkInternalApi;
@@ -41,15 +40,24 @@ public final class CrtFileUpload implements FileUpload {
     private final TransferProgress progress;
     private final UploadFileRequest request;
     private final S3MetaRequestPauseObservable observable;
+    private final Instant fileLastModified;
+    private final long fileLength;
 
+    /**
+     * {@code fileLastModified} and {@code fileLength} describe the source file when the upload started.
+     */
     public CrtFileUpload(CompletableFuture<CompletedFileUpload> completionFuture,
                          TransferProgress progress,
                          S3MetaRequestPauseObservable observable,
-                         UploadFileRequest request) {
+                         UploadFileRequest request,
+                         Instant fileLastModified,
+                         long fileLength) {
         this.completionFuture = Validate.paramNotNull(completionFuture, "completionFuture");
         this.progress = Validate.paramNotNull(progress, "progress");
         this.observable = Validate.paramNotNull(observable, "observable");
         this.request = Validate.paramNotNull(request, "request");
+        this.fileLastModified = Validate.paramNotNull(fileLastModified, "fileLastModified");
+        this.fileLength = fileLength;
         this.resumableFileUpload = new Lazy<>(this::doPause);
     }
 
@@ -59,23 +67,19 @@ public final class CrtFileUpload implements FileUpload {
     }
 
     private ResumableFileUpload doPause() {
-        File sourceFile = request.source().toFile();
-
+        // isDone() is read first so that an upload failing between the two reads is not taken for a completed one.
+        boolean futureDone = completionFuture.isDone();
         boolean futureCompletedExceptionally = completionFuture.isCompletedExceptionally();
-        if (completionFuture.isDone() && !futureCompletedExceptionally) {
+        if (futureDone && !futureCompletedExceptionally) {
             log.debug(() -> "The upload future was completed. There will be no ResumeToken returned.");
 
-            Instant fileLastModified = Instant.ofEpochMilli(sourceFile.lastModified());
             return ResumableFileUpload.builder()
                                       .fileLastModified(fileLastModified)
-                                      .fileLength(sourceFile.length())
+                                      .fileLength(fileLength)
                                       .uploadFileRequest(request)
                                       .build();
         }
 
-
-        Instant fileLastModified = Instant.ofEpochMilli(sourceFile
-                                                            .lastModified());
         ResumeToken token = null;
         try {
             token = observable.pause();
@@ -99,7 +103,7 @@ public final class CrtFileUpload implements FileUpload {
 
             return ResumableFileUpload.builder()
                                       .fileLastModified(fileLastModified)
-                                      .fileLength(sourceFile.length())
+                                      .fileLength(fileLength)
                                       .uploadFileRequest(request)
                                       .build();
         }
@@ -110,7 +114,7 @@ public final class CrtFileUpload implements FileUpload {
                                   .transferredParts(token.getNumPartsCompleted())
                                   .partSizeInBytes(token.getPartSize())
                                   .fileLastModified(fileLastModified)
-                                  .fileLength(sourceFile.length())
+                                  .fileLength(fileLength)
                                   .uploadFileRequest(request)
                                   .build();
     }
@@ -148,6 +152,12 @@ public final class CrtFileUpload implements FileUpload {
         if (!request.equals(that.request)) {
             return false;
         }
+        if (!fileLastModified.equals(that.fileLastModified)) {
+            return false;
+        }
+        if (fileLength != that.fileLength) {
+            return false;
+        }
         return observable == that.observable;
     }
 
@@ -158,6 +168,8 @@ public final class CrtFileUpload implements FileUpload {
         result = 31 * result + progress.hashCode();
         result = 31 * result + request.hashCode();
         result = 31 * result + observable.hashCode();
+        result = 31 * result + fileLastModified.hashCode();
+        result = 31 * result + Long.hashCode(fileLength);
         return result;
     }
 

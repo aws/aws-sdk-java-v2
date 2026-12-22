@@ -84,7 +84,8 @@ class CrtFileUploadTest {
     @Test
     void equals_hashcode() {
         EqualsVerifier.forClass(CrtFileUpload.class)
-                      .withNonnullFields("completionFuture", "progress", "request", "observable", "resumableFileUpload")
+                      .withNonnullFields("completionFuture", "progress", "request", "observable", "resumableFileUpload",
+                                         "fileLastModified")
                       .withPrefabValues(S3MetaRequestPauseObservable.class, new S3MetaRequestPauseObservable(),
                                         new S3MetaRequestPauseObservable())
                       .verify();
@@ -106,7 +107,7 @@ class CrtFileUploadTest {
         UploadFileRequest request = uploadFileRequest();
 
         CrtFileUpload fileUpload =
-            new CrtFileUpload(future, transferProgress, observable, request);
+            new CrtFileUpload(future, transferProgress, observable, request, fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
         Mockito.verify(observable, Mockito.never()).pause();
@@ -130,7 +131,7 @@ class CrtFileUploadTest {
         when(observable.pause()).thenReturn(token);
 
         CrtFileUpload fileUpload =
-            new CrtFileUpload(future, transferProgress, observable, request);
+            new CrtFileUpload(future, transferProgress, observable, request, fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
         ResumableFileUpload resumableFileUpload2 = fileUpload.pause();
@@ -152,7 +153,7 @@ class CrtFileUploadTest {
         when(observable.pause()).thenThrow(exception);
 
         CrtFileUpload fileUpload =
-            new CrtFileUpload(future, transferProgress, observable, request);
+            new CrtFileUpload(future, transferProgress, observable, request, fileLastModified(), file.length());
 
         assertThatThrownBy(() -> fileUpload.pause()).isSameAs(exception);
     }
@@ -169,7 +170,7 @@ class CrtFileUploadTest {
         UploadFileRequest request = uploadFileRequest();
 
         CrtFileUpload fileUpload =
-            new CrtFileUpload(future, transferProgress, observable, request);
+            new CrtFileUpload(future, transferProgress, observable, request, fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
         Mockito.verify(observable).pause();
@@ -197,7 +198,7 @@ class CrtFileUploadTest {
         UploadFileRequest request = uploadFileRequest();
 
         CrtFileUpload fileUpload =
-            new CrtFileUpload(future, transferProgress, observable, request);
+            new CrtFileUpload(future, transferProgress, observable, request, fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
         Mockito.verify(observable).pause();
@@ -209,6 +210,20 @@ class CrtFileUploadTest {
         assertThat(resumableFileUpload.fileLastModified()).isEqualTo(Instant.ofEpochMilli(file.lastModified()));
     }
 
+    @Test
+    void pause_whenUploadFailsWhilePausing_returnsTokenWithUploadId() {
+        when(observable.pause()).thenReturn(token);
+        CompletableFuture<CompletedFileUpload> future = new FailsOnFirstStateReadFuture(new RuntimeException("upload failed"));
+
+        CrtFileUpload fileUpload = new CrtFileUpload(future, Mockito.mock(TransferProgress.class), observable,
+                                                     uploadFileRequest(), fileLastModified(), file.length());
+
+        assertThat(fileUpload.pause().multipartUploadId()).hasValue(MULTIPART_UPLOAD_ID);
+    }
+
+    private static Instant fileLastModified() {
+        return Instant.ofEpochMilli(file.lastModified());
+    }
 
     private UploadFileRequest uploadFileRequest() {
         return UploadFileRequest.builder()

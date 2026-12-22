@@ -34,10 +34,12 @@ import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionA
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -68,9 +70,11 @@ import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListPartsRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchUploadException;
 import software.amazon.awssdk.services.s3.model.Part;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 import software.amazon.awssdk.services.s3.multipart.MultipartConfiguration;
@@ -390,6 +394,56 @@ public class UploadObjectHelperTest {
     }
 
     @Test
+    void uploadObject_resumeTokenForUploadS3NoLongerHas_uploadsWithNewMultipartUpload() {
+        PutObjectRequest putObjectRequest =
+            putObjectRequestWithResumeToken(MPU_CONTENT_SIZE, s3ResumeToken(2, PART_SIZE, MPU_CONTENT_SIZE, "abortedUploadId"));
+        AtomicReference<Subscriber<? super Part>> listPartsSubscriber = stubListParts();
+        stubSuccessfulCreateMultipartCall(UPLOAD_ID, s3AsyncClient);
+        stubSuccessfulUploadPartCalls(s3AsyncClient);
+        stubSuccessfulCompleteMultipartCall(BUCKET, KEY, s3AsyncClient);
+
+        CompletableFuture<PutObjectResponse> future = uploadHelper.uploadObject(putObjectRequest,
+                                                                                AsyncRequestBody.fromFile(testFile));
+        listPartsSubscriber.get().onError(NoSuchUploadException.builder().message("The upload does not exist").build());
+
+        assertThat(future).succeedsWithin(Duration.ofSeconds(10));
+        ArgumentCaptor<CompleteMultipartUploadRequest> completeMpuArgumentCaptor =
+            ArgumentCaptor.forClass(CompleteMultipartUploadRequest.class);
+        verify(s3AsyncClient).completeMultipartUpload(completeMpuArgumentCaptor.capture());
+        assertThat(completeMpuArgumentCaptor.getValue().uploadId()).isEqualTo(UPLOAD_ID);
+        assertThat(completeMpuArgumentCaptor.getValue().multipartUpload().parts()).isEqualTo(completedParts(4));
+    }
+
+    @Test
+    void uploadObject_resumeAndListPartsFailsWithOtherError_failsWithoutNewUpload() {
+        PutObjectRequest putObjectRequest =
+            putObjectRequestWithResumeToken(MPU_CONTENT_SIZE, s3ResumeToken(2, PART_SIZE, MPU_CONTENT_SIZE, "uploadId"));
+        AtomicReference<Subscriber<? super Part>> listPartsSubscriber = stubListParts();
+        Exception failure = S3Exception.builder().statusCode(403).message("Access Denied").build();
+
+        CompletableFuture<PutObjectResponse> future = uploadHelper.uploadObject(putObjectRequest,
+                                                                                AsyncRequestBody.fromFile(testFile));
+        listPartsSubscriber.get().onError(failure);
+
+        assertThatThrownBy(future::join).hasCause(failure);
+        verify(s3AsyncClient, never()).createMultipartUpload(any(CreateMultipartUploadRequest.class));
+    }
+
+    @Test
+    void uploadObject_listPartsReportsNoSuchUploadAfterUploadFutureCompleted_doesNotStartNewUpload() {
+        PutObjectRequest putObjectRequest =
+            putObjectRequestWithResumeToken(MPU_CONTENT_SIZE, s3ResumeToken(2, PART_SIZE, MPU_CONTENT_SIZE, "abortedUploadId"));
+        AtomicReference<Subscriber<? super Part>> listPartsSubscriber = stubListParts();
+
+        CompletableFuture<PutObjectResponse> future = uploadHelper.uploadObject(putObjectRequest,
+                                                                                AsyncRequestBody.fromFile(testFile));
+        future.complete(PutObjectResponse.builder().build());
+        listPartsSubscriber.get().onError(NoSuchUploadException.builder().message("The upload does not exist").build());
+
+        verify(s3AsyncClient, never()).createMultipartUpload(any(CreateMultipartUploadRequest.class));
+    }
+
+    @Test
     void uploadObject_partsFinishedOutOfOrder_shouldSortThemInCompleteMultipart() {
         int numTotalParts = 4;
         PutObjectRequest putObjectRequest = putObjectRequest(MPU_CONTENT_SIZE);
@@ -484,6 +538,25 @@ public class UploadObjectHelperTest {
                                                         .putExecutionAttribute(PAUSE_OBSERVABLE, new PauseObservable()))
                                               .build();
 
+    }
+
+    private AtomicReference<Subscriber<? super Part>> stubListParts() {
+        AtomicReference<Subscriber<? super Part>> listPartsSubscriber = new AtomicReference<>();
+        ListPartsPublisher listPartsPublisher = mock(ListPartsPublisher.class);
+        when(s3AsyncClient.listPartsPaginator(any(ListPartsRequest.class))).thenReturn(listPartsPublisher);
+        when(listPartsPublisher.parts()).thenReturn(subscriber -> {
+            subscriber.onSubscribe(new Subscription() {
+                @Override
+                public void request(long n) {
+                }
+
+                @Override
+                public void cancel() {
+                }
+            });
+            listPartsSubscriber.set(subscriber);
+        });
+        return listPartsSubscriber;
     }
 
     private OngoingStubbing<CompletableFuture<UploadPartResponse>> stubFailedUploadPartCalls(OngoingStubbing<CompletableFuture<UploadPartResponse>> stubbing, Exception exception) {

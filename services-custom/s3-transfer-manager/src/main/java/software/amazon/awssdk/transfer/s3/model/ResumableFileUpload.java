@@ -141,14 +141,14 @@ public final class ResumableFileUpload implements ResumableTransfer,
     }
 
     /**
-     * Last modified time of the file since last pause
+     * Last modified time of the file when the upload started
      */
     public Instant fileLastModified() {
         return fileLastModified;
     }
 
     /**
-     * File length since last pause
+     * File length when the upload started
      */
     public long fileLength() {
         return fileLength;
@@ -321,7 +321,7 @@ public final class ResumableFileUpload implements ResumableTransfer,
         /**
          * Sets the file length
          *
-         * @param fileLength the last modified time of the object
+         * @param fileLength the length of the file
          * @return a reference to this object so that method calls can be chained together.
          */
         Builder fileLength(Long fileLength);

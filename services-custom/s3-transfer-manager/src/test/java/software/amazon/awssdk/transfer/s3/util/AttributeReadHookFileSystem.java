@@ -48,7 +48,7 @@ import java.util.concurrent.ExecutorService;
 /**
  * A file system that delegates to the default one and runs an action before each attribute read through its provider.
  */
-final class AttributeReadHookFileSystem extends FileSystem {
+public final class AttributeReadHookFileSystem extends FileSystem {
     private final FileSystem delegate = FileSystems.getDefault();
     private final Provider provider = new Provider();
     private final Runnable beforeAttributeRead;
@@ -58,7 +58,7 @@ final class AttributeReadHookFileSystem extends FileSystem {
     }
 
     /** Returns {@code path} as a path of a new file system that runs {@code beforeAttributeRead}. */
-    static Path wrap(Path path, Runnable beforeAttributeRead) {
+    public static Path wrap(Path path, Runnable beforeAttributeRead) {
         return new AttributeReadHookFileSystem(beforeAttributeRead).wrap(path);
     }
 
