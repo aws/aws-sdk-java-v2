@@ -1,6 +1,0 @@
-{
-    "type": "bugfix",
-    "category": "AWS SDK for Java v2",
-    "contributor": "",
-    "description": "Generate equalsBySdkFields and toString methods as separate statements, preventing Java compiler stack overflows for large service structures."
-}

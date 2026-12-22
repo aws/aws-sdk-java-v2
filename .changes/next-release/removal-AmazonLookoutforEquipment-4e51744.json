@@ -1,6 +1,0 @@
-{
-    "type": "removal",
-    "category": "Amazon Lookout for Equipment",
-    "contributor": "",
-    "description": "Remove end-of-life service client: `lookoutequipment`"
-}

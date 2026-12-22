@@ -20,9 +20,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import java.net.URI;
 import java.security.InvalidKeyException;
 import java.security.PrivateKey;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Immutable;
 import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.cloudfront.cookie.CookiesForCannedPolicy;
@@ -35,6 +37,7 @@ import software.amazon.awssdk.services.cloudfront.model.CannedSignerRequest;
 import software.amazon.awssdk.services.cloudfront.model.CustomSignerRequest;
 import software.amazon.awssdk.services.cloudfront.url.SignedUrl;
 import software.amazon.awssdk.services.cloudfront.utils.SigningHashAlgorithm;
+import software.amazon.awssdk.utils.Logger;
 
 /**
  *
@@ -53,6 +56,9 @@ import software.amazon.awssdk.services.cloudfront.utils.SigningHashAlgorithm;
 @ThreadSafe
 @SdkPublicApi
 public final class CloudFrontUtilities {
+
+    private static final Logger log = Logger.loggerFor(CloudFrontUtilities.class);
+    private static final AtomicBoolean WILDCARD_RESOURCE_URL_WARNING_LOGGED = new AtomicBoolean(false);
 
     private static final String KEY_PAIR_ID_KEY = "CloudFront-Key-Pair-Id";
     private static final String SIGNATURE_KEY = "CloudFront-Signature";
@@ -261,11 +267,7 @@ public final class CloudFrontUtilities {
     public SignedUrl getSignedUrlWithCustomPolicy(CustomSignerRequest request) {
         String resourceUrl = request.resourceUrl();
         try {
-            String resourceUrlPattern = request.resourceUrlPattern() == null
-                                        ? request.resourceUrl()
-                                        : request.resourceUrlPattern();
-
-            String policy = SigningUtils.buildCustomPolicyForSignedUrl(resourceUrlPattern,
+            String policy = SigningUtils.buildCustomPolicyForSignedUrl(policyResource(request),
                                                                        request.activeDate(),
                                                                        request.expirationDate(),
                                                                        request.ipRange());
@@ -486,12 +488,8 @@ public final class CloudFrontUtilities {
      */
     public CookiesForCustomPolicy getCookiesForCustomPolicy(CustomSignerRequest request) {
         try {
-            String resourceUrlPattern = request.resourceUrlPattern() == null
-                                        ? request.resourceUrl()
-                                        : request.resourceUrlPattern();
-
-            String policy = SigningUtils.buildCustomPolicy(resourceUrlPattern, request.activeDate(), request.expirationDate(),
-                                                           request.ipRange());
+            String policy = SigningUtils.buildCustomPolicy(policyResource(request), request.activeDate(),
+                                                           request.expirationDate(), request.ipRange());
             byte[] signatureBytes = signPolicy(policy.getBytes(UTF_8), request.privateKey(), request.hashAlgorithm());
             String urlSafePolicy = SigningUtils.makeStringUrlSafe(policy);
             String urlSafeSignature = SigningUtils.makeBytesUrlSafe(signatureBytes);
@@ -507,6 +505,31 @@ public final class CloudFrontUtilities {
         } catch (InvalidKeyException e) {
             throw SdkClientException.create("Could not sign custom policy cookie", e);
         }
+    }
+
+    @SdkTestInternalApi
+    static void resetWildcardResourceUrlWarning() {
+        WILDCARD_RESOURCE_URL_WARNING_LOGGED.set(false);
+    }
+
+    private static String policyResource(CustomSignerRequest request) {
+        if (request.resourceUrlPattern() != null) {
+            return request.resourceUrlPattern();
+        }
+
+        String resourceUrl = request.resourceUrl();
+        // '?' is also a CloudFront wildcard, but it is not checked because it begins the query string of an ordinary URL.
+        if (resourceUrl.indexOf('*') >= 0
+            && log.logger().isWarnEnabled()
+            && WILDCARD_RESOURCE_URL_WARNING_LOGGED.compareAndSet(false, true)) {
+            log.warn(() -> "The resourceUrl of a CloudFront custom policy request contains '*' and no resourceUrlPattern is "
+                           + "set. CloudFront treats '*' in the policy resource as a wildcard, so the signed URL or signed "
+                           + "cookies grant access to every URL that the resourceUrl matches. To grant access to multiple "
+                           + "resources, set the pattern with CustomSignerRequest.Builder#resourceUrlPattern. To grant "
+                           + "access to a single resource whose URL contains a literal '*', percent-encode it as %2A. This "
+                           + "warning is logged only once.");
+        }
+        return resourceUrl;
     }
 
     private static byte[] signPolicy(byte[] policyToSign, PrivateKey privateKey,

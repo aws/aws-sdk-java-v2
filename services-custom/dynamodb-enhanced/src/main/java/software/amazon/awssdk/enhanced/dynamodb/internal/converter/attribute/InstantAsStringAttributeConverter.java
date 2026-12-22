@@ -58,7 +58,9 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
  * equivalent {@link Instant}.
  *
  * <p>
- * This serialization is lexicographically orderable when the year is not negative.
+ * The string form does not always sort in chronological order when compared lexicographically, 
+ * because the fraction of a second is omitted when zero, and otherwise has 3, 6 or 9 digits.
+ * 
  * <p>
  * This can be created via {@link #create()}.
  */

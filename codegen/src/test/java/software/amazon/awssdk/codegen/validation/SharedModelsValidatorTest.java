@@ -78,6 +78,29 @@ public class SharedModelsValidatorTest {
     }
 
     @Test
+    void validateModels_sharedShapesDifferInSensitivity_emitsValidationError() {
+        IntermediateModel target = ClientTestModels.awsJsonServiceModels();
+        Map<String, ShapeModel> modifiedShapes = target.getShapes()
+                                                      .entrySet()
+                                                      .stream()
+                                                      .collect(Collectors.toMap(Map.Entry::getKey,
+                                                                                e -> {
+                                                                                    ShapeModel shapeModel = e.getValue();
+                                                                                    shapeModel.setSensitive(!shapeModel.isSensitive());
+                                                                                    return shapeModel;
+                                                                                }));
+
+        target.setShapes(modifiedShapes);
+
+        List<ValidationEntry> validationEntries = runValidation(ClientTestModels.awsJsonServiceModels(), target);
+
+        assertThat(validationEntries).hasSize(modifiedShapes.size());
+
+        assertThat(validationEntries).allMatch(e -> e.getErrorId() == ValidationErrorId.SHARED_MODELS_DIFFER
+                                                    && e.getSeverity() == ValidationErrorSeverity.DANGER);
+    }
+
+    @Test
     void validateModels_shapesDontHaveSameMemberNames_emitsValidationError() {
         IntermediateModel fooService = new IntermediateModel();
         fooService.setMetadata(new Metadata().withServiceName("Foo"));

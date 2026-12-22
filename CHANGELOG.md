@@ -1,4 +1,204 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.5__ __2026-12-21__
+## __AWS Continuum__
+  - ### Features
+    - Adds optional accessToken to GitHubConfiguration in CreateIntegration for GitHub fine-grained access tokens. Adds optional sourceRepository to GetCodeFinding, ListCodeFindings, GetCodeIssue and ListCodeIssues. Enables tagging for Continuum environments and collectors.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+    - Upgrade Netty to 4.1.142
+        - Contributed by: [@philippus](https://github.com/philippus)
+
+## __AWS SecurityHub__
+  - ### Features
+    - Introducing AWS Security Hub Extended Auto Deployment, which lets you set up an Extended plan partner product and deploy its security capabilities to the accounts in your organization from Security Hub, with deployment status in one place.
+
+## __Amazon Omics__
+  - ### Features
+    - Adds the resourceDigestsUri field to GetRun, a presigned URL to a file that lists the digest of every input of a run started with parametersUri. Adds the parametersUri field to the per-run settings of StartRunBatch, so each run in a batch can read its parameters from a file in Amazon S3.
+
+## __Amazon Route 53 Resolver__
+  - ### Features
+    - Documentation updates for Route 53 Resolver on Outposts and DNS Firewall AutoAllowlist.
+
+## __Amazon SNS Message Manager__
+  - ### Bugfixes
+    - Escape control characters in SnsMessageManager log output.
+
+## __Amazon WorkSpaces__
+  - ### Features
+    - Adds SelectedSnapshotTimestamp to RestoreWorkspace and RebuildWorkspaces, so customers can restore or rebuild a WorkSpace from a specific snapshot. DescribeWorkspaceSnapshots now returns when each snapshot expires and how it differs from the current WorkSpace.
+
+## __Connect Health__
+  - ### Features
+    - Amazon Connect Health adds baseSectionsToInclude to CustomTemplate. A custom note template can now keep some or all standard sections of its base template and only give instructions for sections it rewrites or adds.
+
+## __Security Incident Response__
+  - ### Features
+    - Update public SDK docs to remove internal comments.
+
+## __Contributors__
+Special thanks to the following contributors to this release: 
+
+[@philippus](https://github.com/philippus)
+# __2.61.4__ __2026-12-18__
+## __AWS CloudFormation__
+  - ### Features
+    - AWS CloudFormation ListStacks now returns AliasName in each StackSummary, so you can identify the alias associated with each stack directly from the list results.
+
+## __AWS IAM CODA__
+  - ### Features
+    - This release removes the optional Message and StatusReason members from AWS IAM CODA delegation operations and responses. It also removes ExpiresAt from capability grant responses. Use the delegation's ExpiresAt instead.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Documentations
+    - Added Javadoc explaining the `UNKNOWN_TO_SDK_VERSION` constant of generated enums.
+
+## __Amazon Polly__
+  - ### Features
+    - Added support for the new voices - Gergely (hu-HU), Kieran (en-GB), Lubomir (sk-SK), Maitane (eu-ES), Nick (en-GB), Sadie (en-GB), Spencer (en-GB) and Tereixa (gl-ES). They are available as a Generative voices only.
+
+## __Amazon SNS Message Manager__
+  - ### Bugfixes
+    - Fixed SNS message certificate validation in the me-west-1 and sa-west-1 Regions.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds ClusterConfig to ComputeSpec in CreateAIRecommendationJob, so recommendations can be benchmarked on an existing SageMaker HyperPod cluster.
+
+# __2.61.3__ __2026-12-17__
+## __AWS CodeDeploy__
+  - ### Features
+    - Adds support for queuing CodeDeploy deployments when a deployment group already has a deployment in progress.
+
+## __AWS Continuum__
+  - ### Features
+    - Minor model reformatting, no functional change
+
+## __AWS DevOps Agent Service__
+  - ### Features
+    - AWS DevOps Agent is now AWS Ops Agent. This release updates the service name in the SDK and API documentation. Service identifiers, endpoints, and SDK client names are unchanged.
+
+## __AWS Identity and Access Management__
+  - ### Features
+    - Add `IamClient.create()` and `IamAsyncClient.create()`, which build a client using the default region and credentials provider chains, as other service clients do.
+    - Documentation update - AcquireRole returns an existing role created from the same template, or creates one if none exists.
+
+## __AWS Invoicing__
+  - ### Features
+    - Add Jaggaer as an AWS-supported 3rd party procurement portal.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - Improved redaction of sensitive data in the `toString()` output of generated model classes.
+
+## __AWS Single Sign-On Admin__
+  - ### Features
+    - AWS IAM Identity Center now returns DelegatedAdministrator information in the DescribeInstance response, providing the account ID of the delegated administrator registered for an organization instance.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Added support for Amazon Aurora DSQL multi-Region clusters across three Regions, with no witness Region. Adds the multiRegionEnabled parameter to multiRegionProperties in CreateCluster and UpdateCluster.
+
+## __Amazon CloudFront__
+  - ### Features
+    - CloudFront now returns StatusReasonCode and StatusReason on the domains of a distribution tenant, which explain why a domain is active or inactive and which certificate, if any, CloudFront uses to serve it over HTTPS.
+
+## __Amazon CloudWatch Logs__
+  - ### Features
+    - Adds OTLP endpoint support for CloudWatch Logs subscription filters which enables users to deliver Logs and Traces stored in CloudWatch to OTLP compatible endpoints.
+
+## __Amazon Connect Cases__
+  - ### Features
+    - This release lets you use names in place of IDs for fields, templates, layouts, and case rules, and reference IDs in place of case IDs. CreateCase and UpdateCase now accept top-level title, status, and customerId, GetCase can return all fields, and SLAs can have up to 50 target values.
+
+## __Amazon GameLift__
+  - ### Features
+    - Amazon GameLift Servers now adds support for server SDK 5 and managed container fleets in the Amazon Web Services China Regions.
+
+## __IAM Toolbox__
+  - ### Features
+    - AWS IAM adds the TestRequestAuthorizationPolicies operation to test the effect of IAM policy updates in Access Troubleshooter.
+
+# __2.61.2__ __2026-12-16__
+## __AWS Billing__
+  - ### Features
+    - Adds ServiceQuotaExceededException to TagResource, returned when a resource has too many tags. Updates the ListBillingViewSegments documentation to list the supported billing view types.
+
+## __AWS Certificate Manager__
+  - ### Features
+    - AWS Certificate Manager now supports the Automatic Certificate Management Environment (ACME) protocol in the AWS China (Beijing) and AWS China (Ningxia) Regions.
+
+## __AWS Clean Rooms Service__
+  - ### Features
+    - This release adds support for the CR.8X worker type for PySpark jobs (32 vCPU).
+
+## __AWS CodeBuild__
+  - ### Features
+    - Adding Lambda MicroVM as a new compute Option in AWS CodeBuild
+
+## __AWS Lambda__
+  - ### Features
+    - AWS Lambda durable functions now supports stopping durable executions in bulk. The new StopDurableExecutionsByFunction API starts a background job that you can track with GetDurableExecutionJob and ListDurableExecutionJobs and cancel with CancelDurableExecutionJob.
+
+## __AWS Proton__
+  - ### Removals
+    - Remove end-of-life service client: `proton`
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - Generate equalsBySdkFields and toString methods as separate statements, preventing Java compiler stack overflows for large service structures.
+
+## __AWSDeadlineCloud__
+  - ### Features
+    - AWS Deadline Cloud now tracks worker compute costs that accrue outside of job sessions, including worker startup, shutdown, and idle time between sessions. Customer can see idle worker costs shown separately from in-session costs in Usage Explorer.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - You can now configure when AgentCore Identity refreshes access tokens for custom OAuth2 credential providers based on the configured refreshBeforeExpirySeconds value.
+
+## __Amazon CloudWatch Logs__
+  - ### Features
+    - Adds OTLP endpoint support for CloudWatch Logs subscription filters which enables users to deliver Logs and Traces stored in CloudWatch to OTLP compatible endpoints
+
+## __Amazon EC2 Container Service__
+  - ### Features
+    - Managed Instances now lets you configure the volume type, IOPS, and throughput of the Amazon EBS data volume on each instance. Match storage performance to your containerized workloads, speeding up I-O-intensive apps while avoiding paying for performance you don't need.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Amazon EC2 adds support for setting the maximum number of inbound or outbound rules for each security group, overriding the account-level quota. Set the MaxRules parameter with CreateSecurityGroup or the new ModifySecurityGroupAttribute API, and use ResetSecurityGroupAttribute to remove it.
+
+## __Amazon Lookout for Equipment__
+  - ### Removals
+    - Remove end-of-life service client: `lookoutequipment`
+
+## __Amazon Route 53__
+  - ### Features
+    - Amazon Route 53 now supports the South America (Chile) Region (sa-west-1) for latency records, geoproximity records, and private DNS for Amazon VPCs in that region.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds numeric performance targets to SageMaker AI recommendation jobs. In CreateAIRecommendationJob, set a target for latency, throughput or cost per million tokens and cap accelerators per instance type. Each recommendation reports whether it meets the target, its estimated cost and routing.
+
+## __Amazon Simple Email Service__
+  - ### Features
+    - Adds the GetHealth, GetRecommendation, UpdateRecommendation, ListRecommendationEvents and CreateDnsSetupUrl APIs, adds contact attribute schemas to the CreateContactList and UpdateContactList APIs, and adds contact attribute filters to the ListContacts API.
+
+## __Payment Cryptography Data Plane__
+  - ### Features
+    - Adds a stored PIN block comparison method to VerifyPinData, which verifies a PIN by comparing the incoming encrypted PIN block with a stored encrypted PIN block. Supports ISO Format 0, 3, and 4 PIN blocks, including mixed formats.
+
 # __2.61.1__ __2026-12-15__
 ## __AWS DevOps Agent Service__
   - ### Features

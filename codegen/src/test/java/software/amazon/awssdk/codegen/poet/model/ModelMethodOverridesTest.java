@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.squareup.javapoet.ClassName;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.codegen.model.intermediate.ListModel;
@@ -53,6 +54,19 @@ class ModelMethodOverridesTest {
                           .contains("toStringBuilder.add(\"Member0\", hasMember0() ? member0() : null);")
                           .contains("return toStringBuilder.build();");
         assertThat(countOccurrences(method, "toStringBuilder.add(")).isEqualTo(memberCount);
+    }
+
+    @Test
+    void toStringMethod_whenShapeIsSensitive_returnsRedactedPlaceholder() {
+        ShapeModel shape = shapeWithMembers(2);
+        shape.setSensitive(true);
+
+        String method = modelMethodOverrides.toStringMethod(shape).toString();
+
+        assertThat(method).contains("return \"LargeShape(*** Sensitive Data Redacted ***)\";")
+                          .doesNotContain("toStringBuilder")
+                          .doesNotContain("member0()")
+                          .doesNotContain("member1()");
     }
 
     private static ShapeModel shapeWithMembers(int memberCount) {
