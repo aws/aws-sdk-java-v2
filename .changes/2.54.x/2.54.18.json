@@ -30,7 +30,7 @@
             "type": "bugfix",
             "category": "AWS SDK for Java v2",
             "contributor": "",
-            "description": "Fixed an issue in versions 2.47.0 through 2.54.17 where requests were sent without the host that endpoint resolution adds, such as the bucket name for virtual-hosted-style Amazon S3 requests or the account ID for AWS S3 Control, when the configured endpoint specified the scheme's default port (for example `https://example.com:443`) or an `ExecutionInterceptor` set that port explicitly in `modifyHttpRequest`. These requests could succeed against the wrong endpoint without an error; for example, `ListObjectsV2` could return an empty listing."
+            "description": "Fixed an issue where requests were sent without the host that endpoint resolution adds, such as the bucket name for virtual-hosted-style Amazon S3 requests or the account ID for AWS S3 Control, when the configured endpoint specified the scheme's default port (for example `https://example.com:443`) or an `ExecutionInterceptor` set that port explicitly in `modifyHttpRequest`. These requests could succeed against the wrong endpoint without an error."
         },
         {
             "type": "feature",
