@@ -30,12 +30,17 @@ import java.net.URI;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.reactivestreams.Subscriber;
 import org.testng.collections.Sets;
@@ -244,6 +249,66 @@ class ParallelMultipartDownloaderSubscriberWiremockTest {
 
         verify(getRequestedFor(urlMatching(".*partNumber=2\\b.*")).withHeader("If-Match", equalTo("test-etag")));
         verify(getRequestedFor(urlMatching(".*partNumber=3\\b.*")).withHeader("If-Match", equalTo("test-etag")));
+    }
+
+    /**
+     * Pauses the download by cancelling it once {@code completedPartsAtPause} parts are in the resume context, and resumes it
+     * right away while the paused download's callbacks are still running.
+     */
+    @ParameterizedTest(name = "{0} parts, paused with {1} completed")
+    @CsvSource({
+        "3, 1", "3, 2", "3, 3", // less than maxInFlightParts
+        "60, 1", "60, 30", "60, 60" // more than maxInFlightParts
+    })
+    void whenPausedThenResumed_shouldDownloadWholeFile(int numParts, int completedPartsAtPause) throws Exception {
+        int partSize = 1024;
+        byte[] expectedBody = utils.stubAllParts(testBucket, testKey, numParts, partSize);
+        CompletableFuture<GetObjectResponse> pausedResult = new CompletableFuture<>();
+        CompletableFuture<GetObjectResponse> resumedResult = new CompletableFuture<>();
+        List<Integer> partsCompletedBeforeResume = new CopyOnWriteArrayList<>();
+        AtomicBoolean paused = new AtomicBoolean();
+        MultipartDownloadResumeContext context = new MultipartDownloadResumeContext() {
+            @Override
+            public void addCompletedPart(int partNumber) {
+                super.addCompletedPart(partNumber);
+                if (completedParts().size() >= completedPartsAtPause && paused.compareAndSet(false, true)) {
+                    pausedResult.cancel(true);
+                    partsCompletedBeforeResume.addAll(completedParts());
+                    downloadToFile(this, resumedResult, FileTransformerConfiguration
+                        .builder()
+                        .fileWriteOption(FileTransformerConfiguration.FileWriteOption.WRITE_TO_POSITION)
+                        .failureBehavior(FileTransformerConfiguration.FailureBehavior.LEAVE)
+                        .position(0L)
+                        .build());
+                }
+            }
+        };
+
+        downloadToFile(context, pausedResult, FileTransformerConfiguration.defaultCreateOrReplaceExisting());
+        GetObjectResponse getObjectResponse = resumedResult.get(10, TimeUnit.SECONDS);
+
+        assertThat(getObjectResponse.partsCount()).isEqualTo(numParts);
+        assertThat(Files.readAllBytes(testFile)).isEqualTo(expectedBody);
+        assertThat(context.isComplete()).isTrue();
+        assertThat(context.bytesToLastCompletedParts()).isEqualTo((long) numParts * partSize);
+        for (int part : partsCompletedBeforeResume) {
+            verify(1, getRequestedFor(urlMatching(String.format(".*partNumber=%d\\b.*", part))));
+        }
+    }
+
+    private void downloadToFile(MultipartDownloadResumeContext context, CompletableFuture<GetObjectResponse> resultFuture,
+                                FileTransformerConfiguration fileTransformerConfiguration) {
+        AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> transformer =
+            AsyncResponseTransformer.toFile(testFile, fileTransformerConfiguration);
+        GetObjectRequest request =
+            GetObjectRequest.builder()
+                            .overrideConfiguration(c -> c.putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT, context))
+                            .bucket(testBucket)
+                            .key(testKey)
+                            .build();
+        transformer.split(c -> c.bufferSizeInBytes(1024 * 32L))
+                   .publisher()
+                   .subscribe(new ParallelMultipartDownloaderSubscriber(s3AsyncClient, request, resultFuture, 50));
     }
 
     private void verifyCorrectRequestsMade(int numParts, Set<Integer> completedParts) {

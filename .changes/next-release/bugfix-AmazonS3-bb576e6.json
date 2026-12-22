@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon S3",
+    "contributor": "",
+    "description": "Fixed race conditions with a multipart-enabled `S3AsyncClient` that caused `S3TransferManager#resumeDownloadFile` to hang, throw an `IllegalArgumentException`, or report double the object size, and caused file downloads to keep requesting parts after a failure, cancellation, or pause."
+}

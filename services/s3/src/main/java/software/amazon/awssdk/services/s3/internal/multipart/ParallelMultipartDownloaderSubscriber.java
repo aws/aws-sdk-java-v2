@@ -204,6 +204,12 @@ public class ParallelMultipartDownloaderSubscriber
             return;
         }
         this.subscription = s;
+        Integer totalParts = totalPartsFuture.getNow(null);
+        if (totalParts != null && completedParts.get() >= totalParts) {
+            // Parts in flight when a download is paused can still complete, so a resumed download can start with no part left.
+            completeMultipartDownload(completedParts.get(), totalParts);
+            return;
+        }
         synchronized (subscriptionLock) {
             subscription.request(maxInFlightParts);
         }
@@ -260,7 +266,7 @@ public class ParallelMultipartDownloaderSubscriber
 
     private void sendNextRequest(AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> asyncResponseTransformer,
                                  int currentPartNumber, int totalParts) {
-        if (inFlightRequestsNum.get() + completedParts.get() >= totalParts) {
+        if (resultFuture.isDone() || inFlightRequestsNum.get() + completedParts.get() >= totalParts) {
             return;
         }
 
@@ -282,22 +288,13 @@ public class ParallelMultipartDownloaderSubscriber
             log.debug(() -> "Completed part: " + currentPartNumber);
 
             inFlightRequests.remove(currentPartNumber);
-            completedParts.incrementAndGet();
+            // The context must contain all parts when resultFuture completes, so add the part before counting it.
             MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest)
                                   .ifPresent(ctx -> ctx.addCompletedPart(currentPartNumber));
+            int completed = completedParts.incrementAndGet();
 
-            if (completedParts.get() >= totalParts) {
-                if (completedParts.get() > totalParts) {
-                    resultFuture.completeExceptionally(new IllegalStateException("Total parts exceeded"));
-                } else {
-                    updateResumeContextForCompletion(res);
-                    resultFuture.complete(getObjectResponse);
-                }
-
-                synchronized (subscriptionLock) {
-                    subscription.cancel();
-                }
-
+            if (completed >= totalParts) {
+                completeMultipartDownload(completed, totalParts);
             } else {
                 processPendingTransformers(res.partsCount());
                 synchronized (subscriptionLock) {
@@ -307,12 +304,15 @@ public class ParallelMultipartDownloaderSubscriber
         });
     }
 
-    private void updateResumeContextForCompletion(GetObjectResponse response) {
-        ContentRangeParser.totalBytes(response.contentRange())
-                          .ifPresent(total -> MultipartDownloadUtils
-                              .multipartDownloadResumeContext(getObjectRequest)
-                              .ifPresent(ctx ->
-                                             ctx.addToBytesToLastCompletedParts(total)));
+    private void completeMultipartDownload(int completed, int totalParts) {
+        if (completed > totalParts) {
+            resultFuture.completeExceptionally(new IllegalStateException("Total parts exceeded"));
+        } else {
+            resultFuture.complete(getObjectResponse);
+        }
+        synchronized (subscriptionLock) {
+            subscription.cancel();
+        }
     }
 
     private void sendFirstRequest(AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> asyncResponseTransformer) {
@@ -345,11 +345,15 @@ public class ParallelMultipartDownloaderSubscriber
             // Record part 1 before setInitialPartCountAndEtag: completing totalPartsFuture can send and finish every
             // remaining part synchronously, which completes resultFuture with getObjectResponse.
             getObjectResponse = res;
+            // A resumed download skips completed parts and reads the size, response and part count from the context, so they must
+            // be set before part 1 is added.
             MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest)
                                   .ifPresent(ctx -> {
-                                      ctx.addCompletedPart(1);
+                                      ContentRangeParser.totalBytes(res.contentRange())
+                                                        .ifPresent(ctx::bytesToLastCompletedParts);
                                       ctx.response(res);
                                       ctx.totalParts(res.partsCount());
+                                      ctx.addCompletedPart(1);
                                   });
 
             setInitialPartCountAndEtag(res);
