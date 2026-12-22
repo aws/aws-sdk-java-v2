@@ -108,9 +108,9 @@
         <awsjavasdk.version>${project.version}</awsjavasdk.version>
         <awsjavasdk.previous.version>2.61.5</awsjavasdk.previous.version>
         <awsjavasdk.previous-previous.version>2.61.4</awsjavasdk.previous-previous.version>
-        <jackson.version>2.21.8</jackson.version>
-        <jackson.databind.version>2.21.8</jackson.databind.version>
-        <jacksonjr.version>2.21.8</jacksonjr.version>
+        <jackson.version>2.21.10</jackson.version>
+        <jackson.databind.version>2.21.10</jackson.databind.version>
+        <jacksonjr.version>2.21.10</jacksonjr.version>
         <jackson.annotations.version>2.21</jackson.annotations.version>
         <commons.lang.version>3.14.0</commons.lang.version>
         <wiremock.version>2.35.2</wiremock.version>
