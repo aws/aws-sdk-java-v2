@@ -132,9 +132,16 @@ public class InputEventTwo implements SdkPojo, Serializable, ToCopyableBuilder<I
             return false;
         }
         InputEventTwo other = (InputEventTwo) obj;
-        return Objects.equals(implicitPayloadMemberOne(), other.implicitPayloadMemberOne())
-               && Objects.equals(implicitPayloadMemberTwo(), other.implicitPayloadMemberTwo())
-               && Objects.equals(eventHeaderMember(), other.eventHeaderMember());
+        if (!Objects.equals(implicitPayloadMemberOne(), other.implicitPayloadMemberOne())) {
+            return false;
+        }
+        if (!Objects.equals(implicitPayloadMemberTwo(), other.implicitPayloadMemberTwo())) {
+            return false;
+        }
+        if (!Objects.equals(eventHeaderMember(), other.eventHeaderMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -143,9 +150,11 @@ public class InputEventTwo implements SdkPojo, Serializable, ToCopyableBuilder<I
      */
     @Override
     public final String toString() {
-        return ToString.builder("InputEventTwo").add("ImplicitPayloadMemberOne", implicitPayloadMemberOne())
-                       .add("ImplicitPayloadMemberTwo", implicitPayloadMemberTwo()).add("EventHeaderMember", eventHeaderMember())
-                       .build();
+        ToString toStringBuilder = ToString.builder("InputEventTwo");
+        toStringBuilder.add("ImplicitPayloadMemberOne", implicitPayloadMemberOne());
+        toStringBuilder.add("ImplicitPayloadMemberTwo", implicitPayloadMemberTwo());
+        toStringBuilder.add("EventHeaderMember", eventHeaderMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

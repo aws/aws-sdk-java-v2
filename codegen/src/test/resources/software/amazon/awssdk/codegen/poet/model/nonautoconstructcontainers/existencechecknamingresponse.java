@@ -236,8 +236,19 @@ public final class ExistenceCheckNamingResponse extends JsonProtocolTestsRespons
             return false;
         }
         ExistenceCheckNamingResponse other = (ExistenceCheckNamingResponse) obj;
-        return Objects.equals(build(), other.build()) && Objects.equals(superValue(), other.superValue())
-                && Objects.equals(toStringValue(), other.toStringValue()) && Objects.equals(equalsValue(), other.equalsValue());
+        if (!Objects.equals(build(), other.build())) {
+            return false;
+        }
+        if (!Objects.equals(superValue(), other.superValue())) {
+            return false;
+        }
+        if (!Objects.equals(toStringValue(), other.toStringValue())) {
+            return false;
+        }
+        if (!Objects.equals(equalsValue(), other.equalsValue())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -246,8 +257,12 @@ public final class ExistenceCheckNamingResponse extends JsonProtocolTestsRespons
      */
     @Override
     public final String toString() {
-        return ToString.builder("ExistenceCheckNamingResponse").add("Build", build()).add("Super", superValue())
-                .add("ToString", toStringValue()).add("Equals", equalsValue()).build();
+        ToString toStringBuilder = ToString.builder("ExistenceCheckNamingResponse");
+        toStringBuilder.add("Build", build());
+        toStringBuilder.add("Super", superValue());
+        toStringBuilder.add("ToString", toStringValue());
+        toStringBuilder.add("Equals", equalsValue());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

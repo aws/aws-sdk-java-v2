@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.concurrent.atomic.AtomicInteger;
 import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 
 /**
@@ -73,7 +74,7 @@ public final class LoggingTransferListener implements TransferListener {
 
     @Override
     public void transferFailed(Context.TransferFailed context) {
-        log.warn(() -> "Transfer failed.", context.exception());
+        log.warn(() -> "Transfer failed.", LogSanitizer.sanitize(context.exception()));
     }
 
     private static class ProgressBar {

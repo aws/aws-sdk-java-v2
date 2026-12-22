@@ -90,7 +90,10 @@ public final class DocumentInputOperationRequest extends JsonProtocolTestsReques
             return false;
         }
         DocumentInputOperationRequest other = (DocumentInputOperationRequest) obj;
-        return Objects.equals(documentMember(), other.documentMember());
+        if (!Objects.equals(documentMember(), other.documentMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -99,7 +102,9 @@ public final class DocumentInputOperationRequest extends JsonProtocolTestsReques
      */
     @Override
     public final String toString() {
-        return ToString.builder("DocumentInputOperationRequest").add("DocumentMember", documentMember()).build();
+        ToString toStringBuilder = ToString.builder("DocumentInputOperationRequest");
+        toStringBuilder.add("DocumentMember", documentMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

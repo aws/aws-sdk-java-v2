@@ -156,15 +156,31 @@ public final class NestedQueryParameterOperation implements SdkPojo, Serializabl
       return false;
     }
     NestedQueryParameterOperation other = (NestedQueryParameterOperation) obj;
-    return Objects.equals(queryParamOne(), other.queryParamOne())&&Objects.equals(queryParamTwo(), other.queryParamTwo())&&Objects.equals(nestedHeaderMember(), other.nestedHeaderMember())&&Objects.equals(nestedStatusCode(), other.nestedStatusCode());
-  }
+    if (!Objects.equals(queryParamOne(), other.queryParamOne())) {
+        return false;
+    }
+    if (!Objects.equals(queryParamTwo(), other.queryParamTwo())) {
+        return false;
+    }
+    if (!Objects.equals(nestedHeaderMember(), other.nestedHeaderMember())) {
+        return false;
+    }
+    if (!Objects.equals(nestedStatusCode(), other.nestedStatusCode())) {
+        return false;
+    }
+    return true;}
 
   /**
    * Returns a string representation of this object. This is useful for testing and debugging. Sensitive data will be redacted from this string using a placeholder value. 
    */
   @Override
   public final String toString() {
-    return ToString.builder("NestedQueryParameterOperation").add("QueryParamOne", queryParamOne()).add("QueryParamTwo", queryParamTwo()).add("NestedHeaderMember", nestedHeaderMember()).add("NestedStatusCode", nestedStatusCode()).build();
+      ToString toStringBuilder = ToString.builder("NestedQueryParameterOperation");
+      toStringBuilder.add("QueryParamOne", queryParamOne());
+      toStringBuilder.add("QueryParamTwo", queryParamTwo());
+      toStringBuilder.add("NestedHeaderMember", nestedHeaderMember());
+      toStringBuilder.add("NestedStatusCode", nestedStatusCode());
+      return toStringBuilder.build();
   }
 
   public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

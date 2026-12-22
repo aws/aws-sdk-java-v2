@@ -97,7 +97,10 @@ public class InputEvent implements SdkPojo, Serializable, ToCopyableBuilder<Inpu
             return false;
         }
         InputEvent other = (InputEvent) obj;
-        return Objects.equals(explicitPayloadMember(), other.explicitPayloadMember());
+        if (!Objects.equals(explicitPayloadMember(), other.explicitPayloadMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -106,7 +109,9 @@ public class InputEvent implements SdkPojo, Serializable, ToCopyableBuilder<Inpu
      */
     @Override
     public final String toString() {
-        return ToString.builder("InputEvent").add("ExplicitPayloadMember", explicitPayloadMember()).build();
+        ToString toStringBuilder = ToString.builder("InputEvent");
+        toStringBuilder.add("ExplicitPayloadMember", explicitPayloadMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

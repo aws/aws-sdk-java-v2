@@ -110,8 +110,13 @@ public final class DeprecatedRenameResponse extends JsonProtocolTestsResponse im
             return false;
         }
         DeprecatedRenameResponse other = (DeprecatedRenameResponse) obj;
-        return Objects.equals(originalNameNoDeprecation(), other.originalNameNoDeprecation())
-               && Objects.equals(originalNameDeprecated(), other.originalNameDeprecated());
+        if (!Objects.equals(originalNameNoDeprecation(), other.originalNameNoDeprecation())) {
+            return false;
+        }
+        if (!Objects.equals(originalNameDeprecated(), other.originalNameDeprecated())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -120,8 +125,10 @@ public final class DeprecatedRenameResponse extends JsonProtocolTestsResponse im
      */
     @Override
     public final String toString() {
-        return ToString.builder("DeprecatedRenameResponse").add("OriginalNameNoDeprecation", originalNameNoDeprecation())
-                       .add("OriginalNameDeprecated", originalNameDeprecated()).build();
+        ToString toStringBuilder = ToString.builder("DeprecatedRenameResponse");
+        toStringBuilder.add("OriginalNameNoDeprecation", originalNameNoDeprecation());
+        toStringBuilder.add("OriginalNameDeprecated", originalNameDeprecated());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

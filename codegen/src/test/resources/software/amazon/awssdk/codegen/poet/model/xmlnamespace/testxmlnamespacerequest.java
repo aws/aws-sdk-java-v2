@@ -147,8 +147,16 @@ public final class TestXmlNamespaceRequest extends ProtocolRestXmlRequest implem
             return false;
         }
         TestXmlNamespaceRequest other = (TestXmlNamespaceRequest) obj;
-        return Objects.equals(stringMember(), other.stringMember()) && Objects.equals(integerMember(), other.integerMember())
-               && Objects.equals(xmlNamespaceMember(), other.xmlNamespaceMember());
+        if (!Objects.equals(stringMember(), other.stringMember())) {
+            return false;
+        }
+        if (!Objects.equals(integerMember(), other.integerMember())) {
+            return false;
+        }
+        if (!Objects.equals(xmlNamespaceMember(), other.xmlNamespaceMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -157,8 +165,11 @@ public final class TestXmlNamespaceRequest extends ProtocolRestXmlRequest implem
      */
     @Override
     public final String toString() {
-        return ToString.builder("TestXmlNamespaceRequest").add("StringMember", stringMember())
-                       .add("IntegerMember", integerMember()).add("XmlNamespaceMember", xmlNamespaceMember()).build();
+        ToString toStringBuilder = ToString.builder("TestXmlNamespaceRequest");
+        toStringBuilder.add("StringMember", stringMember());
+        toStringBuilder.add("IntegerMember", integerMember());
+        toStringBuilder.add("XmlNamespaceMember", xmlNamespaceMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

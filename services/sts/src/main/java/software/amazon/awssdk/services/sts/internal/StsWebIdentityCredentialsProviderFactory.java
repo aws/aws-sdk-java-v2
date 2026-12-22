@@ -16,14 +16,14 @@
 package software.amazon.awssdk.services.sts.internal;
 
 import java.net.URI;
+import java.util.concurrent.CompletableFuture;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.WebIdentityTokenCredentialsProviderFactory;
 import software.amazon.awssdk.auth.credentials.internal.WebIdentityTokenCredentialProperties;
-import software.amazon.awssdk.core.retry.conditions.OrRetryCondition;
-import software.amazon.awssdk.core.retry.conditions.RetryCondition;
+import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.profiles.Profile;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.regions.providers.DefaultAwsRegionProviderChain;
@@ -63,14 +63,11 @@ public final class StsWebIdentityCredentialsProviderFactory implements WebIdenti
             Boolean asyncCredentialUpdateEnabled = credentialProperties.asyncCredentialUpdateEnabled() != null ?
                                                    credentialProperties.asyncCredentialUpdateEnabled() : false;
 
-            OrRetryCondition retryCondition =
-                OrRetryCondition.create(context -> context.exception() instanceof IdpCommunicationErrorException,
-                                        RetryCondition.defaultRetryCondition());
-
             this.stsClient = StsClient.builder()
                                       .applyMutation(this::configureEndpoint)
                                       .credentialsProvider(AnonymousCredentialsProvider.create())
-                                      .overrideConfiguration(o -> o.retryPolicy(r -> r.retryCondition(retryCondition)))
+                                      .overrideConfiguration(o -> o.retryStrategy(
+                                          r -> r.retryOnException(IdpCommunicationErrorException.class)))
                                       .build();
 
             AssumeRoleWithWebIdentityRequest.Builder requestBuilder = AssumeRoleWithWebIdentityRequest
@@ -109,6 +106,11 @@ public final class StsWebIdentityCredentialsProviderFactory implements WebIdenti
         @Override
         public AwsCredentials resolveCredentials() {
             return this.credentialsProvider.resolveCredentials();
+        }
+
+        @Override
+        public CompletableFuture<Void> invalidate(AwsCredentialsIdentity identity) {
+            return this.credentialsProvider.invalidate(identity);
         }
 
         @Override

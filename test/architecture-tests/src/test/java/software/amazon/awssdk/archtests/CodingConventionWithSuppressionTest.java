@@ -37,10 +37,12 @@ import software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequest
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.metrics.publishers.emf.EmfMetricLoggingPublisher;
 import software.amazon.awssdk.metrics.publishers.emf.internal.MetricEmfConverter;
+import software.amazon.awssdk.services.cloudfront.CloudFrontUtilities;
 import software.amazon.awssdk.services.s3.internal.multipart.CopyObjectHelper;
 import software.amazon.awssdk.services.s3.internal.multipart.KnownContentLengthAsyncRequestBodySubscriber;
 import software.amazon.awssdk.services.s3.internal.multipart.UnknownContentLengthAsyncRequestBodySubscriber;
 import software.amazon.awssdk.utils.Logger;
+import software.amazon.awssdk.utils.cache.CachedSupplier;
 
 /**
  * This test class diffs from {@link CodingConventionTest}; it doesn't use archunit annotations such as {@link ArchTest}
@@ -74,9 +76,11 @@ public class CodingConventionWithSuppressionTest {
                       ArchUtils.classNameToPattern(CopyObjectHelper.class),
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.warmup.WarmUpDiscovery"),
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.warmup.TargetedWarmUpInvoker"),
+                      ArchUtils.classNameToPattern(CachedSupplier.class),
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.retry.MaxAttemptsResolver"),
                       Pattern.compile(".*/software/amazon/awssdk/core/retry/RetryMode\\$Resolver\\.class"),
-                      ArchUtils.classNameToPattern("software.amazon.awssdk.retries.internal.BaseRetryStrategy")));
+                      ArchUtils.classNameToPattern("software.amazon.awssdk.retries.internal.BaseRetryStrategy"),
+                      ArchUtils.classNameToPattern(CloudFrontUtilities.class)));
 
     private static final Set<Pattern> ALLOWED_ERROR_LOG_SUPPRESSION = new HashSet<>(
         Arrays.asList(

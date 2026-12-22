@@ -71,7 +71,8 @@ public final class OperationWithNoInputOrOutputRequest extends JsonProtocolTests
      */
     @Override
     public final String toString() {
-        return ToString.builder("OperationWithNoInputOrOutputRequest").build();
+        ToString toStringBuilder = ToString.builder("OperationWithNoInputOrOutputRequest");
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

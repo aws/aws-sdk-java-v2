@@ -114,8 +114,13 @@ public final class OperationWithReservedKeywordMemberRequest extends JsonProtoco
             return false;
         }
         OperationWithReservedKeywordMemberRequest other = (OperationWithReservedKeywordMemberRequest) obj;
-        return Objects.equals(reservedKeywordMember(), other.reservedKeywordMember())
-               && Objects.equals(unionWithTypeMember(), other.unionWithTypeMember());
+        if (!Objects.equals(reservedKeywordMember(), other.reservedKeywordMember())) {
+            return false;
+        }
+        if (!Objects.equals(unionWithTypeMember(), other.unionWithTypeMember())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -124,8 +129,10 @@ public final class OperationWithReservedKeywordMemberRequest extends JsonProtoco
      */
     @Override
     public final String toString() {
-        return ToString.builder("OperationWithReservedKeywordMemberRequest")
-                       .add("ReservedKeywordMember", reservedKeywordMember()).add("UnionWithTypeMember", unionWithTypeMember()).build();
+        ToString toStringBuilder = ToString.builder("OperationWithReservedKeywordMemberRequest");
+        toStringBuilder.add("ReservedKeywordMember", reservedKeywordMember());
+        toStringBuilder.add("UnionWithTypeMember", unionWithTypeMember());
+        return toStringBuilder.build();
     }
 
     public final <T> Optional<T> getValueForField(String fieldName, Class<T> clazz) {

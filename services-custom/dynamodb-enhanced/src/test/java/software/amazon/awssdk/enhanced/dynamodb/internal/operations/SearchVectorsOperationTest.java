@@ -253,6 +253,56 @@ public class SearchVectorsOperationTest {
     }
 
     @Test
+    public void generateRequest_withListDereferenceProjection() {
+        SearchVectorsOperation<EnhancedDocument> operation =
+            SearchVectorsOperation.create(SearchVectorsEnhancedRequest.builder()
+                                                                      .searchVector(new float[] {1.0f})
+                                                                      .addAttributeToProject("tags[0]")
+                                                                      .addNestedAttributeToProject(
+                                                                          NestedAttributeName.create("phoneNumbers[1]", "type"))
+                                                                      .build());
+
+        SearchVectorsRequest request = operation.generateRequest(DocumentTableSchema.builder().build(),
+                                                                 VECTOR_INDEX_CONTEXT, null);
+
+        assertThat(request.projectionExpression())
+            .isEqualTo("#AMZN_MAPPED_tags[0],#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type");
+        assertThat(request.expressionAttributeNames())
+            .containsEntry("#AMZN_MAPPED_tags", "tags")
+            .containsEntry("#AMZN_MAPPED_phoneNumbers", "phoneNumbers")
+            .containsEntry("#AMZN_MAPPED_type", "type");
+        assertThat(request.expressionAttributeNames().keySet()).noneMatch(k -> k.contains("["));
+    }
+
+    @Test
+    public void generateRequest_conditionAndListProjection_mergesExpressionNames() {
+        Expression condition = Expression.builder()
+                                         .expression("#status = :status")
+                                         .putExpressionName("#status", "status")
+                                         .putExpressionValue(":status", AttributeValue.fromS("active"))
+                                         .build();
+
+        SearchVectorsOperation<EnhancedDocument> operation =
+            SearchVectorsOperation.create(SearchVectorsEnhancedRequest.builder()
+                                                                      .searchVector(new float[] {1.0f})
+                                                                      .searchConditionExpression(condition)
+                                                                      .addNestedAttributeToProject(
+                                                                          NestedAttributeName.create("phoneNumbers[1]", "type"))
+                                                                      .build());
+
+        SearchVectorsRequest request = operation.generateRequest(DocumentTableSchema.builder().build(),
+                                                                 VECTOR_INDEX_CONTEXT, null);
+
+        assertThat(request.searchConditionExpression()).isEqualTo("#status = :status");
+        assertThat(request.projectionExpression()).isEqualTo("#AMZN_MAPPED_phoneNumbers[1].#AMZN_MAPPED_type");
+        assertThat(request.expressionAttributeNames())
+            .containsEntry("#status", "status")
+            .containsEntry("#AMZN_MAPPED_phoneNumbers", "phoneNumbers")
+            .containsEntry("#AMZN_MAPPED_type", "type");
+        assertThat(request.expressionAttributeNames().keySet()).noneMatch(k -> k.contains("["));
+    }
+
+    @Test
     public void generateRequest_conditionAndProjection_mergesExpressionNames() {
         Expression condition = Expression.builder()
                                          .expression("#pk = :pk")

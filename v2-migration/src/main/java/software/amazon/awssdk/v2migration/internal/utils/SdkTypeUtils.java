@@ -315,7 +315,6 @@ public final class SdkTypeUtils {
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.apigateway");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.mediapackage");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.amplifybackend");
-        V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.proton");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.config");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.wafv2");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.qconnect");
@@ -502,7 +501,6 @@ public final class SdkTypeUtils {
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.gamelift");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.acmpca");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.simspaceweaver");
-        V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.lookoutequipment");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.pinpointsmsvoice");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.codestarconnections");
         V1_SERVICES_PACKAGE_NAMES.add("com.amazonaws.services.personalizeruntime");
