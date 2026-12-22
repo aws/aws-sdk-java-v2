@@ -594,7 +594,7 @@ public class UpdateExpressionTest extends LocalDynamoDbSyncTestBase {
                       UpdateExpression.builder()
                                       .addAction(
                                           SetAction.builder()
-                                                   .path("#objectListAttribute[1].#name")
+                                                   .path("#objectListAttribute[ 1 ].#name")
                                                    .value(":str_requestObject1")
                                                    .putExpressionName("#objectListAttribute", "objectListAttribute")
                                                    .putExpressionName("#name", "name")

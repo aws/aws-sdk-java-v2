@@ -136,31 +136,6 @@ public final class UpdateExpressionUtils {
     }
 
     /**
-     * Resolves an update path by substituting whole expression attribute name placeholders (e.g. {@code #a} -> logical name).
-     * Only complete {@code #[\\w]+} tokens are replaced, so a shorter placeholder such as {@code #attr} cannot corrupt a longer
-     * one such as {@code #attribute}. Prefer {@link #resolvePathSegments(String, Map)} for overlap detection.
-     */
-    static String resolveDocumentPath(String fullAttributePath, Map<String, String> expressionNames) {
-        if (fullAttributePath == null) {
-            return null;
-        }
-        Map<String, String> names = expressionNames == null ? Collections.emptyMap() : expressionNames;
-        if (names.isEmpty()) {
-            return fullAttributePath;
-        }
-
-        Matcher matcher = EXPRESSION_NAME_TOKEN.matcher(fullAttributePath);
-        StringBuffer resolved = new StringBuffer();
-        while (matcher.find()) {
-            String token = matcher.group();
-            String replacement = names.getOrDefault(token, token);
-            matcher.appendReplacement(resolved, Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(resolved);
-        return resolved.toString();
-    }
-
-    /**
      * Tokenizes {@code path} and resolves each expression-name placeholder to one path segment.
      * <p>
      * A {@code #token} mapping is always a single {@link DocumentPathSegment#mapKey(String) map-key} segment, even when the
@@ -170,7 +145,8 @@ public final class UpdateExpressionUtils {
      * @param path the update action path, possibly containing {@code #} placeholders, {@code .}, and {@code [n]}
      * @param expressionNames placeholder-to-attribute-name map for this action, or {@code null}
      * @return resolved path segments; never {@code null}
-     * @throws IllegalArgumentException if {@code path} is null/blank or malformed
+     * @throws NullPointerException if {@code path} is null
+     * @throws IllegalArgumentException if {@code path} is empty or malformed
      */
     static List<DocumentPathSegment> resolvePathSegments(String path, Map<String, String> expressionNames) {
         Validate.paramNotNull(path, "path");
@@ -201,12 +177,7 @@ public final class UpdateExpressionUtils {
                     throw new IllegalArgumentException("Malformed update expression path '" + path
                                                        + "': unclosed list index");
                 }
-                String indexText = path.substring(i + 1, closing);
-                if (indexText.isEmpty() || !indexText.chars().allMatch(Character::isDigit)) {
-                    throw new IllegalArgumentException("Malformed update expression path '" + path
-                                                       + "': invalid list index");
-                }
-                segments.add(DocumentPathSegment.listIndex(Integer.parseInt(indexText)));
+                segments.add(DocumentPathSegment.listIndex(parseListIndex(path, i + 1, closing)));
                 i = closing + 1;
             } else {
                 int start = i;
@@ -239,6 +210,18 @@ public final class UpdateExpressionUtils {
         }
 
         return Collections.unmodifiableList(segments);
+    }
+
+    private static int parseListIndex(String path, int start, int end) {
+        String indexText = path.substring(start, end).trim();
+        if (indexText.isEmpty() || !indexText.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            throw new IllegalArgumentException("Malformed update expression path '" + path + "': invalid list index");
+        }
+        try {
+            return Integer.parseInt(indexText);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Malformed update expression path '" + path + "': list index out of range", e);
+        }
     }
 
     /**

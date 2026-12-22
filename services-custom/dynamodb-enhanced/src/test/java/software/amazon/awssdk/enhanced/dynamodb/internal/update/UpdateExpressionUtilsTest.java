@@ -17,6 +17,7 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.update;
 
 import static java.util.Collections.singleton;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,7 +26,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import software.amazon.awssdk.enhanced.dynamodb.TableMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.update.RemoveAction;
@@ -329,33 +332,47 @@ public class UpdateExpressionUtilsTest {
     }
 
     @Test
-    public void resolveDocumentPath_whenShorterTokenIsPrefixOfLongerToken_replacesWholeTokensOnly() {
-        Map<String, String> names = new LinkedHashMap<>();
-        names.put("#attr", "x");
-        names.put("#attribute", "attribute");
-
-        assertThat(UpdateExpressionUtils.resolveDocumentPath("#attribute", names)).isEqualTo("attribute");
-        assertThat(UpdateExpressionUtils.resolveDocumentPath("#attribute.#attr", names)).isEqualTo("attribute.x");
+    void resolvePathSegments_whenPathIsNull_throwsNullPointerException() {
+        assertThatThrownBy(() -> UpdateExpressionUtils.resolvePathSegments(null, null))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessage("path must not be null.");
     }
 
     @Test
-    public void resolveDocumentPath_whenMultiSegmentPathWithListIndex_resolvesEachToken() {
-        Map<String, String> names = new HashMap<>();
-        names.put("#nested", "nested");
-        names.put("#name", "name");
+    void resolvePathSegments_whenPathIsEmpty_throwsIllegalArgumentException() {
+        assertThatThrownBy(() -> UpdateExpressionUtils.resolvePathSegments("", null))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Update expression path must not be empty");
+    }
 
-        assertThat(UpdateExpressionUtils.resolveDocumentPath("#nested[0].#name", names)).isEqualTo("nested[0].name");
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', value = {
+        "a.b., trailing '.'",
+        ".a, unexpected '.'",
+        "a..b, unexpected '.'",
+        "a#b, '#' must start an expression attribute name token",
+        "#, invalid expression attribute name token",
+        "lst[0, unclosed list index",
+        "lst[], invalid list index",
+        "lst[  ], invalid list index",
+        "lst[-1], invalid list index",
+        "lst[+1], invalid list index",
+        "lst[1 2], invalid list index",
+        "lst[\u0660], invalid list index",
+        "lst[2147483648], list index out of range"
+    })
+    void resolvePathSegments_whenPathIsMalformed_reportsPathAndReason(String path, String reason) {
+        assertThatThrownBy(() -> UpdateExpressionUtils.resolvePathSegments(path, null))
+            .isExactlyInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Malformed update expression path '%s': %s", path, reason);
     }
 
     @Test
-    public void resolveDocumentPath_whenExpressionNamesNullOrEmpty_returnsPathUnchanged() {
-        assertThat(UpdateExpressionUtils.resolveDocumentPath("#attribute", null)).isEqualTo("#attribute");
-        assertThat(UpdateExpressionUtils.resolveDocumentPath("#attribute", Collections.emptyMap())).isEqualTo("#attribute");
-    }
-
-    @Test
-    public void resolveDocumentPath_whenPathNull_returnsNull() {
-        assertThat(UpdateExpressionUtils.resolveDocumentPath(null, Collections.singletonMap("#a", "a"))).isNull();
+    void resolvePathSegments_whenIndexesHaveSpaces_resolvesNumericIndexes() {
+        assertThat(UpdateExpressionUtils.resolvePathSegments("lst[ 0 ][ 2147483647 ]", null))
+            .containsExactly(DocumentPathSegment.mapKey("lst"),
+                             DocumentPathSegment.listIndex(0),
+                             DocumentPathSegment.listIndex(Integer.MAX_VALUE));
     }
 
     @Test
@@ -414,6 +431,8 @@ public class UpdateExpressionUtilsTest {
 
     @Test
     public void resolvePathSegments_whenMissingExpressionName_keepsPlaceholderToken() {
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#missing", null))
+            .containsExactly(DocumentPathSegment.mapKey("#missing"));
         assertThat(UpdateExpressionUtils.resolvePathSegments("#missing", Collections.emptyMap()))
             .containsExactly(DocumentPathSegment.mapKey("#missing"));
     }
@@ -424,6 +443,8 @@ public class UpdateExpressionUtilsTest {
         names.put("#attr", "x");
         names.put("#attribute", "attribute");
 
+        assertThat(UpdateExpressionUtils.resolvePathSegments("#attribute", names))
+            .containsExactly(DocumentPathSegment.mapKey("attribute"));
         assertThat(UpdateExpressionUtils.resolvePathSegments("#attribute.#attr", names))
             .containsExactly(DocumentPathSegment.mapKey("attribute"), DocumentPathSegment.mapKey("x"));
     }
@@ -461,4 +482,3 @@ public class UpdateExpressionUtilsTest {
         assertThat(UpdateExpressionUtils.documentPathsOverlap(index0, index1)).isFalse();
     }
 }
-
