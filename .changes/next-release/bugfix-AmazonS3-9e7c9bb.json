@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon S3",
+    "contributor": "",
+    "description": "Fixed `getObject` to a file on a multipart-enabled `S3AsyncClient` so that it sends no more part requests after the download is cancelled, paused by S3 Transfer Manager, or fails on a part."
+}

@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon S3",
+    "contributor": "",
+    "description": "Fixed `S3TransferManager#resumeDownloadFile` with a multipart-enabled `S3AsyncClient` so that resuming a download paused while parts were in flight completes and reports the object size, instead of hanging, failing with an `IllegalArgumentException`, or reporting twice the object size."
+}
