@@ -55,14 +55,14 @@ public final class NestedRecordUtils {
      * For a top-level list, this method returns {@code null} if its element has no schema and is not annotated with
      * {@code @DynamoDbBean} or {@code @DynamoDbImmutable}.
      * <p>
-     * This method also returns {@code null} when an intermediate path segment has no schema or the schema does not support
-     * converter lookup. For a nested list with a converter that does not expose a schema, the converter handles its elements.
+     * This method returns {@code null} when a schema on the path does not support converter lookup or when a nested
+     * list's converter handles its elements without exposing a schema.
      *
      * @param rootSchema The root {@link TableSchema} representing the top-level entity.
      * @param key        The key representing the list attribute, either flat or nested (using a delimiter).
      * @return The list element schema, or {@code null} when introspection is unavailable as described above.
-     * @throws IllegalArgumentException If a top-level list has no converter or type parameters, or a nested list's parent
-     *         supports converter lookup but has no converter for the final attribute.
+     * @throws IllegalArgumentException If a top-level list has no converter or type parameters, or if converter lookup
+     *         is supported but an intermediate schema or the final list converter is missing.
      */
     public static TableSchema<?> getTableSchemaForListElement(TableSchema<?> rootSchema, String key) {
         return getTableSchemaForListElement(rootSchema, key, new HashMap<>());
@@ -122,7 +122,13 @@ public final class NestedRecordUtils {
             Optional<TableSchema<?>> nestedSchema =
                 getNestedSchemaCached(nestedSchemaCache, currentSchema, parts[i]);
             if (!nestedSchema.isPresent()) {
-                return null;
+                // A cached miss can also mean the schema does not support converter lookup.
+                try {
+                    currentSchema.converterForAttribute(parts[i]);
+                } catch (UnsupportedOperationException e) {
+                    return null;
+                }
+                throw new IllegalArgumentException("Unable to resolve schema for list element at: " + key);
             }
             currentSchema = nestedSchema.get();
         }

@@ -632,11 +632,13 @@ public class NestedUpdateBehaviorTest extends LocalDynamoDbSyncTestBase {
                                               .build());
             unsupported.putItem(custom);
 
-            custom.put("child", AttributeValue.builder().m(Collections.singletonMap("name", AttributeValue.fromS("new")))
-                                              .build());
+            AttributeValue element = AttributeValue.fromM(Collections.singletonMap("value", AttributeValue.fromS("nested")));
+            AttributeValue items = AttributeValue.fromL(Collections.singletonList(element));
+            custom.put("child", AttributeValue.fromM(Collections.singletonMap("items", items)));
             unsupported.updateItem(r -> r.item(custom).ignoreNullsMode(IgnoreNullsMode.SCALAR_ONLY));
             assertThat(unsupported.getItem(r -> r.key(k -> k.partitionValue("custom")))
-                                  .get("child").m().get("name").s()).isEqualTo("new");
+                                  .get("child").m()).containsEntry("name", AttributeValue.fromS("old"))
+                                                   .containsEntry("items", items);
 
             supported.updateItem(r -> r.item(new BeanWithImmutableChild().setId("supported")
                                                                          .setChild(immutableChild("new-always", "new-once"))).ignoreNullsMode(IgnoreNullsMode.SCALAR_ONLY));

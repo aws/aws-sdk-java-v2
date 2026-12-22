@@ -383,13 +383,13 @@ public class NestedRecordUtilsTest {
     }
 
     @Test
-    public void getTableSchemaForListElement_withUnresolvedIntermediateSegment_returnsNull() {
+    public void getTableSchemaForListElement_withUnresolvedIntermediateSegment_throwsIllegalArgumentException() {
         TableSchema<Record> rootSchema = TableSchema.fromBean(Record.class);
         String nestedKey = String.join(NESTED_OBJECT_UPDATE, "nestedItem", "missingParent", "children");
 
-        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(rootSchema, nestedKey);
-
-        assertThat(result).isNull();
+        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(rootSchema, nestedKey))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Unable to resolve schema for list element at: " + nestedKey);
     }
 
     @Test
