@@ -31,16 +31,19 @@ import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
+import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.interceptor.Context;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
+import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -61,6 +64,7 @@ class S3CrtMultiRegionAccessPointSigningWireMockTest {
     private static final String UPLOAD_ID = "upload-id";
     private static final long PART_SIZE = 5L * 1024 * 1024;
 
+    private final AtomicReference<SelectedAuthScheme<?>> selectedAuthScheme = new AtomicReference<>();
     private S3AsyncClient s3;
 
     @BeforeEach
@@ -74,6 +78,11 @@ class S3CrtMultiRegionAccessPointSigningWireMockTest {
                               .host("localhost")
                               .port(wiremock.getHttpPort())
                               .build();
+            }
+
+            @Override
+            public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes attributes) {
+                selectedAuthScheme.set(attributes.getAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME));
             }
         };
 
@@ -111,6 +120,14 @@ class S3CrtMultiRegionAccessPointSigningWireMockTest {
         s3.getObject(r -> r.bucket(MRAP_ARN).key(KEY).range("bytes=0-0"), AsyncResponseTransformer.toBytes()).join();
 
         assertAllSignedWithSigV4a("s3", 1);
+    }
+
+    @Test
+    void getObject_whenBucketIsMultiRegionAccessPoint_shouldSelectCrtNoOpSigV4aSigner() {
+        s3.getObject(r -> r.bucket(MRAP_ARN).key(KEY).range("bytes=0-0"), AsyncResponseTransformer.toBytes()).join();
+
+        // The default SigV4A signer needs http-auth-aws-crt; the CRT client must not depend on it.
+        assertThat(selectedAuthScheme.get().signer()).isSameAs(new CrtSigV4aNoOpAuthScheme().signer());
     }
 
     @Test

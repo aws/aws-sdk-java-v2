@@ -277,6 +277,7 @@ public final class DefaultS3CrtAsyncClient extends DelegatingS3AsyncClient imple
                          .forcePathStyle(finalBuilder.forcePathStyle)
                          .crossRegionAccessEnabled(finalBuilder.crossRegionAccessEnabled)
                          .putAuthScheme(new CrtS3ExpressNoOpAuthScheme())
+                         .putAuthScheme(new CrtSigV4aNoOpAuthScheme())
                          .httpClientBuilder(initializeS3CrtAsyncHttpClient(finalBuilder))
                          .disableS3ExpressSessionAuth(finalBuilder.disableS3ExpressSessionAuth);
 
