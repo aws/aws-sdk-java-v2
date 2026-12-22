@@ -69,6 +69,7 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.util.MetricUtils;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.core.signer.Signer;
 import software.amazon.awssdk.endpoints.Endpoint;
@@ -697,8 +698,9 @@ public final class ClientClassUtils {
 
     /**
      * Generates the shared {@code publishMetrics} helper that every operation body calls to publish its API call metrics.
-     * Inline, the equivalent {@code metricPublishers.forEach(...)} costs one synthetic lambda, and its constant pool
-     * machinery, per generated operation.
+     * It delegates to {@link MetricUtils#publishMetrics(List, MetricCollector)}, which keeps an exception thrown by a
+     * publisher from failing the API call. Inline, the equivalent {@code metricPublishers.forEach(...)} costs one synthetic
+     * lambda, and its constant pool machinery, per generated operation.
      */
     static MethodSpec publishMetricsMethod() {
         return MethodSpec.methodBuilder("publishMetrics")
@@ -706,9 +708,7 @@ public final class ClientClassUtils {
                          .addModifiers(PRIVATE, STATIC)
                          .addParameter(ParameterizedTypeName.get(List.class, MetricPublisher.class), "metricPublishers")
                          .addParameter(MetricCollector.class, "apiCallMetricCollector")
-                         .beginControlFlow("for ($T metricPublisher : metricPublishers)", MetricPublisher.class)
-                         .addStatement("metricPublisher.publish(apiCallMetricCollector.collect())")
-                         .endControlFlow()
+                         .addStatement("$T.publishMetrics(metricPublishers, apiCallMetricCollector)", MetricUtils.class)
                          .build();
     }
 

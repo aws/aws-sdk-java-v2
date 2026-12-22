@@ -16,7 +16,9 @@
 package software.amazon.awssdk.core.internal.util;
 
 import static org.assertj.core.api.Java6Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -24,8 +26,14 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.stream.Collectors;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExpectedException;
@@ -36,14 +44,24 @@ import software.amazon.awssdk.http.HttpMetric;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
+import software.amazon.awssdk.metrics.MetricCollection;
 import software.amazon.awssdk.metrics.MetricCollector;
+import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
 import software.amazon.awssdk.metrics.SdkMetric;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.utils.Pair;
 
 public class MetricUtilsTest {
+    private static final String PUBLISHER_FAILURE_MESSAGE = "Duplicate key CredentialsFetchDuration";
+
     @Rule
     public ExpectedException thrown = ExpectedException.none();
+
+    @Before
+    public void resetPublishFailureWarning() {
+        MetricUtils.resetPublishFailureWarning();
+    }
 
     @Test
     public void measureDuration_returnsAccurateDurationInformation() {
@@ -304,5 +322,104 @@ public class MetricUtilsTest {
         verify(mockCollector).reportMetric(CoreMetric.AWS_REQUEST_ID, requestId);
         verify(mockCollector).reportMetric(CoreMetric.AWS_REQUEST_ID, amznRequestId);
         verify(mockCollector).reportMetric(CoreMetric.AWS_EXTENDED_REQUEST_ID, requestId2);
+    }
+
+    @Test
+    public void publishMetrics_publishesCollectedMetricsToEachPublisher() {
+        MetricPublisher first = mock(MetricPublisher.class);
+        MetricPublisher second = mock(MetricPublisher.class);
+        MetricCollector collector = MetricCollector.create("ApiCall");
+        collector.reportMetric(CoreMetric.SERVICE_ID, "TestService");
+
+        MetricUtils.publishMetrics(Arrays.asList(first, second), collector);
+
+        ArgumentCaptor<MetricCollection> firstCaptor = ArgumentCaptor.forClass(MetricCollection.class);
+        verify(first).publish(firstCaptor.capture());
+        assertThat(firstCaptor.getValue().metricValues(CoreMetric.SERVICE_ID)).containsExactly("TestService");
+        verify(second).publish(any(MetricCollection.class));
+    }
+
+    @Test
+    public void publishMetrics_whenPublisherThrows_doesNotThrowAndPublishesToLaterPublishers() {
+        MetricPublisher failing = mock(MetricPublisher.class);
+        doThrow(new IllegalStateException(PUBLISHER_FAILURE_MESSAGE))
+            .when(failing).publish(any(MetricCollection.class));
+        MetricPublisher later = mock(MetricPublisher.class);
+        List<MetricPublisher> publishers = Arrays.asList(failing, later);
+
+        MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+
+        verify(failing).publish(any(MetricCollection.class));
+        verify(later).publish(any(MetricCollection.class));
+    }
+
+    @Test
+    public void publishMetrics_whenPublisherThrows_logsWarningOnceThenDebug() {
+        MetricPublisher failing = new ThrowingMetricPublisher(new IllegalStateException(PUBLISHER_FAILURE_MESSAGE));
+        List<MetricPublisher> publishers = Arrays.asList(failing);
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+            MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+            MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+
+            List<LogEvent> warnings = publishFailures(logCaptor, Level.WARN);
+            assertThat(warnings).hasSize(1);
+            assertThat(warnings.get(0).getMessage().getFormattedMessage())
+                .contains(ThrowingMetricPublisher.class.getName())
+                .contains("Later exceptions from metric publishers are logged at debug level");
+            assertThat(warnings.get(0).getThrown()).isInstanceOf(IllegalStateException.class)
+                                                   .hasMessage(PUBLISHER_FAILURE_MESSAGE);
+            List<LogEvent> debugs = publishFailures(logCaptor, Level.DEBUG);
+            assertThat(debugs).hasSize(2);
+            assertThat(debugs.get(0).getMessage().getFormattedMessage()).contains(ThrowingMetricPublisher.class.getName());
+            assertThat(debugs.get(0).getThrown()).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    public void publishMetrics_whenWarnDisabledForFirstFailure_logsWarningOnceWarnIsEnabled() {
+        List<MetricPublisher> publishers =
+            Arrays.asList(new ThrowingMetricPublisher(new IllegalStateException(PUBLISHER_FAILURE_MESSAGE)));
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.ERROR)) {
+            MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+
+            assertThat(logCaptor.loggedEvents()).filteredOn(MetricUtilsTest::isPublishFailure).isEmpty();
+        }
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.WARN)) {
+            MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+
+            assertThat(publishFailures(logCaptor, Level.WARN)).hasSize(1);
+        }
+    }
+
+    private static List<LogEvent> publishFailures(LogCaptor logCaptor, Level level) {
+        return logCaptor.loggedEvents()
+                        .stream()
+                        .filter(e -> e.getLevel() == level && isPublishFailure(e))
+                        .collect(Collectors.toList());
+    }
+
+    private static boolean isPublishFailure(LogEvent event) {
+        return event.getMessage().getFormattedMessage().contains("threw an exception while publishing API call metrics");
+    }
+
+    private static final class ThrowingMetricPublisher implements MetricPublisher {
+        private final RuntimeException failure;
+
+        ThrowingMetricPublisher(RuntimeException failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public void publish(MetricCollection metricCollection) {
+            throw failure;
+        }
+
+        @Override
+        public void close() {
+        }
     }
 }

@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "An exception thrown by a `MetricPublisher` no longer fails the API call or stops the remaining publishers from receiving the metrics. The SDK logs the first such exception at WARN level and later ones at DEBUG level."
+}
