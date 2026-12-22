@@ -97,7 +97,9 @@ public final class DeleteItemEnhancedRequest {
      * <p>If this is not configured, the enhanced client requests {@link ReturnValue#ALL_OLD} to preserve the existing
      * behavior of returning the deleted item.
      *
-     * @return The configured return values setting, or null if it has not been configured.
+     * @return The configured return values setting, null if it has not been configured, or
+     *         {@link ReturnValue#UNKNOWN_TO_SDK_VERSION} if the configured value is not recognized by this SDK version.
+     *         Use {@link #returnValuesAsString()} to retrieve the raw value.
      * @see DeleteItemRequest#returnValues()
      */
     public ReturnValue returnValues() {
@@ -277,12 +279,13 @@ public final class DeleteItemEnhancedRequest {
         /**
          * Sets which item attributes DynamoDB returns after deletion.
          *
-         * <p>If this is not configured, the enhanced client uses {@link ReturnValue#ALL_OLD}.
+         * <p>If this is null, the enhanced client uses {@link ReturnValue#ALL_OLD}. Non-null values are passed to
+         * DynamoDB for validation, including values that are not recognized by this SDK version.
          *
          * <p>This setting applies only to {@code deleteItem} and {@code deleteItemWithResponse} operations. It is ignored
          * when this request is used with {@link WriteBatch}.
          *
-         * @param returnValues The return values setting.
+         * @param returnValues The return values setting. If null, {@link ReturnValue#ALL_OLD} is used.
          * @return A builder of this type.
          * @see DeleteItemRequest.Builder#returnValues(String)
          */

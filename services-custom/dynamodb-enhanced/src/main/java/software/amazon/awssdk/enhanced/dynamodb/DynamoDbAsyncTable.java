@@ -181,7 +181,7 @@ public interface DynamoDbAsyncTable<T> extends MappedTableResource<T> {
      * </pre>
      *
      * @param request A {@link DeleteItemEnhancedRequest} with key and optional directives for deleting an item from the table.
-     * @return A {@link CompletableFuture} containing the item that was persisted before it was deleted, or null if no
+     * @return A {@link CompletableFuture} that completes with the item as it was before deletion, or with null if no
      *         attributes were returned.
      */
     default CompletableFuture<T> deleteItem(DeleteItemEnhancedRequest request) {
@@ -210,7 +210,7 @@ public interface DynamoDbAsyncTable<T> extends MappedTableResource<T> {
      *
      * @param requestConsumer A {@link Consumer} of {@link DeleteItemEnhancedRequest} with key and
      * optional directives for deleting an item from the table.
-     * @return A {@link CompletableFuture} containing the item that was persisted before it was deleted, or null if no
+     * @return A {@link CompletableFuture} that completes with the item as it was before deletion, or with null if no
      *         attributes were returned.
      */
     default CompletableFuture<T> deleteItem(Consumer<DeleteItemEnhancedRequest.Builder> requestConsumer) {
