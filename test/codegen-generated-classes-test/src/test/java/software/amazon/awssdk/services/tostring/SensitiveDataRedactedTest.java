@@ -23,6 +23,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.tostring.model.InputShape;
+import software.amazon.awssdk.services.tostring.model.SensitiveOperationRequest;
+import software.amazon.awssdk.services.tostring.model.SensitiveOperationResponse;
+import software.amazon.awssdk.services.tostring.model.SensitiveStructure;
 
 public class SensitiveDataRedactedTest {
     @Test
@@ -81,5 +84,31 @@ public class SensitiveDataRedactedTest {
         Map<String, List<List<String>>> value = singletonMap("Value", singletonList(singletonList("Value")));
         assertThat(InputShape.builder().mapOfStringToListOfListOfSensitiveString(value).toString())
                    .doesNotContain("Value");
+    }
+
+    @Test
+    public void toString_whenStructureIsSensitive_redactsAllFields() {
+        assertThat(SensitiveStructure.builder().credentialsParameter("Value").build().toString())
+            .isEqualTo("SensitiveStructure(*** Sensitive Data Redacted ***)");
+    }
+
+    @Test
+    public void toString_whenMemberTargetsSensitiveStructure_redactsMember() {
+        SensitiveStructure sensitiveStructure = SensitiveStructure.builder().credentialsParameter("Value").build();
+        assertThat(InputShape.builder().sensitiveStructure(sensitiveStructure).build().toString())
+            .contains("SensitiveStructure=*** Sensitive Data Redacted ***")
+            .doesNotContain("Value");
+    }
+
+    @Test
+    public void toString_whenRequestShapeIsSensitive_redactsWholeRequest() {
+        assertThat(SensitiveOperationRequest.builder().credentialsParameter("Value").build().toString())
+            .isEqualTo("SensitiveOperationRequest(*** Sensitive Data Redacted ***)");
+    }
+
+    @Test
+    public void toString_whenResponseShapeIsSensitive_redactsWholeResponse() {
+        assertThat(SensitiveOperationResponse.builder().authorizationToken("Value").build().toString())
+            .isEqualTo("SensitiveOperationResponse(*** Sensitive Data Redacted ***)");
     }
 }

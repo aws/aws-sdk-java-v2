@@ -81,6 +81,7 @@ public class SnsHostProviderTest {
 
           // opt-in regions
           new CommonNameTestCase("me-south-1", "sns-signing.me-south-1.amazonaws.com"),
+          new CommonNameTestCase("me-west-1", "sns-signing.me-west-1.amazonaws.com"),
           new CommonNameTestCase("ap-east-1", "sns-signing.ap-east-1.amazonaws.com"),
           new CommonNameTestCase("me-south-1", "sns-signing.me-south-1.amazonaws.com"),
           new CommonNameTestCase("ap-east-2", "sns-signing.ap-east-2.amazonaws.com"),
@@ -88,6 +89,7 @@ public class SnsHostProviderTest {
           new CommonNameTestCase("ap-southeast-6", "sns-signing.ap-southeast-6.amazonaws.com"),
           new CommonNameTestCase("ap-southeast-7", "sns-signing.ap-southeast-7.amazonaws.com"),
           new CommonNameTestCase("mx-central-1", "sns-signing.mx-central-1.amazonaws.com"),
+          new CommonNameTestCase("sa-west-1", "sns-signing.sa-west-1.amazonaws.com"),
 
           // iso regions
           new CommonNameTestCase("us-iso-east-1", "sns-us-iso-east-1.c2s.ic.gov"),
