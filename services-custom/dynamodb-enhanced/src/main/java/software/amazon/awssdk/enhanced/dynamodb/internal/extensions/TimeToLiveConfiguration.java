@@ -208,14 +208,14 @@ public final class TimeToLiveConfiguration {
 
     /**
      * Rejects TTL metadata on a nested document {@link TableSchema} (a map attribute, not {@code @DynamoDbFlatten}).
-     * Uninitialized recursive {@link MetaTableSchema} placeholders are skipped; the concrete nested schema is checked
-     * when it becomes available on the parent attribute.
+     * Recursive document references are validated when their concrete schemas are initialized.
      */
     public static void validateNoTimeToLiveOnNestedDocumentSchema(TableSchema<?> documentSchema) {
         if (documentSchema == null) {
             return;
         }
         if (documentSchema instanceof MetaTableSchema && !((MetaTableSchema<?>) documentSchema).isInitialized()) {
+            ((MetaTableSchema<?>) documentSchema).markAsNestedDocument();
             return;
         }
         if (TimeToLiveAttributeMetadata.find(documentSchema.tableMetadata()).isPresent()) {
