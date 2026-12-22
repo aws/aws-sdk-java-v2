@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed resuming a file upload combining parts from different versions of the source file when the file changed during the upload or after a previous resume."
+}

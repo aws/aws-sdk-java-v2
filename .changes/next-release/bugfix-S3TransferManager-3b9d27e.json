@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed pausing and resuming a file upload throwing UnsupportedOperationException when the source file is not on the default file system."
+}

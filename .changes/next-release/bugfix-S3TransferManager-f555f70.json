@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed the abort of the previous multipart upload, sent when a resumed upload's source file changed, so that it carries the request payer, expected bucket owner and override configuration of the upload request."
+}

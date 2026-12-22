@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -798,7 +799,9 @@ public class UploadDirectoryHelperTest {
                                      new PauseObservable(),
                                      UploadFileRequest.builder()
                                                       .source(Paths.get(".")).putObjectRequest(b -> b.bucket("bucket").key("key"))
-                                                      .build());
+                                                      .build(),
+                                     Instant.EPOCH,
+                                     0L);
     }
 
     private FileUpload newUpload(CompletableFuture<CompletedFileUpload> future) {
@@ -810,7 +813,9 @@ public class UploadDirectoryHelperTest {
                                      UploadFileRequest.builder()
                                                       .putObjectRequest(p -> p.key("key").bucket("bucket")).source(Paths.get(
                                                           "test.txt"))
-                                                      .build());
+                                                      .build(),
+                                     Instant.EPOCH,
+                                     0L);
     }
 
     private Path createJimFsTestDirectory(FileSystem fileSystem) {

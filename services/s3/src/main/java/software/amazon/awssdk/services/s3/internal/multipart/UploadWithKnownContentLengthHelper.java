@@ -20,6 +20,7 @@ import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionA
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -28,6 +29,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListPartsRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchUploadException;
 import software.amazon.awssdk.services.s3.model.Part;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
@@ -167,6 +169,15 @@ public final class UploadWithKnownContentLengthHelper {
 
         listPartsFuture.whenComplete((r, t) -> {
             if (t != null) {
+                Throwable cause = t instanceof CompletionException ? t.getCause() : t;
+                // The isDone() check keeps an upload that was cancelled in the meantime from starting over.
+                if (cause instanceof NoSuchUploadException && !resumeContext.returnFuture.isDone()) {
+                    log.debug(() -> String.format("The multipart upload to resume no longer exists, uploadId: %s. Uploading "
+                                                  + "from the beginning.", LogSanitizer.escapeControlCharacters(uploadId)));
+                    initiateNewUpload(putObjectRequest, resumeContext.contentLength, resumeContext.asyncRequestBody,
+                                      resumeContext.returnFuture);
+                    return;
+                }
                 genericMultipartHelper.handleException(resumeContext.returnFuture,
                                                        () -> "Failed to resume because listParts failed", t);
                 return;

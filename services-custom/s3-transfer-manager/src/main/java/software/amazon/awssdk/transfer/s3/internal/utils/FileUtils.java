@@ -17,10 +17,12 @@ package software.amazon.awssdk.transfer.s3.internal.utils;
 
 import static java.nio.file.attribute.PosixFilePermission.OWNER_READ;
 import static java.nio.file.attribute.PosixFilePermission.OWNER_WRITE;
+import static software.amazon.awssdk.utils.FunctionalUtils.invokeSafely;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
@@ -85,5 +87,26 @@ public final class FileUtils {
 
         return fileLastModified.equals(recordedFileLastModified)
                && recordedFileContentLength == file.length();
+    }
+
+    /**
+     * Returns the last modified time of the file. A file on the default file system is read with {@link File#lastModified()},
+     * so the value has the same precision as the one in resume tokens from earlier versions.
+     */
+    public static Instant lastModified(Path path) {
+        if (path.getFileSystem() == FileSystems.getDefault()) {
+            return Instant.ofEpochMilli(path.toFile().lastModified());
+        }
+        return Instant.ofEpochMilli(invokeSafely(() -> Files.getLastModifiedTime(path)).toMillis());
+    }
+
+    /**
+     * Returns the length of the file, reading it the same way as {@link #lastModified(Path)}.
+     */
+    public static long length(Path path) {
+        if (path.getFileSystem() == FileSystems.getDefault()) {
+            return path.toFile().length();
+        }
+        return invokeSafely(() -> Files.size(path));
     }
 }

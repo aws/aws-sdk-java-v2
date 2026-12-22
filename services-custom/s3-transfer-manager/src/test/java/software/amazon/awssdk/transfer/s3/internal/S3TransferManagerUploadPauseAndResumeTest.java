@@ -16,9 +16,11 @@
 package software.amazon.awssdk.transfer.s3.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,27 +29,37 @@ import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpE
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.RESUME_TOKEN;
 import static software.amazon.awssdk.transfer.s3.SizeConstant.MB;
 
+import com.google.common.jimfs.Jimfs;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
+import software.amazon.awssdk.core.internal.async.FileAsyncRequestBody;
 import software.amazon.awssdk.http.SdkHttpExecutionAttributes;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.internal.crt.S3CrtAsyncClient;
+import software.amazon.awssdk.services.s3.internal.multipart.MultipartS3AsyncClient;
+import software.amazon.awssdk.services.s3.multipart.MultipartConfiguration;
 import software.amazon.awssdk.services.s3.multipart.S3ResumeToken;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
@@ -56,14 +68,17 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.testutils.RandomTempFile;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileUpload;
+import software.amazon.awssdk.transfer.s3.model.FileUpload;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileUpload;
 import software.amazon.awssdk.transfer.s3.model.UploadFileRequest;
+import software.amazon.awssdk.transfer.s3.util.AttributeReadHookFileSystem;
 
 class S3TransferManagerUploadPauseAndResumeTest {
     private S3CrtAsyncClient mockS3Crt;
     private S3AsyncClient mockS3;
     private S3TransferManager tmCrt;
     private S3TransferManager tmJava;
+    private S3TransferManager tmJavaMultipart;
     private UploadDirectoryHelper uploadDirectoryHelper;
     private DownloadDirectoryHelper downloadDirectoryHelper;
     private TransferManagerConfiguration configuration;
@@ -80,6 +95,9 @@ class S3TransferManagerUploadPauseAndResumeTest {
         mockS3 = mock(S3AsyncClient.class);
         tmCrt = new CrtS3TransferManager(configuration, mockS3Crt, false);
         tmJava = new GenericS3TransferManager(mockS3, uploadDirectoryHelper, configuration, downloadDirectoryHelper);
+        S3AsyncClient multipartClient = MultipartS3AsyncClient.create(mockS3, MultipartConfiguration.builder().build(), true);
+        tmJavaMultipart = new GenericS3TransferManager(multipartClient, uploadDirectoryHelper, configuration,
+                                                       downloadDirectoryHelper);
     }
 
     @AfterEach
@@ -87,6 +105,7 @@ class S3TransferManagerUploadPauseAndResumeTest {
         file.delete();
         tmCrt.close();
         tmJava.close();
+        tmJavaMultipart.close();
     }
 
     enum TmType{
@@ -349,6 +368,112 @@ class S3TransferManagerUploadPauseAndResumeTest {
         assertThat(completedFileUpload.response()).isEqualTo(response);
     }
 
+    @ParameterizedTest
+    @MethodSource("transferManagers")
+    void pause_whenFileChangedAfterUploadStarted_returnsTokenWithFileStateAtStart(TmType tmType) {
+        Instant lastModifiedAtStart = Instant.ofEpochMilli(file.lastModified());
+        long lengthAtStart = file.length();
+        S3TransferManager tm = transferManagerWithUploadInProgress(tmType);
+
+        FileUpload upload = tm.uploadFile(r -> r.putObjectRequest(putObjectRequest()).source(file));
+        modifyFile();
+        ResumableFileUpload resumableFileUpload = upload.pause();
+
+        assertThat(resumableFileUpload.fileLength()).isEqualTo(lengthAtStart);
+        assertThat(resumableFileUpload.fileLastModified()).isEqualTo(lastModifiedAtStart);
+    }
+
+    @ParameterizedTest
+    @MethodSource("transferManagers")
+    void pause_afterResume_returnsTokenWithoutPreviousResumeState(TmType tmType) {
+        S3TransferManager tm = transferManagerWithUploadInProgress(tmType);
+
+        ResumableFileUpload pausedAgain = tm.resumeUploadFile(resumableFileUpload()).pause();
+
+        assertThat(pausedAgain.uploadFileRequest().putObjectRequest().overrideConfiguration()).isEmpty();
+    }
+
+    @Test
+    void resumeUploadFile_whenFileChangesWhileRequestBodyRecordsIt_abortsAndUploadsFromBeginning() throws IOException {
+        configureTestBehavior(TmType.JAVA, PutObjectResponse.builder().build());
+        AtomicBoolean changed = new AtomicBoolean();
+        Path source = sourceChangedWhenRequestBodyReadsIt(changed);
+        // Read through NIO, like the SDK reads a file outside the default file system, so that the resume check passes.
+        Instant lastModified = Instant.ofEpochMilli(Files.getLastModifiedTime(source).toMillis());
+
+        tmJavaMultipart.resumeUploadFile(resumableFileUpload(source, Files.size(source), lastModified))
+                       .completionFuture()
+                       .join();
+
+        assertThat(changed).isTrue();
+        verifyActualPutObjectRequestNotResumed_tmJavaMultipart();
+        verifyPreviousUploadAborted();
+    }
+
+    @Test
+    void resumeUploadFile_whenSourceOnNonDefaultFileSystem_uploadsAgain() throws IOException {
+        try (FileSystem fileSystem = Jimfs.newFileSystem()) {
+            Path source = fileSystem.getPath("source");
+            Files.write(source, RandomStringUtils.randomAlphanumeric(1000).getBytes(StandardCharsets.UTF_8));
+            S3TransferManager tm = transferManagerWithUploadInProgress(TmType.JAVA);
+
+            FileUpload upload = tm.uploadFile(r -> r.putObjectRequest(putObjectRequest()).source(source));
+
+            assertThatCode(() -> tm.resumeUploadFile(upload.pause())).doesNotThrowAnyException();
+            verify(mockS3, times(2)).putObject(any(PutObjectRequest.class), any(AsyncRequestBody.class));
+        }
+    }
+
+    private S3TransferManager transferManagerWithUploadInProgress(TmType tmType) {
+        if (tmType == TmType.JAVA) {
+            when(mockS3.putObject(any(PutObjectRequest.class), any(AsyncRequestBody.class)))
+                .thenReturn(new CompletableFuture<>());
+            return tmJavaMultipart;
+        }
+        when(mockS3Crt.putObject(any(PutObjectRequest.class), any(Path.class))).thenReturn(new CompletableFuture<>());
+        return tmCrt;
+    }
+
+    private void modifyFile() {
+        long lastModified = file.lastModified();
+        try {
+            Files.write(file.toPath(), "more".getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        assertThat(file.setLastModified(lastModified + 10_000)).isTrue();
+    }
+
+    /**
+     * Returns the test file through a file system that changes the file the first time {@link FileAsyncRequestBody} reads its
+     * attributes, so that the change lands after resumeUploadFile has checked the file.
+     */
+    private Path sourceChangedWhenRequestBodyReadsIt(AtomicBoolean changed) {
+        return AttributeReadHookFileSystem.wrap(file.toPath(), () -> {
+            boolean readByRequestBody =
+                Arrays.stream(new Throwable().getStackTrace())
+                      .anyMatch(frame -> frame.getClassName().equals(FileAsyncRequestBody.class.getName()));
+            if (readByRequestBody && changed.compareAndSet(false, true)) {
+                modifyFile();
+            }
+        });
+    }
+
+    private ResumableFileUpload resumableFileUpload() {
+        return resumableFileUpload(file.toPath(), file.length(), Instant.ofEpochMilli(file.lastModified()));
+    }
+
+    private ResumableFileUpload resumableFileUpload(Path source, long fileLength, Instant fileLastModified) {
+        return ResumableFileUpload.builder()
+                                  .uploadFileRequest(r -> r.putObjectRequest(putObjectRequest()).source(source))
+                                  .fileLength(fileLength)
+                                  .fileLastModified(fileLastModified)
+                                  .partSizeInBytes(8 * MB)
+                                  .totalParts(10L)
+                                  .multipartUploadId("someId")
+                                  .build();
+    }
+
     private ResumableFileUpload sseCustomerResumableUpload(long fileLength) {
         PutObjectRequest putObjectRequest = putObjectRequest().copy(r -> r.sseCustomerAlgorithm("AES256")
                                                                           .sseCustomerKey(SSE_CUSTOMER_KEY)
@@ -385,6 +510,21 @@ class S3TransferManagerUploadPauseAndResumeTest {
         PutObjectRequest actualRequest = putObjectRequestArgumentCaptor.getValue();
 
         assertThat(actualRequest.overrideConfiguration()).isEmpty();
+    }
+
+    private void verifyActualPutObjectRequestNotResumed_tmJavaMultipart() {
+        ArgumentCaptor<PutObjectRequest> putObjectRequestArgumentCaptor = ArgumentCaptor.forClass(PutObjectRequest.class);
+
+        verify(mockS3).putObject(putObjectRequestArgumentCaptor.capture(), any(AsyncRequestBody.class));
+        PutObjectRequest actualRequest = putObjectRequestArgumentCaptor.getValue();
+
+        assertThat(actualRequest.overrideConfiguration().map(c -> c.executionAttributes().getAttribute(RESUME_TOKEN))).isEmpty();
+    }
+
+    private void verifyPreviousUploadAborted() {
+        ArgumentCaptor<AbortMultipartUploadRequest> abortCaptor = ArgumentCaptor.forClass(AbortMultipartUploadRequest.class);
+        verify(mockS3).abortMultipartUpload(abortCaptor.capture());
+        assertThat(abortCaptor.getValue().uploadId()).isEqualTo("someId");
     }
 
     private void verifyActualPutObjectRequestResumedAndCorrectTokenReturned_tmJava(String multipartId, long partSizeInBytes,
