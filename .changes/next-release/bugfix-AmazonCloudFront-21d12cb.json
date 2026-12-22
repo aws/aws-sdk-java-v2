@@ -1,6 +1,0 @@
-{
-    "type": "bugfix",
-    "category": "Amazon CloudFront",
-    "contributor": "",
-    "description": "`CloudFrontUtilities` now logs a one-time warning when a signed URL or signed cookies with a custom policy are created from a `resourceUrl` that contains `*` and no `resourceUrlPattern` is set. CloudFront treats `*` in the policy resource as a wildcard."
-}

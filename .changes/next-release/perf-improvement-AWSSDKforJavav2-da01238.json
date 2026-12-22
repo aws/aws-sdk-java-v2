@@ -1,6 +1,0 @@
-{
-    "type": "perf-improvement",
-    "category": "AWS SDK for Java v2",
-    "contributor": "",
-    "description": "Reduced the per-request CPU time and allocation of building the User-Agent header by reusing the header value across requests of a client."
-}

@@ -1,4 +1,57 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.6__ __2026-12-22__
+## __AWS Account__
+  - ### Features
+    - This release adds three new API operations (GetMpaConfiguration, PutMpaConfiguration, and DeleteMpaConfiguration) to manage multi-party approval for an AWS Organizations management account. It also makes AccountId optional in the primary email operations when multi-party approval is enabled.
+
+## __AWS Key Management Service__
+  - ### Features
+    - This release adds support for ML-DSA (Module-Lattice-Based Digital Signature Algorithm) data key pairs with the GenerateDataKeyPair and GenerateDataKeyPairWithoutPlaintext APIs in AWS KMS. ML-DSA, as specified in NIST FIPS 204, is a post-quantum digital signature algorithm.
+
+## __AWS Multi-party Approval__
+  - ### Features
+    - Multi-party approval now blocks deletion of an approval team while an integrated AWS service still depends on it, and reports which service blocked the request to end customers.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+    - Upgrade Jackson to 2.21.10
+
+  - ### Performance Improvements
+    - Reduced the per-request CPU time and allocation of building the User-Agent header by reusing the header value across requests of a client.
+
+## __AWS Security Token Service__
+  - ### Bugfixes
+    - Fixed `WebIdentityTokenFileCredentialsProvider` and profiles that use `web_identity_token_file` failing with `UnsupportedOperationException` when the retry mode is set to `adaptive`. In that case `DefaultCredentialsProvider` skipped web identity credentials and used a later provider in the chain, such as the instance profile.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Adds support for ephemeral clusters and early-access features in Amazon Aurora DSQL, including creating a cluster on a preview major version. Adds ephemeral, earlyAccess, and versions to CreateCluster requests and to CreateCluster and GetCluster responses.
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Deprecates the legacy Amazon Bedrock AgentCore Registry SearchRegistryRecords operation, which reached end of support on 2026-10-30. Use AWS Agent Registry instead.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Deprecates the legacy Amazon Bedrock AgentCore Registry operations for registries and registry records, which reached end of support on 2026-10-30. Use AWS Agent Registry instead.
+
+## __Amazon CloudFront__
+  - ### Bugfixes
+    - `CloudFrontUtilities` now logs a one-time warning when a signed URL or signed cookies with a custom policy are created from a `resourceUrl` that contains `*` and no `resourceUrlPattern` is set. CloudFront treats `*` in the policy resource as a wildcard.
+
+## __Amazon Connect Service__
+  - ### Features
+    - Amazon Connect Customer now offers 14 public APIs to create, manage, and search analytics dashboards and widgets. You can use these APIs to create dashboards and widgets in bulk, keep their definitions consistent across instances, and manage them in your existing CI-CD workflows.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Add nlb to IpamPolicyResourceType.
+
+## __S3 Transfer Manager__
+  - ### Bugfixes
+    - Improve how LoggingTransferListener logs transfer failures.
+
 # __2.61.5__ __2026-12-21__
 ## __AWS Continuum__
   - ### Features
