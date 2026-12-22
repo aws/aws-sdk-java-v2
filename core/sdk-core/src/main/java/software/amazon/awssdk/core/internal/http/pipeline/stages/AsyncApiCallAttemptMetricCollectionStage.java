@@ -27,6 +27,7 @@ import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
+import software.amazon.awssdk.core.internal.http.pipeline.stages.utils.IdentityResolutionHelper;
 import software.amazon.awssdk.core.internal.http.pipeline.stages.utils.RetryableStageHelper;
 import software.amazon.awssdk.core.internal.metrics.RequestBodyMetrics;
 import software.amazon.awssdk.core.internal.metrics.SdkErrorType;
@@ -58,6 +59,7 @@ public final class AsyncApiCallAttemptMetricCollectionStage<OutputT> implements 
         MetricCollector apiCallAttemptMetrics = createAttemptMetricsCollector(context);
         context.attemptMetricCollector(apiCallAttemptMetrics);
         reportBackoffDelay(context);
+        IdentityResolutionHelper.reportRetryIdentityFetchDuration(context.executionAttributes(), apiCallAttemptMetrics);
 
         resetBytesRead(context);
         resetBytesWritten(context);

@@ -19,8 +19,8 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.SelectedAuthScheme;
+import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
-import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.util.MetricUtils;
 import software.amazon.awssdk.core.metrics.CoreMetric;
@@ -33,6 +33,7 @@ import software.amazon.awssdk.identity.spi.TokenIdentity;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.SdkMetric;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
+import software.amazon.awssdk.utils.Pair;
 
 /**
  * Resolves the identity used to sign a request, both when the auth scheme is first selected and again before each retry
@@ -40,6 +41,14 @@ import software.amazon.awssdk.utils.CompletableFutureUtils;
  */
 @SdkInternalApi
 public final class IdentityResolutionHelper {
+
+    /**
+     * The fetch-duration metric and the pending fetch duration of the identity resolved for the current retry attempt. The
+     * attempt's metric collector does not exist yet when {@link #reResolveIdentityForRetry} runs, so the duration waits here
+     * until {@link #reportRetryIdentityFetchDuration} reports it.
+     */
+    private static final ExecutionAttribute<Pair<SdkMetric<Duration>, CompletableFuture<Duration>>>
+        RETRY_IDENTITY_FETCH_DURATION = new ExecutionAttribute<>("RetryIdentityFetchDuration");
 
     private IdentityResolutionHelper() {
     }
@@ -50,27 +59,57 @@ public final class IdentityResolutionHelper {
      * The identity is resolved from the {@link SelectedAuthScheme#identityProvider()} using the identity properties of the
      * selected {@link AuthSchemeOption}.
      *
+     * <p>The fetch duration is not reported on the API call. Call {@link #reportRetryIdentityFetchDuration} with the retry
+     * attempt's metric collector to report it on that attempt.
+     *
      * @param executionAttributes The execution attributes of the request being retried.
      */
     public static void reResolveIdentityForRetry(ExecutionAttributes executionAttributes) {
+        executionAttributes.putAttribute(RETRY_IDENTITY_FETCH_DURATION, null);
         SelectedAuthScheme<?> selectedAuthScheme =
             executionAttributes.getAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME);
         if (selectedAuthScheme == null || selectedAuthScheme.identityProvider() == null) {
             return;
         }
 
-        MetricCollector metricCollector = executionAttributes.getAttribute(SdkExecutionAttribute.API_CALL_METRIC_COLLECTOR);
         executionAttributes.putAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME,
-                                         withReResolvedIdentity(selectedAuthScheme, metricCollector));
+                                         withReResolvedIdentity(selectedAuthScheme, executionAttributes));
+    }
+
+    /**
+     * Reports the fetch duration of the identity resolved by {@link #reResolveIdentityForRetry} on the metric collector of
+     * the retry attempt that uses it, once the resolution completes. Does nothing when no identity was resolved for this
+     * attempt or the identity type has no fetch-duration metric.
+     *
+     * @param executionAttributes The execution attributes of the request being retried.
+     * @param attemptMetricCollector The metric collector of the current attempt.
+     */
+    public static void reportRetryIdentityFetchDuration(ExecutionAttributes executionAttributes,
+                                                        MetricCollector attemptMetricCollector) {
+        Pair<SdkMetric<Duration>, CompletableFuture<Duration>> fetchDuration =
+            executionAttributes.getAttribute(RETRY_IDENTITY_FETCH_DURATION);
+        if (fetchDuration == null) {
+            return;
+        }
+
+        executionAttributes.putAttribute(RETRY_IDENTITY_FETCH_DURATION, null);
+        // The duration future is derived with handle(), so it never completes exceptionally.
+        fetchDuration.right().thenAccept(duration -> attemptMetricCollector.reportMetric(fetchDuration.left(), duration));
     }
 
     private static <T extends Identity> SelectedAuthScheme<T> withReResolvedIdentity(SelectedAuthScheme<T> selectedAuthScheme,
-                                                                                     MetricCollector metricCollector) {
+                                                                                     ExecutionAttributes executionAttributes) {
+        IdentityProvider<T> identityProvider = selectedAuthScheme.identityProvider();
         CompletableFuture<? extends T> identity;
         try {
-            identity = resolveIdentity(selectedAuthScheme.identityProvider(),
-                                       resolveIdentityRequest(selectedAuthScheme.authSchemeOption()),
-                                       metricCollector);
+            SdkMetric<Duration> metric = identityFetchDurationMetric(identityProvider);
+            long start = System.nanoTime();
+            identity = identityProvider.resolveIdentity(resolveIdentityRequest(selectedAuthScheme.authSchemeOption()));
+            if (metric != null) {
+                CompletableFuture<Duration> fetchDuration =
+                    identity.handle((r, t) -> Duration.ofNanos(System.nanoTime() - start));
+                executionAttributes.putAttribute(RETRY_IDENTITY_FETCH_DURATION, Pair.of(metric, fetchDuration));
+            }
         } catch (RuntimeException e) {
             identity = CompletableFutureUtils.failedFuture(e);
         }
