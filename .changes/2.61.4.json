@@ -1,0 +1,48 @@
+{
+    "version": "2.61.4",
+    "date": "2026-12-18",
+    "entries": [
+        {
+            "type": "feature",
+            "category": "Amazon Polly",
+            "contributor": "",
+            "description": "Added support for the new voices - Gergely (hu-HU), Kieran (en-GB), Lubomir (sk-SK), Maitane (eu-ES), Nick (en-GB), Sadie (en-GB), Spencer (en-GB) and Tereixa (gl-ES). They are available as a Generative voices only."
+        },
+        {
+            "type": "documentation",
+            "category": "AWS SDK for Java v2",
+            "contributor": "",
+            "description": "Added Javadoc explaining the `UNKNOWN_TO_SDK_VERSION` constant of generated enums."
+        },
+        {
+            "type": "feature",
+            "category": "AWS IAM CODA",
+            "contributor": "",
+            "description": "This release removes the optional Message and StatusReason members from AWS IAM CODA delegation operations and responses. It also removes ExpiresAt from capability grant responses. Use the delegation's ExpiresAt instead."
+        },
+        {
+            "type": "feature",
+            "category": "AWS CloudFormation",
+            "contributor": "",
+            "description": "AWS CloudFormation ListStacks now returns AliasName in each StackSummary, so you can identify the alias associated with each stack directly from the list results."
+        },
+        {
+            "type": "feature",
+            "category": "Amazon SageMaker Service",
+            "contributor": "",
+            "description": "Adds ClusterConfig to ComputeSpec in CreateAIRecommendationJob, so recommendations can be benchmarked on an existing SageMaker HyperPod cluster."
+        },
+        {
+            "type": "bugfix",
+            "category": "Amazon SNS Message Manager",
+            "contributor": "",
+            "description": "Fixed SNS message certificate validation in the me-west-1 and sa-west-1 Regions."
+        },
+        {
+            "type": "feature",
+            "category": "AWS SDK for Java v2",
+            "contributor": "",
+            "description": "Updated endpoint and partition metadata."
+        }
+    ]
+}

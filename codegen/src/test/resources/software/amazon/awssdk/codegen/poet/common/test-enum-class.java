@@ -15,6 +15,13 @@ public enum TestEnumClass {
 
     PERMANENT_FAILURE("permanent-failure"),
 
+    /**
+     * Represents a value that is not available in the current SDK version.
+     *
+     * <p>
+     * The service does not accept this value, so do not send it in a request. To list the values known to the current
+     * SDK version, use {@link #knownValues()} in place of {@link #values()}, which includes this one.
+     */
     UNKNOWN_TO_SDK_VERSION(null);
 
     private static final Map<String, TestEnumClass> VALUE_MAP = EnumUtils.uniqueIndex(TestEnumClass.class, TestEnumClass::toString);
@@ -31,7 +38,9 @@ public enum TestEnumClass {
     }
 
     /**
-     * Use this in place of valueOf to convert the raw string returned by the service into the enum value.
+     * Use this in place of valueOf to convert the raw string returned by the service into the enum value. Returns
+     * {@link #UNKNOWN_TO_SDK_VERSION} if the value is not available in the current SDK version, and {@code null} if the
+     * value is {@code null}.
      *
      * @param value
      *        real value

@@ -104,6 +104,10 @@ public final class CustomSignerRequest implements CloudFrontSignerRequest,
         return ipRange;
     }
 
+    /**
+     * Returns the resource URL pattern used in the policy, or null if none was set, in which case the
+     * {@link #resourceUrl()} value is used in the policy
+     */
     public String resourceUrlPattern() {
         return resourceUrlPattern;
     }
@@ -159,6 +163,18 @@ public final class CustomSignerRequest implements CloudFrontSignerRequest,
          * (may also include URL parameters. For distributions with the
          * HTTPS required protocol, the resource URL must start with
          * <tt>"https://"</tt>
+         * <p>
+         * If {@link #resourceUrlPattern(String)} is not set, this value is also used as the resource in the policy.
+         * CloudFront treats {@code *} (zero or more characters) and {@code ?} (exactly one character) in the policy
+         * resource as wildcards, so a signed URL or signed cookies created from a URL that contains a wildcard grant
+         * access to every URL that the wildcard matches, not only to this URL.
+         * <p>
+         * Before adding untrusted input to this URL, such as a user-supplied object key, reject or percent-encode
+         * these characters in that input (for example, {@code *} as {@code %2A}). Note that
+         * {@link java.net.URLEncoder} does not encode {@code *}. Do not percent-encode the {@code ?} that begins the
+         * query string, because CloudFront reads it as the separator between the path and the query string. To grant
+         * access to multiple resources on purpose, set {@link #resourceUrlPattern(String)} instead of putting a
+         * wildcard in this URL.
          */
         Builder resourceUrl(String resourceUrl);
 
@@ -202,9 +218,12 @@ public final class CustomSignerRequest implements CloudFrontSignerRequest,
          * Configure the resource URL pattern to be used in the policy
          * <p>
          * For custom policies, this specifies the URL pattern that determines which files
-         * can be accessed with this signed URL. This can include wildcard characters (*) to
-         * grant access to multiple files or paths. If not specified, the resourceUrl value
-         * will be used in the policy.
+         * can be accessed with this signed URL or these signed cookies. This can include the
+         * wildcard characters {@code *} (zero or more characters) and {@code ?} (exactly one
+         * character) to grant access to multiple files or paths.
+         * <p>
+         * If not specified, the {@link #resourceUrl(String)} value is used in the policy as is,
+         * and CloudFront still treats any {@code *} or {@code ?} in it as a wildcard.
          */
         Builder resourceUrlPattern(String resourceUrlPattern);
 

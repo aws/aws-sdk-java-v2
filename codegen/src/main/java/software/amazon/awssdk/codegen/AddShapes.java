@@ -96,6 +96,7 @@ abstract class AddShapes {
         shapeModel.withIsFault(shape.isFault());
         shapeModel.withIsRetryable(shape.isRetryable());
         shapeModel.withIsThrottling(shape.isThrottling());
+        shapeModel.setSensitive(shape.isSensitive());
 
         boolean hasHeaderMember = false;
         boolean hasStatusCodeMember = false;
