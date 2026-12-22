@@ -67,7 +67,7 @@ public final class MetricUtils {
     /**
      * Publishes the metrics collected by the given API call metric collector to each of the given publishers.
      *
-     * <p>A {@link RuntimeException} thrown by a publisher is logged and does not fail the API call or stop the remaining
+     * <p>An {@link Exception} thrown by a publisher is logged and does not fail the API call or stop the remaining
      * publishers. The first such exception from each publisher class is logged at WARN and later ones at DEBUG.
      *
      * @param metricPublishers The publishers to publish to.
@@ -77,13 +77,13 @@ public final class MetricUtils {
         for (MetricPublisher metricPublisher : metricPublishers) {
             try {
                 metricPublisher.publish(apiCallMetricCollector.collect());
-            } catch (RuntimeException e) {
+            } catch (Exception e) {
                 logPublishFailure(metricPublisher, e);
             }
         }
     }
 
-    private static void logPublishFailure(MetricPublisher metricPublisher, RuntimeException e) {
+    private static void logPublishFailure(MetricPublisher metricPublisher, Exception e) {
         String publisherClassName = metricPublisher.getClass().getName();
         String message = "Metric publisher " + publisherClassName + " threw an exception while publishing API call "
                          + "metrics. The metrics were not published by this publisher.";

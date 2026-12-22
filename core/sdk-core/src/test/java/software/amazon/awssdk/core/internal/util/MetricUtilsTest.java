@@ -354,6 +354,25 @@ public class MetricUtilsTest {
     }
 
     @Test
+    public void publishMetrics_whenPublisherThrowsCheckedException_doesNotThrowAndPublishesToLaterPublishers() {
+        MetricPublisher failing = new MetricPublisher() {
+            @Override
+            public void publish(MetricCollection metricCollection) {
+                MetricUtilsTest.<RuntimeException>sneakyThrow(new IOException("checked failure"));
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        MetricPublisher later = mock(MetricPublisher.class);
+
+        MetricUtils.publishMetrics(Arrays.asList(failing, later), MetricCollector.create("ApiCall"));
+
+        verify(later).publish(any(MetricCollection.class));
+    }
+
+    @Test
     public void publishMetrics_whenPublisherThrows_logsWarningOnceThenDebug() {
         MetricPublisher failing = new ThrowingMetricPublisher(new IllegalStateException(PUBLISHER_FAILURE_MESSAGE));
         List<MetricPublisher> publishers = Arrays.asList(failing);
@@ -419,6 +438,11 @@ public class MetricUtilsTest {
                         .stream()
                         .filter(e -> e.getLevel() == level && isPublishFailure(e))
                         .collect(Collectors.toList());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void sneakyThrow(Throwable t) throws T {
+        throw (T) t;
     }
 
     private static boolean isPublishFailure(LogEvent event) {
