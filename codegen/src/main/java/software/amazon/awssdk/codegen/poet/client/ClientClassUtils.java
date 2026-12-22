@@ -698,9 +698,9 @@ public final class ClientClassUtils {
 
     /**
      * Generates the shared {@code publishMetrics} helper that every operation body calls to publish its API call metrics.
-     * It delegates to {@link MetricUtils#publishMetrics(List, MetricCollector)}, which keeps an exception thrown by a
-     * publisher from failing the API call. Inline, the equivalent {@code metricPublishers.forEach(...)} costs one synthetic
-     * lambda, and its constant pool machinery, per generated operation.
+     * It delegates to {@link MetricUtils#publishMetrics(List, MetricCollector)}. Inline, the equivalent
+     * {@code metricPublishers.forEach(...)} costs one synthetic lambda, and its constant pool machinery, per generated
+     * operation.
      */
     static MethodSpec publishMetricsMethod() {
         return MethodSpec.methodBuilder("publishMetrics")
