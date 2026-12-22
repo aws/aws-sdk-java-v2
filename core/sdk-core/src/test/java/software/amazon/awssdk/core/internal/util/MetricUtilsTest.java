@@ -367,13 +367,32 @@ public class MetricUtilsTest {
             assertThat(warnings).hasSize(1);
             assertThat(warnings.get(0).getMessage().getFormattedMessage())
                 .contains(ThrowingMetricPublisher.class.getName())
-                .contains("Later exceptions from metric publishers are logged at debug level");
+                .contains("Later exceptions from this publisher class are logged at debug level");
             assertThat(warnings.get(0).getThrown()).isInstanceOf(IllegalStateException.class)
                                                    .hasMessage(PUBLISHER_FAILURE_MESSAGE);
             List<LogEvent> debugs = publishFailures(logCaptor, Level.DEBUG);
             assertThat(debugs).hasSize(2);
             assertThat(debugs.get(0).getMessage().getFormattedMessage()).contains(ThrowingMetricPublisher.class.getName());
             assertThat(debugs.get(0).getThrown()).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    public void publishMetrics_whenPublishersOfDifferentClassesThrow_logsWarningOncePerClass() {
+        RuntimeException failure = new IllegalStateException(PUBLISHER_FAILURE_MESSAGE);
+        List<MetricPublisher> publishers = Arrays.asList(new ThrowingMetricPublisher(failure),
+                                                         new OtherThrowingMetricPublisher(failure));
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+            MetricUtils.publishMetrics(publishers, MetricCollector.create("ApiCall"));
+
+            List<LogEvent> warnings = publishFailures(logCaptor, Level.WARN);
+            assertThat(warnings).hasSize(2);
+            assertThat(warnings.get(0).getMessage().getFormattedMessage()).contains(ThrowingMetricPublisher.class.getName());
+            assertThat(warnings.get(1).getMessage().getFormattedMessage())
+                .contains(OtherThrowingMetricPublisher.class.getName());
+            assertThat(publishFailures(logCaptor, Level.DEBUG)).hasSize(2);
         }
     }
 
@@ -406,7 +425,7 @@ public class MetricUtilsTest {
         return event.getMessage().getFormattedMessage().contains("threw an exception while publishing API call metrics");
     }
 
-    private static final class ThrowingMetricPublisher implements MetricPublisher {
+    private static class ThrowingMetricPublisher implements MetricPublisher {
         private final RuntimeException failure;
 
         ThrowingMetricPublisher(RuntimeException failure) {
@@ -420,6 +439,12 @@ public class MetricUtilsTest {
 
         @Override
         public void close() {
+        }
+    }
+
+    private static final class OtherThrowingMetricPublisher extends ThrowingMetricPublisher {
+        OtherThrowingMetricPublisher(RuntimeException failure) {
+            super(failure);
         }
     }
 }
