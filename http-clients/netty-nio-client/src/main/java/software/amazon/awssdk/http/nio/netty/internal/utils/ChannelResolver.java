@@ -143,7 +143,8 @@ public final class ChannelResolver {
         Class<?> ioEventLoopGroupType;
         Method isIoType;
         try {
-            ioEventLoopGroupType = Class.forName("io.netty.channel.IoEventLoopGroup");
+            ioEventLoopGroupType = Class.forName("io.netty.channel.IoEventLoopGroup", false,
+                                                  ChannelResolver.class.getClassLoader());
             isIoType = ioEventLoopGroupType.getMethod("isIoType", Class.class);
         } catch (ClassNotFoundException | NoSuchMethodException | LinkageError e) {
             return null;
@@ -153,19 +154,23 @@ public final class ChannelResolver {
         }
 
         if (isIoType(eventLoopGroup, isIoType,
-                     loadClassOrNull(() -> Class.forName("io.netty.channel.nio.NioIoHandler")))) {
+                     loadClassOrNull(() -> Class.forName("io.netty.channel.nio.NioIoHandler", false,
+                                                            ChannelResolver.class.getClassLoader())))) {
             return IoTransport.NIO;
         }
         if (isIoType(eventLoopGroup, isIoType,
-                     loadClassOrNull(() -> Class.forName("io.netty.channel.epoll.EpollIoHandler")))) {
+                     loadClassOrNull(() -> Class.forName("io.netty.channel.epoll.EpollIoHandler", false,
+                                                            ChannelResolver.class.getClassLoader())))) {
             return IoTransport.EPOLL;
         }
         if (isIoType(eventLoopGroup, isIoType,
-                     loadClassOrNull(() -> Class.forName("io.netty.channel.kqueue.KQueueIoHandler")))) {
+                     loadClassOrNull(() -> Class.forName("io.netty.channel.kqueue.KQueueIoHandler", false,
+                                                            ChannelResolver.class.getClassLoader())))) {
             return IoTransport.KQUEUE;
         }
         if (isIoType(eventLoopGroup, isIoType,
-                     loadClassOrNull(() -> Class.forName("io.netty.channel.uring.IoUringIoHandler")))) {
+                     loadClassOrNull(() -> Class.forName("io.netty.channel.uring.IoUringIoHandler", false,
+                                                            ChannelResolver.class.getClassLoader())))) {
             return IoTransport.IO_URING;
         }
         return null;
