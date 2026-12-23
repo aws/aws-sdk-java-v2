@@ -2,5 +2,5 @@
     "type": "bugfix",
     "category": "Amazon DynamoDB Enhanced Client",
     "contributor": "",
-    "description": "updateItem now throws IllegalArgumentException for a non-key attribute name or nested map key that contains _NESTED_ATTR_UPDATE_, including after special characters are replaced. Under SCALAR_ONLY, it also throws for a flattened map key that ends with _NESTED_ATTR_UPDATE, and for a nested path that matches a primary key attribute name."
+    "description": "Fixed an issue where updateItem could write a value to a nested attribute path when an attribute name contained the internal `_NESTED_ATTR_UPDATE_` marker. Such names now cause updateItem to throw an IllegalArgumentException."
 }

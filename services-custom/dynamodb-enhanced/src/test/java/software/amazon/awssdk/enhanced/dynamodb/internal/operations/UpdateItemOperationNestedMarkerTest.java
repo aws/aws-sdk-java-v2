@@ -79,6 +79,12 @@ public class UpdateItemOperationNestedMarkerTest {
     }
 
     @Test
+    public void generateRequest_mapsOnlyCallerNameContainsMarker_throwsIllegalArgumentException() {
+        assertRejected("{\"id\":\"user-1\",\"profile_NESTED_ATTR_UPDATE_role\":\"admin\"}", IgnoreNullsMode.MAPS_ONLY,
+                       "profile_NESTED_ATTR_UPDATE_role");
+    }
+
+    @Test
     public void generateRequest_scalarOnlyCallerNameContainsMarker_throwsIllegalArgumentException() {
         assertRejected("{\"id\":\"user-1\",\"profile_NESTED_ATTR_UPDATE_role\":\"admin\"}", IgnoreNullsMode.SCALAR_ONLY,
                        "profile_NESTED_ATTR_UPDATE_role");
