@@ -1,6 +1,0 @@
-{
-    "type": "bugfix",
-    "category": "AWS SDK for Java v2",
-    "contributor": "",
-    "description": "Fixed an issue where a retried API call reported `CredentialsFetchDuration` or `TokenFetchDuration` more than once in its API call metrics, which caused some metric publishers to fail the call. Each retry attempt now reports its own value in its `ApiCallAttempt` metrics."
-}

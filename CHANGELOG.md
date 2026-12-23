@@ -1,4 +1,45 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.7__ __2026-12-23__
+## __AWS Elemental MediaLive__
+  - ### Features
+    - This release adds the AribDynamicAudioTrack setting to AWS Elemental MediaLive audio descriptions, which updates input audio channel selection and AAC settings dynamically based on the audio mode signaled in ARIB STD-B39 VANC.
+
+## __AWS MediaTailor__
+  - ### Features
+    - Add DASH tag processor function
+
+## __AWS Resilience Hub V2__
+  - ### Features
+    - AWS Resilience Hub adds attributed resources to ListDependencies, the busiest resources whose DNS queries are attributed to each dependency, with the number of attributed resources per dependency and per data point.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - An exception thrown by a `MetricPublisher` no longer fails the API call or stops the remaining publishers from receiving the metrics. The SDK logs the first exception from each publisher class at WARN level and later ones at DEBUG level.
+    - Fixed an issue where a retried API call reported `CredentialsFetchDuration` or `TokenFetchDuration` more than once in its API call metrics, which caused some metric publishers to fail the call. Each retry attempt now reports its own value in its `ApiCallAttempt` metrics.
+
+## __Amazon Cognito Identity Provider__
+  - ### Features
+    - This release adds APIs that associate managed login branding and terms with multiple user pool clients and a MessageAction parameter on AdminResetUserPassword that lets administrators suppress the password-reset message so users receive a reset code only when they start password recovery themselves.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Adds new instance types to the InstanceType enum. T9g are burstable general-purpose instances. I9g and I9ge are storage-optimized and X9g and X9gd are memory-optimized. G7, Trn3, and P7 are accelerated computing instances. All are built on the AWS Nitro System.
+
+## __Amazon Lightsail__
+  - ### Features
+    - This release adds the fullSnapshotSizeInBytes field to the GetDiskSnapshot, GetDiskSnapshots, GetInstanceSnapshot, and GetInstanceSnapshots API responses, which reports the full stored size of a snapshot in bytes.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Amazon SageMaker Batch Transform now supports G7 instances, powered by NVIDIA RTX PRO 4500 Blackwell Server Edition GPUs. They deliver highly cost-effective and powerful performance for generative AI inference.
+
+## __AmazonConnectCampaignServiceV2__
+  - ### Features
+    - Amazon Connect Campaigns SDK update for task campaigns
+
 # __2.61.6__ __2026-12-22__
 ## __AWS Account__
   - ### Features
