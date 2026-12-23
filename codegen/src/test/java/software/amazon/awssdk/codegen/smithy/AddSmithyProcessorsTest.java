@@ -56,10 +56,35 @@ class AddSmithyProcessorsTest {
         + "@aws.protocols#awsQueryError(code: \"Throttling\", httpResponseCode: 400)\n"
         + "structure Throttled { message: String }\n";
 
+    private static final String AWS_QUERY_SERVICE_TRAITS =
+        "@aws.protocols#awsQuery\n"
+        + "@xmlNamespace(uri: \"https://demo.amazonaws.com/doc/2024-01-01/\")\n";
+
     private static Model loadModel(String body) {
         return Model.assembler()
                     .discoverModels(Model.class.getClassLoader())
                     .addUnparsedModel("test.smithy", IDL_HEADER + body)
+                    .assemble()
+                    .unwrap();
+    }
+
+    private static Model loadAwsJson10Model(String serviceTraits, String errorTraits) {
+        return Model.assembler()
+                    .discoverModels(Model.class.getClassLoader())
+                    .addUnparsedModel("json.smithy",
+                        "$version: \"2.0\"\nnamespace demo\n\n"
+                        + "use aws.api#service\n"
+                        + "use aws.auth#sigv4\n"
+                        + "use aws.protocols#awsJson1_0\n"
+                        + "@service(sdkId: \"Demo\", arnNamespace: \"demo\")\n"
+                        + "@awsJson1_0\n"
+                        + "@sigv4(name: \"demo\")\n"
+                        + serviceTraits
+                        + "service DemoService { version: \"2024-01-01\", operations: [Op] }\n"
+                        + "operation Op { input: Unit, output: Unit, errors: [Throttled] }\n"
+                        + "@error(\"client\")\n"
+                        + errorTraits
+                        + "structure Throttled { message: String }\n")
                     .assemble()
                     .unwrap();
     }
@@ -240,6 +265,46 @@ class AddSmithyProcessorsTest {
         Map<String, ShapeModel> shapes = runProcessorChain(model, "query");
 
         assertThat(shapes.get("ThrottledException").getErrorCode()).isEqualTo("Throttling");
+    }
+
+    @Test
+    void awsQueryErrorCode_isQueryCompatibleErrorCode_forAwsQueryCompatibleServiceListingAwsQuery() {
+        Model model = loadAwsJson10Model("@aws.protocols#awsQueryCompatible\n" + AWS_QUERY_SERVICE_TRAITS,
+                                         "@aws.protocols#awsQueryError(code: \"Throttling\", httpResponseCode: 400)\n");
+
+        Map<String, ShapeModel> shapes = runProcessorChain(model, "json");
+
+        assertThat(shapes.get("ThrottledException").getQueryCompatibleErrorCode()).isEqualTo("Throttling");
+        assertThat(shapes.get("ThrottledException").getErrorCode()).isEqualTo("Throttled");
+    }
+
+    @Test
+    void awsQueryErrorCode_isNotQueryCompatibleErrorCode_whenServiceIsNotAwsQueryCompatible() {
+        Model model = loadAwsJson10Model(AWS_QUERY_SERVICE_TRAITS,
+                                         "@aws.protocols#awsQueryError(code: \"Throttling\", httpResponseCode: 400)\n");
+
+        Map<String, ShapeModel> shapes = runProcessorChain(model, "json");
+
+        assertThat(shapes.get("ThrottledException").getQueryCompatibleErrorCode()).isNull();
+    }
+
+    @Test
+    void awsQueryErrorCode_isNotQueryCompatibleErrorCode_whenServiceDoesNotListQueryProtocol() {
+        Model model = loadAwsJson10Model("@aws.protocols#awsQueryCompatible\n",
+                                         "@aws.protocols#awsQueryError(code: \"Throttling\", httpResponseCode: 400)\n");
+
+        Map<String, ShapeModel> shapes = runProcessorChain(model, "json");
+
+        assertThat(shapes.get("ThrottledException").getQueryCompatibleErrorCode()).isNull();
+    }
+
+    @Test
+    void queryCompatibleErrorCode_isNull_whenErrorHasNoAwsQueryError() {
+        Model model = loadAwsJson10Model("@aws.protocols#awsQueryCompatible\n" + AWS_QUERY_SERVICE_TRAITS, "");
+
+        Map<String, ShapeModel> shapes = runProcessorChain(model, "json");
+
+        assertThat(shapes.get("ThrottledException").getQueryCompatibleErrorCode()).isNull();
     }
 
     @Test
