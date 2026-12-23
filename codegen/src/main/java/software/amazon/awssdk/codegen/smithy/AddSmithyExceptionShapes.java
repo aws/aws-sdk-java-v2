@@ -126,10 +126,12 @@ final class AddSmithyExceptionShapes extends AddSmithyShapes implements Intermed
 
     /**
      * An awsQueryCompatible service sends the {@link AwsQueryErrorTrait} code in the x-amzn-query-error response
-     * header, so return it even for protocols that ignore it in {@link #resolveErrorCode(StructureShape)}.
+     * header, so return it even for protocols that ignore it in {@link #resolveErrorCode(StructureShape)}. As there,
+     * require {@link #serviceListsQueryProtocol()}: C2J reads the code from its model, which has it only for those
+     * services.
      */
     private String queryCompatibleErrorCode(StructureShape errorShape) {
-        if (!getService().hasTrait(AwsQueryCompatibleTrait.class)) {
+        if (!getService().hasTrait(AwsQueryCompatibleTrait.class) || !serviceListsQueryProtocol()) {
             return null;
         }
         return errorShape.getTrait(AwsQueryErrorTrait.class)
