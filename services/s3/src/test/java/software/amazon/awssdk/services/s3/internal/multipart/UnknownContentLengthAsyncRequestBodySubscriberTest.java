@@ -26,17 +26,22 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.reactivestreams.Subscription;
 import software.amazon.awssdk.core.async.CloseableAsyncRequestBody;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.internal.multipart.utils.ControlledSubscription;
 import software.amazon.awssdk.services.s3.internal.multipart.utils.ManagedUploadPart;
+import software.amazon.awssdk.services.s3.internal.multipart.utils.RequestDeliveringSubscription;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
@@ -178,9 +183,7 @@ public class UnknownContentLengthAsyncRequestBodySubscriberTest {
         UnknownContentLengthAsyncRequestBodySubscriber subscriber = createSubscriber(maxInFlight);
 
         stubSuccessfulCreateMultipartCall();
-        when(genericMultipartHelper.determinePartCount(anyLong(), anyLong()))
-            .thenAnswer(invocation -> (int) Math.ceil(invocation.getArgument(0, Long.class)
-                                                      / (double) invocation.getArgument(1, Long.class)));
+        stubDeterminePartCount();
         ManagedUploadPart recorder = new ManagedUploadPart();
         when(multipartUploadHelper.sendIndividualUploadPartRequest(any(), any(), any(), any(), any()))
             .thenAnswer(recorder);
@@ -221,6 +224,60 @@ public class UnknownContentLengthAsyncRequestBodySubscriberTest {
         verify(multipartUploadHelper, never()).failRequestsElegantly(any(), any(), any(), any(), any());
     }
 
+    /**
+     * Regression test for a dropped last part: the first request(), made in onSubscribe, overlapped the request() made by
+     * the thread that completes CreateMultipartUpload, so the publisher signalled onComplete before handing over part 3.
+     */
+    @Test
+    @Timeout(10)
+    void onSubscribe_whenCreateMultipartUploadCompletesDuringFirstRequest_shouldUploadEveryPart() throws InterruptedException {
+        int numParts = 3;
+        UnknownContentLengthAsyncRequestBodySubscriber subscriber = createSubscriber(50);
+        CompletableFuture<CreateMultipartUploadResponse> createMultipartUploadFuture = new CompletableFuture<>();
+        when(multipartUploadHelper.createMultipartUpload(any())).thenReturn(createMultipartUploadFuture);
+        stubDeterminePartCount();
+        ManagedUploadPart recorder = new ManagedUploadPart();
+        when(multipartUploadHelper.sendIndividualUploadPartRequest(any(), any(), any(), any(), any()))
+            .thenAnswer(recorder);
+
+        RequestDeliveringSubscription subscription = new RequestDeliveringSubscription(
+            subscriber, Arrays.asList(createMockAsyncRequestBody(PART_SIZE), createMockAsyncRequestBody(PART_SIZE),
+                                      createMockAsyncRequestBody(PART_SIZE)));
+        Thread responseThread = new Thread(() -> createMultipartUploadFuture.complete(
+            CreateMultipartUploadResponse.builder().uploadId(UPLOAD_ID).build()));
+        CountDownLatch part3Counted = new CountDownLatch(1);
+        CountDownLatch firstRequestReturned = new CountDownLatch(1);
+
+        // Part 1's onNext has returned inside the first request(): it took part 2, which sent CreateMultipartUpload.
+        // The response arrives before that first request() returns.
+        subscription.afterPartDelivered(1, () -> {
+            responseThread.start();
+            RequestDeliveringSubscription.awaitLatchOrBlocked(part3Counted, responseThread);
+        });
+        // The response thread counts part 3, then hands it over only after the first request() has returned.
+        subscription.afterPartCounted(3, () -> {
+            if (Thread.currentThread() == responseThread) {
+                part3Counted.countDown();
+                RequestDeliveringSubscription.await(firstRequestReturned);
+            }
+        });
+
+        subscriber.onSubscribe(subscription);
+        firstRequestReturned.countDown();
+        responseThread.join();
+
+        for (int partNumber = 1; partNumber <= numParts; partNumber++) {
+            recorder.completePart(partNumber);
+        }
+
+        ArgumentCaptor<CompletedPart[]> partsCaptor = ArgumentCaptor.forClass(CompletedPart[].class);
+        verify(genericMultipartHelper).completeMultipartUpload(eq(putObjectRequest), eq(UPLOAD_ID), partsCaptor.capture(),
+                                                               eq(numParts * PART_SIZE));
+        assertThat(partsCaptor.getValue()).hasSize(numParts).doesNotContainNull();
+        verify(multipartUploadHelper, never()).failRequestsElegantly(any(), any(), any(), any(), any());
+        assertThat(subscription.hadOverlappingCalls()).isFalse();
+    }
+
     private UnknownContentLengthAsyncRequestBodySubscriber createSubscriber(int maxInFlightParts) {
         return new UnknownContentLengthAsyncRequestBodySubscriber(
                 PART_SIZE, putObjectRequest, returnFuture,
@@ -233,6 +290,12 @@ public class UnknownContentLengthAsyncRequestBodySubscriberTest {
                         software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse.builder()
                                 .uploadId(UPLOAD_ID)
                                 .build()));
+    }
+
+    private void stubDeterminePartCount() {
+        when(genericMultipartHelper.determinePartCount(anyLong(), anyLong()))
+            .thenAnswer(invocation -> (int) Math.ceil(invocation.getArgument(0, Long.class)
+                                                      / (double) invocation.getArgument(1, Long.class)));
     }
 
     private CloseableAsyncRequestBody createMockAsyncRequestBody(long contentLength) {
