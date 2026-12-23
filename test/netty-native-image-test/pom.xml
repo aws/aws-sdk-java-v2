@@ -111,6 +111,7 @@
         <profile>
             <id>netty41</id>
             <properties>
+                <test.netty.version>${netty41.version}</test.netty.version>
                 <test.image.name>netty-native-image-test-netty41</test.image.name>
                 <test.main.class>software.amazon.awssdk.nettynativeimagetest.Netty41NativeImageMain</test.main.class>
                 <test.source.dir>src/netty41/java</test.source.dir>
@@ -176,7 +177,6 @@
         <profile>
             <id>netty42</id>
             <properties>
-                <test.netty.version>4.2.21.Final</test.netty.version>
                 <test.image.name>netty-native-image-test-netty42</test.image.name>
                 <test.main.class>software.amazon.awssdk.nettynativeimagetest.Netty42NativeImageMain</test.main.class>
                 <test.source.dir>src/netty42/java</test.source.dir>

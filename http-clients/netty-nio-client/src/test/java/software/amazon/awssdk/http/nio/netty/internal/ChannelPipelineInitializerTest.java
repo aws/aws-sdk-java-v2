@@ -31,6 +31,7 @@ import io.netty.handler.ssl.ApplicationProtocolNegotiationHandler;
 import io.netty.handler.ssl.SslHandler;
 import io.netty.handler.ssl.SslHandshakeCompletionEvent;
 import io.netty.handler.ssl.SslProvider;
+import io.netty.util.concurrent.ImmediateEventExecutor;
 import java.net.URI;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
@@ -83,6 +84,7 @@ public class ChannelPipelineInitializerTest {
     private void simulateServerAlpnSuccess(Channel channel, String protocol) throws Exception {
         SslHandler mockSslHandler = mock(SslHandler.class);
         when(mockSslHandler.applicationProtocol()).thenReturn(protocol);
+        when(mockSslHandler.handshakeFuture()).thenReturn(ImmediateEventExecutor.INSTANCE.newSucceededFuture(channel));
         channel.pipeline().replace(SslHandler.class, "MockSslHandler", mockSslHandler);
 
         assertNotNull(channel.pipeline().get(ApplicationProtocolNegotiationHandler.class));
@@ -94,6 +96,7 @@ public class ChannelPipelineInitializerTest {
     private void simulateServerAlpnUnsupported(Channel channel) throws Exception {
         SslHandler mockSslHandler = mock(SslHandler.class);
         when(mockSslHandler.applicationProtocol()).thenReturn(null);
+        when(mockSslHandler.handshakeFuture()).thenReturn(ImmediateEventExecutor.INSTANCE.newSucceededFuture(channel));
         channel.pipeline().replace(SslHandler.class, "MockSslHandler", mockSslHandler);
 
         assertNotNull(channel.pipeline().get(ApplicationProtocolNegotiationHandler.class));
