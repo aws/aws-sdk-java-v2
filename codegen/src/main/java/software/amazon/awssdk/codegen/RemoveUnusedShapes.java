@@ -26,6 +26,7 @@ import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.OperationModel;
 import software.amazon.awssdk.codegen.model.intermediate.ReturnTypeModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
+import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.model.intermediate.VariableModel;
 
 /**
@@ -94,6 +95,9 @@ public final class RemoveUnusedShapes {
 
             if (members != null) {
                 for (MemberModel member : members) {
+                    if (shape.isEventStream()) {
+                        addShapeAndMembers(exceptionShapeName(member.getC2jShape(), in), in, out);
+                    }
                     List<String> memberShapes = resolveMemberShapes(member);
                     if (memberShapes == null) {
                         continue;
@@ -104,6 +108,20 @@ public final class RemoveUnusedShapes {
                 }
             }
         }
+    }
+
+    /**
+     * Returns the key of the exception shape whose model name is {@code errorName}, or null if there is none. Exception
+     * shapes are keyed by class name, such as {@code ErrorEventException} for {@code ErrorEvent}.
+     */
+    private static String exceptionShapeName(String errorName, Map<String, ShapeModel> in) {
+        return in.entrySet()
+                 .stream()
+                 .filter(e -> e.getValue().getShapeType() == ShapeType.Exception
+                              && e.getValue().getC2jName().equals(errorName))
+                 .map(Map.Entry::getKey)
+                 .findFirst()
+                 .orElse(null);
     }
 
     /**
