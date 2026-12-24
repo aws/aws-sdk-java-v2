@@ -288,6 +288,9 @@ public final class StaticTableSchema<T> extends WrappedTableSchema<T, StaticImmu
         public StaticTableSchema<T> build(ExecutionContext context) {
             StaticTableSchema staticTableSchema = new StaticTableSchema<>(this);
             if (context == ExecutionContext.ROOT) {
+                // TTL baseField name/type checks are not run here so a flattened child built with public build()
+                // can reference a parent attribute. BeanTableSchema / ImmutableTableSchema ROOT builds and
+                // TimeToLiveConfiguration.validateForMappedTable validate the final mapped schema.
                 IndexValidator.validateAllIndices(staticTableSchema.tableMetadata().indices());
             }
             return staticTableSchema;

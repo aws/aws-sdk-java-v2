@@ -33,6 +33,8 @@ import software.amazon.awssdk.enhanced.dynamodb.AttributeValueType;
 import software.amazon.awssdk.enhanced.dynamodb.IndexMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.KeyAttributeMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.TableMetadata;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveAttributeMetadata;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.StaticIndexMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.StaticKeyAttributeMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.model.DistanceFunction;
@@ -295,6 +297,15 @@ public final class StaticTableMetadata implements TableMetadata {
          */
         public Builder addCustomMetadataObject(String key, Object object) {
             if (customMetadata.containsKey(key)) {
+                Object existing = customMetadata.get(key);
+                if (TimeToLiveAttributeMetadata.CUSTOM_METADATA_KEY.equals(key)
+                    && existing instanceof TimeToLiveAttributeMetadata
+                    && object instanceof TimeToLiveAttributeMetadata) {
+                    throw new IllegalArgumentException(
+                        TimeToLiveConfiguration.duplicateTtlAttributesMessage(
+                            ((TimeToLiveAttributeMetadata) existing).attributeName(),
+                            ((TimeToLiveAttributeMetadata) object).attributeName()));
+                }
                 throw new IllegalArgumentException("Attempt to set a custom metadata object that has already been set. "
                                                    + "Custom metadata object key: " + key);
             }

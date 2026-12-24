@@ -42,6 +42,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DefaultAttributeConverterProvide
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.internal.converter.ConverterProviderResolver;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.mapper.ResolvedImmutableAttribute;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
@@ -202,6 +203,12 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
         this.attributeConverterProvider =
                 ConverterProviderResolver.resolveProviders(builder.attributeConverterProviders);
 
+        // Reject TTL on nested document attributes (not flatten). Flattened schemas merge into this tableMetadata.
+        if (builder.attributes != null) {
+            builder.attributes.forEach(
+                attribute -> TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentType(attribute.type()));
+        }
+
         // Resolve declared attributes and find converters for them
         Stream<ResolvedImmutableAttribute<T, B>> attributesStream = builder.attributes == null ?
             Stream.empty() : builder.attributes.stream().map(a -> a.resolve(this.attributeConverterProvider));
@@ -224,7 +231,7 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
                 mutableAttributeMappers.add(resolvedAttribute);
                 mutableIndexedMappers.put(attributeName, resolvedAttribute);
 
-                // Merge in metadata associated with attribute
+                // Merge in metadata associated with attribute (duplicate TTL fails in addCustomMetadataObject)
                 tableMetadataBuilder.mergeWith(resolvedAttribute.tableMetadata());
             }
         );
@@ -268,6 +275,9 @@ public final class StaticImmutableTableSchema<T, B> implements TableSchema<T> {
         this.buildItemFunction = builder.buildItemFunction;
         this.tableMetadata = tableMetadataBuilder.build();
         this.itemType = builder.itemType;
+        // baseField name/type checks run in TimeToLiveConfiguration.validateForMappedTable (and on annotated
+        // ImmutableTableSchema ROOT builds) so a flattened TTL can reference a parent attribute.
+        TimeToLiveConfiguration.validateNoWriteIfNotExistsOnTtlAttribute(this.tableMetadata);
     }
 
     /**
