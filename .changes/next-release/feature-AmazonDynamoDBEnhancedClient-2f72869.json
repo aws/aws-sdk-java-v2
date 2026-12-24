@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Amazon DynamoDB Enhanced Client",
+    "contributor": "",
+    "description": "Add opt-in useVersionOnDelete optimistic locking for deleteItem(T) and transactional addDeleteItem(table, item). Requires this SDK version at runtime; older runtimes ignore the flag."
+}

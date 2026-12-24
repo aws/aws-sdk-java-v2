@@ -16,6 +16,8 @@
 package software.amazon.awssdk.enhanced.dynamodb.model;
 
 import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUtils.getItemsFromSupplier;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.conditionallyApplyOptimisticLocking;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.isOptimisticLockingOnDeleteEnabled;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -246,6 +248,11 @@ public final class TransactWriteItemsEnhancedRequest {
          * the delete action, see the low-level operation description in for instance
          * {@link DynamoDbTable#deleteItem(DeleteItemEnhancedRequest)} and how to construct the low-level request in
          * {@link TransactDeleteItemEnhancedRequest}.
+         * <p>
+         * For optimistic locking support, use
+         * {@link TransactDeleteItemEnhancedRequest.Builder#optimisticLocking(
+         * software.amazon.awssdk.services.dynamodb.model.AttributeValue, String)}
+         * to create a request with version checking conditions before adding it to the transaction.
          *
          * @param mappedTableResource the table where the key is located
          * @param request             A {@link TransactDeleteItemEnhancedRequest}
@@ -272,17 +279,34 @@ public final class TransactWriteItemsEnhancedRequest {
         }
 
         /**
-         * Adds a primary lookup key for the item to delete, and it's associated table, to the transaction. For more information
-         * on the delete action, see the low-level operation description in for instance
-         * {@link DynamoDbTable#deleteItem(DeleteItemEnhancedRequest)}.
+         * Adds the supplied item and its associated table to the transaction for deletion.
+         * <p>
+         * Unlike {@link #addDeleteItem(MappedTableResource, Key)}, this variant allows you to provide the full modeled item
+         * instead of only its primary key.
+         * <p>
+         * <b>Optimistic locking:</b> If the table schema sets {@code useVersionOnDelete} to {@code true}, a version condition
+         * is applied from {@code keyItem} the same way as {@link DynamoDbTable#deleteItem(Object)}. A null version attribute
+         * then fails with {@link IllegalStateException}. If the item is missing or its version does not match, executing the
+         * transaction throws {@link software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException} with
+         * cancellation reason {@code ConditionalCheckFailed} for this delete. When the flag is unset or {@code false}, this
+         * method delegates to {@link #addDeleteItem(MappedTableResource, Key)} so the delete stays unconditional on the legacy
+         * key-only path. For explicit version-checked key deletes, build a {@link TransactDeleteItemEnhancedRequest} with
+         * {@code optimisticLocking}.
          *
-         * @param mappedTableResource the table where the key is located
-         * @param keyItem             an item that will have its key fields used to match a record to retrieve from the database
-         * @param <T>                 the type of modelled objects in the table
+         * @param mappedTableResource the table where the item is located
+         * @param keyItem             the modeled item to be deleted as part of the transaction
+         * @param <T>                 the type of modeled objects in the table
          * @return a builder of this type
          */
         public <T> Builder addDeleteItem(MappedTableResource<T> mappedTableResource, T keyItem) {
-            return addDeleteItem(mappedTableResource, mappedTableResource.keyFrom(keyItem));
+            if (!isOptimisticLockingOnDeleteEnabled(mappedTableResource.tableSchema())) {
+                return addDeleteItem(mappedTableResource, mappedTableResource.keyFrom(keyItem));
+            }
+            TransactDeleteItemEnhancedRequest.Builder requestBuilder =
+                TransactDeleteItemEnhancedRequest.builder().key(mappedTableResource.keyFrom(keyItem));
+            TransactDeleteItemEnhancedRequest request =
+                conditionallyApplyOptimisticLocking(requestBuilder, keyItem, mappedTableResource.tableSchema());
+            return addDeleteItem(mappedTableResource, request);
         }
 
         /**
