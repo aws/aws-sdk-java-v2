@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon DynamoDB Enhanced Client",
+    "contributor": "",
+    "description": "Fix immutable schema introspection so getters like `get__encryption_keyId()` match fluent builders like `__encryption_keyId(...)`. Use `@DynamoDbAttribute` to pin the stored name when needed."
+}

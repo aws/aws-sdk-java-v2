@@ -16,6 +16,7 @@
 package software.amazon.awssdk.enhanced.dynamodb.internal.immutable;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.beans.Transient;
 import org.junit.Rule;
@@ -613,6 +614,593 @@ public class ImmutableIntrospectorTest {
             assertThat(p.getter().getReturnType()).isSameAs(boolean.class);
             assertThat(p.setter().getParameterCount()).isEqualTo(1);
             assertThat(p.setter().getParameterTypes()[0]).isSameAs(boolean.class);
+        });
+    }
+
+    /**
+     * Handwritten equivalent of Lombok {@code @Value}/{@code @Builder} for field {@code __encryption_keyId}
+     * (issue #5589): getter {@code get__encryption_keyId()} and fluent builder {@code __encryption_keyId(...)}.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithLeadingUnderscoreGetter.Builder.class)
+    private static final class ImmutableWithLeadingUnderscoreGetter {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get__encryption_keyId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder __encryption_keyId(String encryptionKeyId) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithLeadingUnderscoreGetter build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithLeadingUnderscoreGetter_matchesFluentBuilder() {
+        ImmutableInfo<ImmutableWithLeadingUnderscoreGetter> immutableInfo =
+            ImmutableIntrospector.getImmutableInfo(ImmutableWithLeadingUnderscoreGetter.class);
+
+        assertThat(immutableInfo.propertyDescriptors()).hasSize(2);
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("id");
+            assertThat(p.getter().getName()).isEqualTo("getId");
+            assertThat(p.setter().getName()).isEqualTo("id");
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("__encryption_keyId");
+            assertThat(p.getter().getName()).isEqualTo("get__encryption_keyId");
+            assertThat(p.setter().getName()).isEqualTo("__encryption_keyId");
+        });
+    }
+
+    /**
+     * Handwritten method-name support for {@code $} (not Lombok-generated): {@code get$encryptionKey()} paired
+     * with fluent builder {@code $encryptionKey(...)}.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithDollarGetter.Builder.class)
+    private static final class ImmutableWithDollarGetter {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get$encryptionKey() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder $encryptionKey(String encryptionKey) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithDollarGetter build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithDollarGetter_matchesFluentBuilder() {
+        ImmutableInfo<ImmutableWithDollarGetter> immutableInfo =
+            ImmutableIntrospector.getImmutableInfo(ImmutableWithDollarGetter.class);
+
+        assertThat(immutableInfo.propertyDescriptors()).hasSize(2);
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("id");
+            assertThat(p.getter().getName()).isEqualTo("getId");
+            assertThat(p.setter().getName()).isEqualTo("id");
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("$encryptionKey");
+            assertThat(p.getter().getName()).isEqualTo("get$encryptionKey");
+            assertThat(p.setter().getName()).isEqualTo("$encryptionKey");
+        });
+    }
+
+    /**
+     * Legacy underscore pairing: builder method uses the getter's original name
+     * {@code get__encryption_keyId(...)} so the property remains {@code get__encryption_keyId}.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithLegacyUnderscoreBuilder.Builder.class)
+    private static final class ImmutableWithLegacyUnderscoreBuilder {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get__encryption_keyId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get__encryption_keyId(String encryptionKeyId) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithLegacyUnderscoreBuilder build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithLegacyUnderscoreBuilder_usesOriginalGetterNameAsProperty() {
+        ImmutableInfo<ImmutableWithLegacyUnderscoreBuilder> immutableInfo =
+            ImmutableIntrospector.getImmutableInfo(ImmutableWithLegacyUnderscoreBuilder.class);
+
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("get__encryption_keyId");
+            assertThat(p.getter().getName()).isEqualTo("get__encryption_keyId");
+            assertThat(p.setter().getName()).isEqualTo("get__encryption_keyId");
+        });
+    }
+
+    /**
+     * Legacy handwritten {@code $} pairing: builder method {@code get$encryptionKey(...)} keeps property
+     * {@code get$encryptionKey}.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithLegacyDollarBuilder.Builder.class)
+    private static final class ImmutableWithLegacyDollarBuilder {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get$encryptionKey() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get$encryptionKey(String encryptionKey) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithLegacyDollarBuilder build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithLegacyDollarBuilder_usesOriginalGetterNameAsProperty() {
+        ImmutableInfo<ImmutableWithLegacyDollarBuilder> immutableInfo =
+            ImmutableIntrospector.getImmutableInfo(ImmutableWithLegacyDollarBuilder.class);
+
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("get$encryptionKey");
+            assertThat(p.getter().getName()).isEqualTo("get$encryptionKey");
+            assertThat(p.setter().getName()).isEqualTo("get$encryptionKey");
+        });
+    }
+
+    /**
+     * Both legacy {@code get__encryption_keyId(...)} and normalized {@code __encryption_keyId(...)} builders
+     * exist for one getter. Raw getter name is preferred; the unused fluent builder remains unmatched and fails
+     * validation.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithAmbiguousUnderscoreBuilders.Builder.class)
+    private static final class ImmutableWithAmbiguousUnderscoreBuilders {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get__encryption_keyId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder __encryption_keyId(String encryptionKeyId) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get__encryption_keyId(String encryptionKeyId) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithAmbiguousUnderscoreBuilders build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithAmbiguousUnderscoreBuilders_prefersRawGetterNameAndRejectsLeftoverNormalized() {
+        // Leftover must be the fluent builder __encryption_keyId(...), not get__encryption_keyId(...).
+        // A plain "__encryption_keyId" substring check is too weak: it also matches get__encryption_keyId.
+        assertThatThrownBy(() -> ImmutableIntrospector.getImmutableInfo(ImmutableWithAmbiguousUnderscoreBuilders.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .satisfies(ex -> assertThat(ex.getMessage())
+                .contains("matching getter")
+                // Method#toString uses DeclaringClass.__encryption_keyId(...); reject get__encryption_keyId leftover.
+                .contains(".__encryption_keyId(")
+                .doesNotContain("get__encryption_keyId"));
+    }
+
+    /**
+     * Master-compatible colliding pairs in both getter declaration orders and across a few name shapes. Raw-name
+     * preference must keep attributes {@code get_X}/{@code _X} (and {@code get$X}/{@code $X}) on any JVM
+     * {@code Class#getMethods()} order; a single order can hide a normalized-first regression.
+     */
+    @DynamoDbImmutable(builder = ImmutableCollidingGetAThenUnderscoreA.Builder.class)
+    private static final class ImmutableCollidingGetAThenUnderscoreA {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get_a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String _a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get_a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder _a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableCollidingGetAThenUnderscoreA build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableCollidingUnderscoreAThenGetA.Builder.class)
+    private static final class ImmutableCollidingUnderscoreAThenGetA {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String _a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get_a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder _a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get_a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableCollidingUnderscoreAThenGetA build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableCollidingGetBThenUnderscoreB.Builder.class)
+    private static final class ImmutableCollidingGetBThenUnderscoreB {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get_b() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String _b() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get_b(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder _b(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableCollidingGetBThenUnderscoreB build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableCollidingUnderscoreBThenGetB.Builder.class)
+    private static final class ImmutableCollidingUnderscoreBThenGetB {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String _b() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get_b() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder _b(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get_b(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableCollidingUnderscoreBThenGetB build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableCollidingGetDollarXThenDollarX.Builder.class)
+    private static final class ImmutableCollidingGetDollarXThenDollarX {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get$x() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String $x() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get$x(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder $x(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableCollidingGetDollarXThenDollarX build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ImmutableCollidingDollarXThenGetDollarX.Builder.class)
+    private static final class ImmutableCollidingDollarXThenGetDollarX {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String $x() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get$x() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder $x(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder get$x(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableCollidingDollarXThenGetDollarX build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithCollidingUnderscoreGetters_keepsMasterCompatibleAttributeNames() {
+        assertCollidingPairKeepsMasterCompatibleNames(ImmutableCollidingGetAThenUnderscoreA.class, "get_a", "_a");
+        assertCollidingPairKeepsMasterCompatibleNames(ImmutableCollidingUnderscoreAThenGetA.class, "get_a", "_a");
+        assertCollidingPairKeepsMasterCompatibleNames(ImmutableCollidingGetBThenUnderscoreB.class, "get_b", "_b");
+        assertCollidingPairKeepsMasterCompatibleNames(ImmutableCollidingUnderscoreBThenGetB.class, "get_b", "_b");
+        assertCollidingPairKeepsMasterCompatibleNames(ImmutableCollidingGetDollarXThenDollarX.class, "get$x", "$x");
+        assertCollidingPairKeepsMasterCompatibleNames(ImmutableCollidingDollarXThenGetDollarX.class, "get$x", "$x");
+    }
+
+    private static void assertCollidingPairKeepsMasterCompatibleNames(Class<?> immutableClass,
+                                                                      String getPrefixedName,
+                                                                      String bareName) {
+        ImmutableInfo<?> immutableInfo = ImmutableIntrospector.getImmutableInfo(immutableClass);
+
+        assertThat(immutableInfo.propertyDescriptors()).hasSize(3);
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("id");
+            assertThat(p.getter().getName()).isEqualTo("getId");
+            assertThat(p.setter().getName()).isEqualTo("id");
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo(getPrefixedName);
+            assertThat(p.getter().getName()).isEqualTo(getPrefixedName);
+            assertThat(p.setter().getName()).isEqualTo(getPrefixedName);
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo(bareName);
+            assertThat(p.getter().getName()).isEqualTo(bareName);
+            assertThat(p.setter().getName()).isEqualTo(bareName);
+        });
+    }
+
+    /**
+     * Out of scope for #5589: {@code is_} boolean getters are not stripped to fluent {@code _flag} builder names.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithIsUnderscoreFlag.Builder.class)
+    private static final class ImmutableWithIsUnderscoreFlag {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public boolean is_flag() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder _flag(boolean flag) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithIsUnderscoreFlag build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithIsUnderscoreFlag_doesNotMatchFluentBuilder_outOfScope() {
+        exception.expect(IllegalArgumentException.class);
+        exception.expectMessage("is_flag");
+        exception.expectMessage("matching setter");
+        ImmutableIntrospector.getImmutableInfo(ImmutableWithIsUnderscoreFlag.class);
+    }
+
+    /**
+     * Out of scope for #5589: {@code set_} builders are not normalized to match {@code get_a()} → {@code _a}.
+     */
+    @DynamoDbImmutable(builder = ImmutableWithGetAAndSetA.Builder.class)
+    private static final class ImmutableWithGetAAndSetA {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String get_a() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder set_a(String value) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithGetAAndSetA build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithGetAAndSetA_doesNotMatchSetPrefixedBuilder_outOfScope() {
+        exception.expect(IllegalArgumentException.class);
+        exception.expectMessage("get_a");
+        exception.expectMessage("matching setter");
+        ImmutableIntrospector.getImmutableInfo(ImmutableWithGetAAndSetA.class);
+    }
+
+    @DynamoDbImmutable(builder = ImmutableWithUrlAndLowercaseGetter.Builder.class)
+    private static final class ImmutableWithUrlAndLowercaseGetter {
+        public String getId() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String getURL() {
+            throw new UnsupportedOperationException();
+        }
+
+        public String getfoo() {
+            throw new UnsupportedOperationException();
+        }
+
+        public static final class Builder {
+            public Builder id(String id) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder uRL(String url) {
+                throw new UnsupportedOperationException();
+            }
+
+            public Builder getfoo(String foo) {
+                throw new UnsupportedOperationException();
+            }
+
+            public ImmutableWithUrlAndLowercaseGetter build() {
+                throw new UnsupportedOperationException();
+            }
+        }
+    }
+
+    @Test
+    public void immutableWithUrlAndLowercaseGetter_preservesExistingNormalization() {
+        ImmutableInfo<ImmutableWithUrlAndLowercaseGetter> immutableInfo =
+            ImmutableIntrospector.getImmutableInfo(ImmutableWithUrlAndLowercaseGetter.class);
+
+        assertThat(immutableInfo.propertyDescriptors()).hasSize(3);
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("id");
+            assertThat(p.getter().getName()).isEqualTo("getId");
+            assertThat(p.setter().getName()).isEqualTo("id");
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("uRL");
+            assertThat(p.getter().getName()).isEqualTo("getURL");
+            assertThat(p.setter().getName()).isEqualTo("uRL");
+        });
+        assertThat(immutableInfo.propertyDescriptors()).anySatisfy(p -> {
+            assertThat(p.name()).isEqualTo("getfoo");
+            assertThat(p.getter().getName()).isEqualTo("getfoo");
+            assertThat(p.setter().getName()).isEqualTo("getfoo");
         });
     }
 }
