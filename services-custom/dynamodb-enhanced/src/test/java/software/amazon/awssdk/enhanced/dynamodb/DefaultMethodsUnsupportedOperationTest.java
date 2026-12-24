@@ -55,7 +55,7 @@ public class DefaultMethodsUnsupportedOperationTest {
             .stream()
             .flatMap(this::createTestsForInterface)
             .collect(toList());
-        assertEquals(108, dynamicTestList.size());
+        assertEquals(110, dynamicTestList.size());
         return dynamicTestList.stream();
     }
 

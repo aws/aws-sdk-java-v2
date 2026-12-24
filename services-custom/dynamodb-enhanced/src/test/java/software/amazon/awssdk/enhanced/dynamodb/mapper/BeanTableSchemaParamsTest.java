@@ -1,0 +1,117 @@
+/*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * A copy of the License is located at
+ *
+ *  http://aws.amazon.com/apache2.0
+ *
+ * or in the "license" file accompanying this file. This file is distributed
+ * on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+ * express or implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+
+package software.amazon.awssdk.enhanced.dynamodb.mapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.lang.invoke.MethodHandles;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Checks that an existing custom bean builder still compiles.
+ */
+class BeanTableSchemaParamsTest {
+
+    @Test
+    void attributeNamingStrategy_whenCustomBuilderOmitsIt_throwsUnsupportedOperationException() {
+        BeanTableSchemaParams.Builder<String> builder = new LegacyBeanBuilder<>(String.class);
+
+        assertThatThrownBy(() -> builder.attributeNamingStrategy(name -> name))
+            .isInstanceOf(UnsupportedOperationException.class)
+            .hasMessageContaining("attribute naming strategies");
+    }
+
+    @Test
+    void build_whenCustomBuilderSetsClassAndLookup_returnsThoseValues() {
+        MethodHandles.Lookup lookup = MethodHandles.lookup();
+
+        BeanTableSchemaParams<String> params = new LegacyBeanBuilder<>(String.class)
+            .beanClass(String.class)
+            .lookup(lookup)
+            .build();
+
+        assertThat(params.beanClass()).isEqualTo(String.class);
+        assertThat(params.lookup()).isSameAs(lookup);
+    }
+
+    @Test
+    void attributeNamingStrategy_whenSdkBuilder_storesTheStrategy() {
+        AttributeNamingStrategy strategy = name -> name;
+
+        BeanTableSchemaParams<String> params = BeanTableSchemaParams.builder(String.class)
+                                                                     .attributeNamingStrategy(strategy)
+                                                                     .build();
+
+        assertThat(params.attributeNamingStrategy()).isSameAs(strategy);
+    }
+
+    @Test
+    void attributeNamingStrategy_whenOmitted_staysNull() {
+        BeanTableSchemaParams<String> params = BeanTableSchemaParams.builder(String.class).build();
+
+        assertThat(params.attributeNamingStrategy()).isNull();
+    }
+
+    @Test
+    void toBuilder_whenStrategyIsSet_keepsThatStrategy() {
+        AttributeNamingStrategy strategy = name -> name;
+        BeanTableSchemaParams<String> params = BeanTableSchemaParams.builder(String.class)
+                                                                     .attributeNamingStrategy(strategy)
+                                                                     .build();
+
+        assertThat(params.toBuilder().build().attributeNamingStrategy()).isSameAs(strategy);
+    }
+
+    @Test
+    void attributeNamingStrategy_whenSetToNull_clearsTheStrategy() {
+        AttributeNamingStrategy strategy = name -> name;
+        BeanTableSchemaParams<String> params = BeanTableSchemaParams.builder(String.class)
+                                                                     .attributeNamingStrategy(strategy)
+                                                                     .attributeNamingStrategy(null)
+                                                                     .build();
+
+        assertThat(params.attributeNamingStrategy()).isNull();
+    }
+
+    /**
+     * Implements only the builder methods that existed before attribute naming strategies.
+     */
+    private static final class LegacyBeanBuilder<T> implements BeanTableSchemaParams.Builder<T> {
+        private final BeanTableSchemaParams.Builder<T> delegate;
+
+        private LegacyBeanBuilder(Class<T> beanClass) {
+            this.delegate = BeanTableSchemaParams.builder(beanClass);
+        }
+
+        @Override
+        public BeanTableSchemaParams.Builder<T> beanClass(Class<T> beanClass) {
+            delegate.beanClass(beanClass);
+            return this;
+        }
+
+        @Override
+        public BeanTableSchemaParams.Builder<T> lookup(MethodHandles.Lookup lookup) {
+            delegate.lookup(lookup);
+            return this;
+        }
+
+        @Override
+        public BeanTableSchemaParams<T> build() {
+            return delegate.build();
+        }
+    }
+}
