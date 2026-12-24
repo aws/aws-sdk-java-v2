@@ -2,5 +2,5 @@
     "type": "bugfix",
     "category": "Amazon S3",
     "contributor": "",
-    "description": "Fixed an issue where a multipart `putObject` with a request body of unknown content length could store the object without its last part and still report success, when the body's publisher delivered parts from inside `Subscription.request()`."
+    "description": "Fixed an issue in multipart `putObject` uploads of the Amazon S3 async client where some request bodies of unknown content length were not uploaded in full."
 }
