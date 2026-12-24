@@ -179,7 +179,7 @@ public interface DynamoDbTable<T> extends MappedTableResource<T> {
      *
      * @param request A {@link DeleteItemEnhancedRequest} with key and optional directives for deleting an item from the
      *                table.
-     * @return The item that was persisted in the database before it was deleted.
+     * @return The item that was persisted in the database before it was deleted, or null if no attributes were returned.
      */
     default T deleteItem(DeleteItemEnhancedRequest request) {
         throw new UnsupportedOperationException();
@@ -207,7 +207,7 @@ public interface DynamoDbTable<T> extends MappedTableResource<T> {
      *
      * @param requestConsumer A {@link Consumer} of {@link DeleteItemEnhancedRequest} with key and
      * optional directives for deleting an item from the table.
-     * @return The item that was persisted in the database before it was deleted.
+     * @return The item that was persisted in the database before it was deleted, or null if no attributes were returned.
      */
     default T deleteItem(Consumer<DeleteItemEnhancedRequest.Builder> requestConsumer) {
         throw new UnsupportedOperationException();

@@ -180,6 +180,9 @@ public class DeleteItemOperation<T>
 
     private DeleteItemRequest.Builder addPlainDeleteItemParameters(DeleteItemRequest.Builder requestBuilder,
                                                              DeleteItemEnhancedRequest enhancedRequest) {
+        if (enhancedRequest.returnValuesAsString() != null) {
+            requestBuilder = requestBuilder.returnValues(enhancedRequest.returnValuesAsString());
+        }
         requestBuilder = requestBuilder.returnConsumedCapacity(enhancedRequest.returnConsumedCapacityAsString());
         requestBuilder = requestBuilder.returnItemCollectionMetrics(enhancedRequest.returnItemCollectionMetricsAsString());
         requestBuilder =
