@@ -117,10 +117,10 @@ public class UnknownContentLengthAsyncRequestBodySubscriber implements Subscribe
             return;
         }
         this.subscription = s;
-        s.request(1);
+        request(1);
         returnFuture.whenComplete((r, t) -> {
             if (t != null) {
-                s.cancel();
+                cancelSubscription();
                 if (tryMarkFailing()) {
                     MultipartUploadHelper.cancelingOtherOngoingRequests(futures, t);
                     abortWhenUploadIdKnown();
@@ -157,7 +157,7 @@ public class UnknownContentLengthAsyncRequestBodySubscriber implements Subscribe
                 failUpload(sdkClientException.get());
             }
             discard(asyncRequestBody);
-            subscription.cancel();
+            cancelSubscription();
             return;
         }
 
@@ -165,9 +165,7 @@ public class UnknownContentLengthAsyncRequestBodySubscriber implements Subscribe
             log.trace(() -> "Received first async request body");
             firstRequestBody = asyncRequestBody;
             // If this is the first AsyncRequestBody received, request another one because we don't know if there is more
-            synchronized (subscriptionLock) {
-                subscription.request(1);
-            }
+            request(1);
             return;
         }
 
@@ -184,7 +182,7 @@ public class UnknownContentLengthAsyncRequestBodySubscriber implements Subscribe
                         genericMultipartHelper.handleException(returnFuture, () -> "Failed to initiate multipart upload",
                                                                throwable);
                     }
-                    subscription.cancel();
+                    cancelSubscription();
                     discard(firstRequestBody);
                     discard(asyncRequestBody);
                 } else {
@@ -205,9 +203,7 @@ public class UnknownContentLengthAsyncRequestBodySubscriber implements Subscribe
                     // 2 parts already in flight, request the rest of our max in flight
                     int additionalDemand = maxInFlightParts - 2;
                     if (additionalDemand > 0) {
-                        synchronized (subscriptionLock) {
-                            subscription.request(additionalDemand);
-                        }
+                        request(additionalDemand);
                     }
                 }
             });
@@ -219,6 +215,20 @@ public class UnknownContentLengthAsyncRequestBodySubscriber implements Subscribe
                 }
                 sendUploadPartRequest(uploadId, asyncRequestBody, currentPartNum);
             });
+        }
+    }
+
+    // Every call on the subscription takes subscriptionLock: Reactive Streams rule 2.7 requires them to be serial, and a
+    // publisher may deliver parts, and onComplete, from inside request() on whichever thread calls it.
+    private void request(long n) {
+        synchronized (subscriptionLock) {
+            subscription.request(n);
+        }
+    }
+
+    private void cancelSubscription() {
+        synchronized (subscriptionLock) {
+            subscription.cancel();
         }
     }
 
@@ -256,9 +266,7 @@ public class UnknownContentLengthAsyncRequestBodySubscriber implements Subscribe
             } else {
                 int inFlight = asyncRequestBodyInFlight.decrementAndGet();
                 if (!isDone && inFlight < maxInFlightParts) {
-                    synchronized (subscriptionLock) {
-                        subscription.request(1);
-                    }
+                    request(1);
                 }
                 completeMultipartUploadIfFinish();
             }

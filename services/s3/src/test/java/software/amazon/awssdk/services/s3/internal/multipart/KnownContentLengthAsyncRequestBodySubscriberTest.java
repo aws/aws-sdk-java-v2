@@ -28,12 +28,14 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -42,6 +44,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
 import org.reactivestreams.Subscription;
@@ -51,6 +54,7 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.internal.multipart.utils.ControlledSubscription;
 import software.amazon.awssdk.services.s3.internal.multipart.utils.ManagedUploadPart;
+import software.amazon.awssdk.services.s3.internal.multipart.utils.RequestDeliveringSubscription;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -566,6 +570,66 @@ public class KnownContentLengthAsyncRequestBodySubscriberTest {
                                                               eq(putObjectRequest), eq(contentSize));
         assertThat(partsCaptor.getValue()).hasSize(totalParts).doesNotContainNull();
         verify(multipartUploadHelper, never()).failRequestsElegantly(any(), any(), any(), any(), any());
+    }
+
+    /**
+     * The first request(), made in onSubscribe, must not overlap the request() made by the thread that completes a part,
+     * and every part must be uploaded.
+     */
+    @Test
+    @Timeout(10)
+    void onSubscribe_whenPartCompletesDuringFirstRequest_shouldUploadEveryPart() throws InterruptedException {
+        int maxInFlight = 2;
+        int totalParts = 3;
+        long contentSize = totalParts * PART_SIZE;
+        MpuRequestContext context = MpuRequestContext.builder()
+                .request(Pair.of(putObjectRequest, asyncRequestBody))
+                .contentLength(contentSize)
+                .partSize(PART_SIZE)
+                .uploadId(UPLOAD_ID)
+                .numPartsCompleted(0L)
+                .expectedNumParts(totalParts)
+                .build();
+        ManagedUploadPart recorder = new ManagedUploadPart();
+        when(multipartUploadHelper.sendIndividualUploadPartRequest(eq(UPLOAD_ID), any(), any(), any(), any()))
+                .thenAnswer(recorder);
+        KnownContentLengthAsyncRequestBodySubscriber sub = createSubscriber(context, maxInFlight);
+
+        RequestDeliveringSubscription subscription = new RequestDeliveringSubscription(
+            sub, Arrays.asList(createMockAsyncRequestBody(PART_SIZE), createMockAsyncRequestBody(PART_SIZE),
+                               createMockAsyncRequestBody(PART_SIZE)));
+        Thread responseThread = new Thread(() -> recorder.completePart(1));
+        CountDownLatch part2Counted = new CountDownLatch(1);
+        CountDownLatch firstRequestReturned = new CountDownLatch(1);
+
+        // Part 1 is sent from inside the first request(), and its response arrives before that request() returns.
+        subscription.afterPartDelivered(1, () -> {
+            responseThread.start();
+            RequestDeliveringSubscription.awaitLatchOrBlocked(part2Counted, responseThread);
+        });
+        // Only an overlapping request() lets the response thread count part 2. It then hands part 2 over only
+        // after the first request() has returned.
+        subscription.afterPartCounted(2, () -> {
+            if (Thread.currentThread() == responseThread) {
+                part2Counted.countDown();
+                RequestDeliveringSubscription.await(firstRequestReturned);
+            }
+        });
+
+        sub.onSubscribe(subscription);
+        firstRequestReturned.countDown();
+        responseThread.join();
+
+        for (int partNumber = 2; partNumber <= totalParts; partNumber++) {
+            recorder.completePart(partNumber);
+        }
+
+        ArgumentCaptor<CompletedPart[]> partsCaptor = ArgumentCaptor.forClass(CompletedPart[].class);
+        verify(multipartUploadHelper).completeMultipartUpload(eq(returnFuture), eq(UPLOAD_ID), partsCaptor.capture(),
+                                                              eq(putObjectRequest), eq(contentSize));
+        assertThat(partsCaptor.getValue()).hasSize(totalParts).doesNotContainNull();
+        verify(multipartUploadHelper, never()).failRequestsElegantly(any(), any(), any(), any(), any());
+        assertThat(subscription.hadOverlappingCalls()).isFalse();
     }
 
     private MpuRequestContext createDefaultMpuRequestContext() {

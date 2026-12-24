@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon S3",
+    "contributor": "",
+    "description": "Fixed an issue in multipart `putObject` uploads of the Amazon S3 async client where some request bodies of unknown content length were not uploaded in full."
+}
