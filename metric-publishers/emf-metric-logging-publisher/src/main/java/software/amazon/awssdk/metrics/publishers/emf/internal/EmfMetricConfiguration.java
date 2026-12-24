@@ -18,6 +18,7 @@ package software.amazon.awssdk.metrics.publishers.emf.internal;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -42,6 +43,7 @@ public final class EmfMetricConfiguration {
     private final String namespace;
     private final String logGroupName;
     private final Set<SdkMetric<String>> dimensions;
+    private final List<Set<SdkMetric<String>>> dimensionSets;
     private final Collection<MetricCategory> metricCategories;
     private final MetricLevel metricLevel;
     private final PropertiesFactory propertiesFactory;
@@ -49,7 +51,12 @@ public final class EmfMetricConfiguration {
     private EmfMetricConfiguration(Builder builder) {
         this.namespace = builder.namespace == null ? DEFAULT_NAMESPACE : builder.namespace;
         this.logGroupName = Validate.paramNotNull(resolveLogGroupName(builder), "logGroupName");
-        this.dimensions = builder.dimensions == null ? DEFAULT_DIMENSIONS : new HashSet<>(builder.dimensions);
+        this.dimensionSets = builder.dimensionSets;
+        if (dimensionSets == null) {
+            this.dimensions = builder.dimensions == null ? DEFAULT_DIMENSIONS : new HashSet<>(builder.dimensions);
+        } else {
+            this.dimensions = dimensionSets.stream().flatMap(Collection::stream).collect(Collectors.toSet());
+        }
         this.metricCategories = builder.metricCategories == null ? DEFAULT_CATEGORIES : new HashSet<>(builder.metricCategories);
         this.metricLevel = builder.metricLevel == null ? DEFAULT_METRIC_LEVEL : builder.metricLevel;
         this.propertiesFactory = builder.propertiesFactory == null
@@ -62,6 +69,7 @@ public final class EmfMetricConfiguration {
         private String namespace;
         private String logGroupName;
         private Collection<SdkMetric<String>> dimensions;
+        private List<Set<SdkMetric<String>>> dimensionSets;
         private Collection<MetricCategory> metricCategories;
         private MetricLevel metricLevel;
         private PropertiesFactory propertiesFactory;
@@ -78,6 +86,11 @@ public final class EmfMetricConfiguration {
 
         public Builder dimensions(Collection<SdkMetric<String>> dimensions) {
             this.dimensions = dimensions;
+            return this;
+        }
+
+        public Builder dimensionSets(List<Set<SdkMetric<String>>> dimensionSets) {
+            this.dimensionSets = dimensionSets;
             return this;
         }
 
@@ -111,6 +124,10 @@ public final class EmfMetricConfiguration {
 
     public Collection<SdkMetric<String>> dimensions() {
         return dimensions;
+    }
+
+    public List<Set<SdkMetric<String>>> dimensionSets() {
+        return dimensionSets;
     }
 
     public Collection<MetricCategory> metricCategories() {
