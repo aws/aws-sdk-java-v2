@@ -225,8 +225,8 @@ public class UnknownContentLengthAsyncRequestBodySubscriberTest {
     }
 
     /**
-     * Regression test for a dropped last part: the first request(), made in onSubscribe, overlapped the request() made by
-     * the thread that completes CreateMultipartUpload, so the publisher signalled onComplete before handing over part 3.
+     * The first request(), made in onSubscribe, must not overlap the request() made by the thread that completes
+     * CreateMultipartUpload, and every part must be uploaded.
      */
     @Test
     @Timeout(10)

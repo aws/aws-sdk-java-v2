@@ -573,8 +573,8 @@ public class KnownContentLengthAsyncRequestBodySubscriberTest {
     }
 
     /**
-     * The first request(), made in onSubscribe, must not overlap the request() made by the thread that completes a part.
-     * When they overlapped, the publisher signalled onComplete before handing over its second part, which was discarded.
+     * The first request(), made in onSubscribe, must not overlap the request() made by the thread that completes a part,
+     * and every part must be uploaded.
      */
     @Test
     @Timeout(10)
@@ -607,7 +607,8 @@ public class KnownContentLengthAsyncRequestBodySubscriberTest {
             responseThread.start();
             RequestDeliveringSubscription.awaitLatchOrBlocked(part2Counted, responseThread);
         });
-        // The response thread counts part 2, then hands it over only after the first request() has returned.
+        // Only an overlapping request() lets the response thread count part 2. It then hands part 2 over only
+        // after the first request() has returned.
         subscription.afterPartCounted(2, () -> {
             if (Thread.currentThread() == responseThread) {
                 part2Counted.countDown();
