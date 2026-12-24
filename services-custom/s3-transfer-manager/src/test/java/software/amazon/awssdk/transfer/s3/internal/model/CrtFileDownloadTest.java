@@ -121,6 +121,22 @@ class CrtFileDownloadTest {
     }
 
     @Test
+    void pause_withDownloadResumeTokenForRangePastObjectEnd_recordsRangeLengthAsTotalSize() {
+        DownloadFileRequest rangedRequest = DownloadFileRequest.builder()
+                                                               .getObjectRequest(r -> r.bucket("bucket").key("key")
+                                                                                        .range("bytes=2000-99999"))
+                                                               .destination(file)
+                                                               .build();
+        ResumeToken token = downloadResumeToken(2000, 1500);
+        when(observable.pauseAsync()).thenReturn(CompletableFuture.completedFuture(token));
+
+        ResumableFileDownload resumable = new CrtFileDownload(completionFuture, progress(), observable, () -> rangedRequest,
+                                                              null).pause();
+
+        assertThat(resumable.totalSizeInBytes()).hasValue(OBJECT_SIZE - 2000);
+    }
+
+    @Test
     void pause_pauseReturnsNoToken_fallsBackToFileLengthAndResumedDownloadMetadata() {
         when(observable.pauseAsync()).thenReturn(CompletableFuture.completedFuture(null));
         ResumableFileDownload resumedDownload = resumedDownload();
@@ -234,6 +250,29 @@ class CrtFileDownloadTest {
         assertThat(resumable.s3ObjectEtag()).hasValue(ETAG);
         assertThat(resumable.s3ObjectLastModified()).hasValue(S3_OBJECT_LAST_MODIFIED);
         assertThat(resumable.totalSizeInBytes()).hasValue(OBJECT_SIZE);
+    }
+
+    @Test
+    void pause_completedRangeResume_recordsRequestedRangeLengthAsTotalSize() {
+        DownloadFileRequest rangedRequest = DownloadFileRequest.builder()
+                                                               .getObjectRequest(r -> r.bucket("bucket").key("key")
+                                                                                        .range("bytes=2000-99999"))
+                                                               .destination(file)
+                                                               .build();
+        // The resumed GET fetched only the bytes after the 1000 that the paused download had written.
+        GetObjectResponse response = GetObjectResponse.builder()
+                                                     .eTag(ETAG)
+                                                     .contentRange("bytes 3000-7999/" + OBJECT_SIZE)
+                                                     .contentLength(5000L)
+                                                     .build();
+        completionFuture.complete(CompletedFileDownload.builder().response(response).build());
+        TransferProgress progress = new DefaultTransferProgress(
+            DefaultTransferProgressSnapshot.builder().transferredBytes(5000L).sdkResponse(response).build());
+
+        ResumableFileDownload resumable = new CrtFileDownload(completionFuture, progress, observable, () -> rangedRequest,
+                                                              null).pause();
+
+        assertThat(resumable.totalSizeInBytes()).hasValue(OBJECT_SIZE - 2000);
     }
 
     @Test

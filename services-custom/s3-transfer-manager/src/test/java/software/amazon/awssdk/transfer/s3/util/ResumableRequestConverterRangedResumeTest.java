@@ -16,7 +16,7 @@
 package software.amazon.awssdk.transfer.s3.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toDownloadFileRequestAndTransformer;
+import static software.amazon.awssdk.transfer.s3.util.ResumableRequestConverterTest.toDownloadFileRequestAndTransformer;
 
 import java.io.File;
 import java.io.IOException;
@@ -84,6 +84,9 @@ class ResumableRequestConverterRangedResumeTest {
                          "bytes=" + transferred + "-" + (4 * 1024 * 1024 - 1)),
             // open-ended range: bytes=(start+transferred)-(contentLength-1)
             Arguments.of("bytes=" + rangeStart + "-",
+                         "bytes=" + (rangeStart + transferred) + "-" + (objectSize - 1)),
+            // range past the object end: bytes=(start+transferred)-(contentLength-1)
+            Arguments.of("bytes=" + rangeStart + "-" + (2 * objectSize),
                          "bytes=" + (rangeStart + transferred) + "-" + (objectSize - 1)),
             // non-ranged: bytes=transferred-contentLength
             Arguments.of(null,

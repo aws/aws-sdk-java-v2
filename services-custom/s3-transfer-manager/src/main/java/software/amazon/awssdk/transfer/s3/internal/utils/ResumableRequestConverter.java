@@ -20,20 +20,33 @@ import static software.amazon.awssdk.core.FileTransformerConfiguration.FileWrite
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.MULTIPART_DOWNLOAD_RESUME_CONTEXT;
 import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.fileNotModified;
 
+import java.nio.file.Files;
 import java.time.Instant;
-import java.util.Optional;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.FileTransformerConfiguration;
+import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadResumeContext;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadUtils;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileDownload;
+import software.amazon.awssdk.utils.ContentRangeParser;
 import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Pair;
@@ -41,50 +54,179 @@ import software.amazon.awssdk.utils.Pair;
 @SdkInternalApi
 public final class ResumableRequestConverter {
     private static final Logger log = Logger.loggerFor(S3TransferManager.class);
+    private static final List<String> HEADERS_REMOVED_FROM_HEAD = Arrays.asList(
+        "Range", "If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since", "x-amz-checksum-mode");
 
     private ResumableRequestConverter() {
     }
 
     /**
-     * Converts a {@link ResumableFileDownload} to {@link DownloadFileRequest} and {@link AsyncResponseTransformer} pair.
-     * <p>
-     * If before resuming the download the file on disk was modified, or the s3 object was modified, we need to restart the
-     * download from the beginning. The same applies if individual parts had completed but the multipart download state that
-     * records them is not available, for example because the {@link ResumableFileDownload} was serialized.
-     * <p>
-     * If the original requests has some individual parts downloaded, we need to make a multipart GET for the remaining parts.
-     * <p>
-     * Else, we need to make a ranged GET for the remaining bytes.
+     * How a paused download is resumed.
+     */
+    public enum ResumeAction {
+        /**
+         * The destination file already holds every requested byte, so the download completes without a GET.
+         */
+        COMPLETE,
+
+        /**
+         * The remaining bytes are fetched with one range GET and written after the bytes already in the destination file.
+         */
+        CONTINUE_RANGE,
+
+        /**
+         * The parts that the {@link MultipartDownloadResumeContext} does not list as completed are fetched.
+         */
+        CONTINUE_PARTS,
+
+        /**
+         * The object is downloaded again from the beginning.
+         */
+        RESTART
+    }
+
+    /**
+     * Returns the mutation that fills the builder of the HeadObject request sent before {@code getObjectRequest} is resumed.
+     * The request gets the bucket, key, version ID, SSE-C fields, request payer, expected bucket owner and override
+     * configuration of {@code getObjectRequest}, without the range, part number, conditions and checksum mode, so the response
+     * describes the whole object, and without the execution attributes, which configure the GET, such as the file the
+     * CRT-based client writes the response body to.
+     */
+    public static Consumer<HeadObjectRequest.Builder> headObjectRequestMutation(GetObjectRequest getObjectRequest) {
+        return b -> {
+            b.bucket(getObjectRequest.bucket())
+                .key(getObjectRequest.key())
+                .versionId(getObjectRequest.versionId())
+                .sseCustomerAlgorithm(getObjectRequest.sseCustomerAlgorithm())
+                .sseCustomerKey(getObjectRequest.sseCustomerKey())
+                .sseCustomerKeyMD5(getObjectRequest.sseCustomerKeyMD5())
+                .requestPayer(getObjectRequest.requestPayerAsString())
+                .expectedBucketOwner(getObjectRequest.expectedBucketOwner());
+            getObjectRequest.overrideConfiguration()
+                            .ifPresent(o -> b.overrideConfiguration(headObjectOverrideConfiguration(o)));
+        };
+    }
+
+    private static AwsRequestOverrideConfiguration headObjectOverrideConfiguration(
+        AwsRequestOverrideConfiguration overrideConfiguration) {
+        Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.putAll(overrideConfiguration.headers());
+        HEADERS_REMOVED_FROM_HEAD.forEach(headers::remove);
+        Map<String, List<String>> rawQueryParameters = new HashMap<>(overrideConfiguration.rawQueryParameters());
+        rawQueryParameters.remove("partNumber");
+        return overrideConfiguration.toBuilder()
+                                    .headers(headers)
+                                    .rawQueryParameters(rawQueryParameters)
+                                    .executionAttributes(ExecutionAttributes.builder().build())
+                                    .build();
+    }
+
+    /**
+     * Decides how to resume a paused download from the HeadObject response for its object. A download that completed
+     * individual parts can only continue with the remaining parts; any other download wrote the destination file in order from
+     * its first byte, because a multipart download requests part 2 and later only after part 1 is written.
+     *
+     * @param canContinueParts whether the client can write the remaining parts at their own offsets, which the CRT-based
+     *     client cannot because it only appends to the destination file
+     */
+    public static ResumeAction resumeAction(ResumableFileDownload resumableFileDownload,
+                                            HeadObjectResponse headObjectResponse,
+                                            boolean canContinueParts) {
+        DownloadFileRequest downloadRequest = resumableFileDownload.downloadFileRequest();
+        GetObjectRequest getObjectRequest = downloadRequest.getObjectRequest();
+        // partNumber and Range cannot coexist, S3 rejects with 400 InvalidRequest, so a part download is restarted.
+        if (getObjectRequest.partNumber() != null || isObjectOrFileModified(resumableFileDownload, headObjectResponse)) {
+            return ResumeAction.RESTART;
+        }
+
+        long bytesTransferred = resumableFileDownload.bytesTransferred();
+        Long objectSize = headObjectResponse.contentLength();
+        Long fileLength = objectSize == null ? null : fileLength(getObjectRequest.range(), objectSize);
+        if (fileLength == null || bytesTransferred > fileLength) {
+            log.debug(() -> LogSanitizer.escapeControlCharacters(String.format(
+                "The paused download cannot be continued from the %d bytes in the destination file, for the range '%s' of an "
+                + "object of %s bytes. The SDK will download the S3 object from the beginning.",
+                bytesTransferred, getObjectRequest.range(), objectSize)));
+            return ResumeAction.RESTART;
+        }
+
+        MultipartDownloadResumeContext resumeContext =
+            MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest).orElse(null);
+        if ((resumeContext != null && !resumeContext.completedParts().isEmpty())
+            || !resumableFileDownload.completedParts().isEmpty()) {
+            return partsResumeAction(resumeContext, canContinueParts);
+        }
+
+        if (bytesTransferred < fileLength) {
+            return ResumeAction.CONTINUE_RANGE;
+        }
+        if (Files.isRegularFile(downloadRequest.destination())) {
+            log.debug(() -> "The destination file already holds every requested byte, so the download is complete.");
+            return ResumeAction.COMPLETE;
+        }
+        return ResumeAction.RESTART;
+    }
+
+    /**
+     * Decides how to resume a download that completed individual parts, which wrote each part at its own offset, so the
+     * destination file can have gaps.
+     */
+    private static ResumeAction partsResumeAction(MultipartDownloadResumeContext resumeContext, boolean canContinueParts) {
+        String reason;
+        if (!canContinueParts) {
+            reason = "the client can only append to the destination file";
+        } else if (resumeContext == null || resumeContext.completedParts().isEmpty()) {
+            reason = "the resume context that records them is not available, for example because the ResumableFileDownload "
+                     + "was serialized";
+        } else if (resumeContext.totalParts() == null) {
+            reason = "the number of parts of the object is not known";
+        } else {
+            return ResumeAction.CONTINUE_PARTS;
+        }
+        log.debug(() -> "The paused download had completed individual parts, but " + reason + ". The SDK will download the "
+                        + "S3 object from the beginning.");
+        return ResumeAction.RESTART;
+    }
+
+    /**
+     * Builds the {@link DownloadFileRequest} and {@link AsyncResponseTransformer} that resume a paused download as
+     * {@code resumeAction} describes.
+     *
+     * @param resumeAction the action returned by {@link #resumeAction}, other than {@link ResumeAction#COMPLETE}
      */
     public static Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
         toDownloadFileRequestAndTransformer(ResumableFileDownload resumableFileDownload,
-                                        HeadObjectResponse headObjectResponse,
-                                        DownloadFileRequest originalDownloadRequest) {
-
-        GetObjectRequest getObjectRequest = originalDownloadRequest.getObjectRequest();
-        DownloadFileRequest newDownloadFileRequest;
-
-        if (shouldRestartDownload(resumableFileDownload, headObjectResponse, getObjectRequest)) {
-            newDownloadFileRequest = newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
-
-            AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
-                fileAsyncResponseTransformer(newDownloadFileRequest);
-            return Pair.of(newDownloadFileRequest, responseTransformer);
+                                            HeadObjectResponse headObjectResponse,
+                                            DownloadFileRequest originalDownloadRequest,
+                                            ResumeAction resumeAction) {
+        switch (resumeAction) {
+            case CONTINUE_PARTS:
+                return resumeRemainingParts(resumableFileDownload, originalDownloadRequest);
+            case CONTINUE_RANGE:
+                return resumeWithRangeGet(resumableFileDownload, headObjectResponse, originalDownloadRequest);
+            case RESTART:
+                DownloadFileRequest newDownloadFileRequest =
+                    newDownloadFileRequest(originalDownloadRequest, originalDownloadRequest.getObjectRequest(),
+                                           headObjectResponse);
+                return Pair.of(newDownloadFileRequest, fileAsyncResponseTransformer(newDownloadFileRequest));
+            default:
+                throw new IllegalArgumentException("Unexpected resume action: " + resumeAction);
         }
+    }
 
-        if (hasRemainingParts(getObjectRequest)) {
-            log.debug(() -> "The paused download was performed with part GET, now resuming download of remaining parts");
-            AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
-                AsyncResponseTransformer.toFile(originalDownloadRequest.destination(),
-                                                FileTransformerConfiguration.builder()
-                                                                            .fileWriteOption(WRITE_TO_POSITION)
-                                                                            .position(0L)
-                                                                            .failureBehavior(LEAVE)
-                                                                            .build());
-            return Pair.of(attachIfMatch(originalDownloadRequest, resumableFileDownload), responseTransformer);
-        }
-
-        return resumeWithRangeGetIfPossible(resumableFileDownload, headObjectResponse, originalDownloadRequest);
+    private static Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
+        resumeRemainingParts(ResumableFileDownload resumableFileDownload, DownloadFileRequest originalDownloadRequest) {
+        log.debug(() -> "The paused download was performed with part GET, now resuming download of remaining parts");
+        AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
+            AsyncResponseTransformer.toFile(originalDownloadRequest.destination(),
+                                            FileTransformerConfiguration.builder()
+                                                                        .fileWriteOption(WRITE_TO_POSITION)
+                                                                        .position(0L)
+                                                                        .failureBehavior(LEAVE)
+                                                                        .build());
+        // The resumed download records the parts it completes in its resume context, which must not change the token.
+        DownloadFileRequest newDownloadFileRequest = withResumeContextCopy(originalDownloadRequest);
+        return Pair.of(attachIfMatch(newDownloadFileRequest, resumableFileDownload), responseTransformer);
     }
 
     /**
@@ -92,11 +234,10 @@ public final class ResumableRequestConverter {
      * {@code bytesTransferred} bytes past the start of the original range (or of the object, without one), and its bytes are
      * written to the destination file at offset {@code bytesTransferred}. That is only correct when the paused download wrote
      * the file in order: a single GET (a non-multipart client, or a user range), or a multipart download paused before its
-     * first part completed. Tokens with completed parts are handled before this is called. If a user-specified range cannot
-     * be parsed or has already been fully downloaded, the download restarts from the beginning instead.
+     * first part completed. Tokens with completed parts are handled before this is called.
      */
     private static Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
-        resumeWithRangeGetIfPossible(ResumableFileDownload resumableFileDownload,
+        resumeWithRangeGet(ResumableFileDownload resumableFileDownload,
                            HeadObjectResponse headObjectResponse,
                            DownloadFileRequest originalDownloadRequest) {
         GetObjectRequest getObjectRequest = originalDownloadRequest.getObjectRequest();
@@ -105,16 +246,6 @@ public final class ResumableRequestConverter {
                                                                                 originalDownloadRequest,
                                                                                 getObjectRequest,
                                                                                 headObjectResponse);
-        if (newDownloadFileRequest == null) {
-            log.debug(() -> LogSanitizer.escapeControlCharacters(
-                "Could not compute resumed range for the original range '"
-                + getObjectRequest.range()
-                + "'. The SDK will re-download the object from the beginning."));
-            newDownloadFileRequest = newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
-            AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
-                fileAsyncResponseTransformer(newDownloadFileRequest);
-            return Pair.of(newDownloadFileRequest, responseTransformer);
-        }
         newDownloadFileRequest = attachIfMatch(newDownloadFileRequest, resumableFileDownload);
         AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
             rangeResumeTransformer(newDownloadFileRequest, resumableFileDownload.bytesTransferred());
@@ -141,27 +272,13 @@ public final class ResumableRequestConverter {
     }
 
     /**
-     * Determines whether a paused download has to be restarted from the beginning rather than continued from where it left
-     * off.
-     */
-    private static boolean shouldRestartDownload(ResumableFileDownload resumableFileDownload,
-                                                 HeadObjectResponse headObjectResponse,
-                                                 GetObjectRequest getObjectRequest) {
-        // partNumber and Range cannot coexist, S3 rejects with 400 InvalidRequest, so a part download is restarted with
-        // CREATE_OR_REPLACE.
-        return getObjectRequest.partNumber() != null
-               || isObjectOrFileModified(resumableFileDownload, headObjectResponse)
-               || completedPartsMissingFromResumeContext(resumableFileDownload, getObjectRequest);
-    }
-
-    /**
      * Determines whether the S3 object or the local file was modified while the download was paused, in which case the
      * download has to be restarted from the beginning. Logs the reason at debug level.
      *
      * @return true if the whole object must be downloaded again, false if the remaining bytes can be fetched
      */
-    public static boolean isObjectOrFileModified(ResumableFileDownload resumableFileDownload,
-                                                 HeadObjectResponse headObjectResponse) {
+    private static boolean isObjectOrFileModified(ResumableFileDownload resumableFileDownload,
+                                                  HeadObjectResponse headObjectResponse) {
         DownloadFileRequest downloadRequest = resumableFileDownload.downloadFileRequest();
         Instant lastModified = resumableFileDownload.s3ObjectLastModified().orElse(null);
         String resumableFileDownloadEtag = resumableFileDownload.s3ObjectEtag().orElse(null);
@@ -185,33 +302,30 @@ public final class ResumableRequestConverter {
     /**
      * Builds the {@link DownloadFileRequest} for resuming a paused download that is being written to the destination file by
      * CRT rather than by an {@link AsyncResponseTransformer}. Unlike
-     * {@link #toDownloadFileRequestAndTransformer(ResumableFileDownload, HeadObjectResponse, DownloadFileRequest)} there is no
-     * transformer to pair the request with, and no part-GET variant to consider, since the CRT-based client always downloads
-     * an object with a single meta request. When resuming with a range GET, the request's {@code If-Match} is set to the ETag
-     * of the paused download; a restart from the beginning does not add one.
+     * {@link #toDownloadFileRequestAndTransformer(ResumableFileDownload, HeadObjectResponse, DownloadFileRequest, ResumeAction)}
+     * there is no transformer to pair the request with, and no part-GET variant to consider, since the CRT-based client always
+     * downloads an object with a single meta request. When resuming with a range GET, the request's {@code If-Match} is set to
+     * the ETag of the paused download; a restart from the beginning does not add one.
      *
-     * @param restartFromBeginning whether the whole object should be downloaded again rather than only the remaining bytes
+     * @param resumeAction the action returned by {@link #resumeAction}, either {@link ResumeAction#CONTINUE_RANGE} or
+     *     {@link ResumeAction#RESTART}
      */
     public static DownloadFileRequest toCrtDownloadFileRequest(ResumableFileDownload resumableFileDownload,
                                                               HeadObjectResponse headObjectResponse,
                                                               DownloadFileRequest originalDownloadRequest,
-                                                              boolean restartFromBeginning) {
+                                                              ResumeAction resumeAction) {
         GetObjectRequest getObjectRequest = originalDownloadRequest.getObjectRequest();
-        if (restartFromBeginning) {
-            return newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
+        switch (resumeAction) {
+            case CONTINUE_RANGE:
+                log.debug(() -> "Resuming the paused download with a range GET for the remaining bytes.");
+                DownloadFileRequest resumed = resumedDownloadFileRequest(resumableFileDownload, originalDownloadRequest,
+                                                                          getObjectRequest, headObjectResponse);
+                return attachIfMatch(resumed, resumableFileDownload);
+            case RESTART:
+                return newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
+            default:
+                throw new IllegalArgumentException("Unexpected resume action: " + resumeAction);
         }
-
-        log.debug(() -> "Resuming the paused download with a range GET for the remaining bytes.");
-        DownloadFileRequest resumed = resumedDownloadFileRequest(resumableFileDownload, originalDownloadRequest,
-                                                                  getObjectRequest, headObjectResponse);
-        if (resumed == null) {
-            log.debug(() -> LogSanitizer.escapeControlCharacters(
-                "Could not compute resumed range for the original range '"
-                + getObjectRequest.range()
-                + "'. The SDK will re-download the object from the beginning."));
-            return newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
-        }
-        return attachIfMatch(resumed, resumableFileDownload);
     }
 
     /**
@@ -229,39 +343,6 @@ public final class ResumableRequestConverter {
         return downloadRequest.toBuilder()
                               .getObjectRequest(getObjectRequest.toBuilder().ifMatch(s3ObjectEtag).build())
                               .build();
-    }
-
-    /**
-     * Returns true if the {@link ResumableFileDownload} lists completed parts but the {@link MultipartDownloadResumeContext}
-     * on its request does not record them, for example because the token was serialized. The paused download fetched parts
-     * that are written at their own offsets, so the file may have gaps, and the download restarts from the beginning.
-     */
-    private static boolean completedPartsMissingFromResumeContext(ResumableFileDownload resumableFileDownload,
-                                                                  GetObjectRequest getObjectRequest) {
-        boolean tokenHasCompletedParts = !resumableFileDownload.completedParts().isEmpty();
-        boolean resumeContextHasCompletedParts =
-            MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest)
-                                  .map(ctx -> !ctx.completedParts().isEmpty())
-                                  .orElse(false);
-        if (!tokenHasCompletedParts || resumeContextHasCompletedParts) {
-            return false;
-        }
-        log.debug(() -> "The paused download had completed individual parts, but the resume context that records them is "
-                        + "not available, for example because the ResumableFileDownload was serialized. The SDK will download "
-                        + "the S3 object from the beginning.");
-        return true;
-    }
-
-    private static boolean hasRemainingParts(GetObjectRequest getObjectRequest) {
-        Optional<MultipartDownloadResumeContext> optCtx = MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest);
-        if (!optCtx.isPresent()) {
-            return false;
-        }
-        MultipartDownloadResumeContext ctx = optCtx.get();
-        if (ctx.response() != null && ctx.response().partsCount() == null) {
-            return false;
-        }
-        return !ctx.completedParts().isEmpty();
     }
 
     private static AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> fileAsyncResponseTransformer(
@@ -313,17 +394,12 @@ public final class ResumableRequestConverter {
                                                                   DownloadFileRequest downloadRequest,
                                                                   GetObjectRequest getObjectRequest,
                                                                   HeadObjectResponse headObjectResponse) {
-        long bytesTransferred = resumableFileDownload.bytesTransferred();
-        String resumedRange = computeResumedRange(getObjectRequest.range(), bytesTransferred,
-                                                  headObjectResponse.contentLength());
-
-        if (resumedRange == null) {
-            return null;
-        }
+        String resumedRange = resumedRange(getObjectRequest.range(), resumableFileDownload.bytesTransferred(),
+                                           headObjectResponse.contentLength());
 
         GetObjectRequest newGetObjectRequest =
             getObjectRequest.toBuilder()
-                            .ifUnmodifiedSince(headObjectResponse.lastModified())
+                            .ifUnmodifiedSince(ifUnmodifiedSince(getObjectRequest, headObjectResponse))
                             .range(resumedRange)
                             .build();
 
@@ -333,35 +409,48 @@ public final class ResumableRequestConverter {
     }
 
     /**
-     * Returns {@code true} if the original request has a range that cannot be safely resumed, because it cannot be parsed or
-     * has already been fully downloaded, so the download has to restart from the beginning.
+     * Returns the earlier of the caller's If-Unmodified-Since and the object's last-modified time, so the resumed GET fails if
+     * the object changes after the HeadObject request and still meets the caller's condition.
      */
-    public static boolean hasUnresumableRange(DownloadFileRequest downloadRequest, long bytesTransferred,
-                                              long contentLength) {
-        return computeResumedRange(downloadRequest.getObjectRequest().range(), bytesTransferred, contentLength) == null;
+    private static Instant ifUnmodifiedSince(GetObjectRequest getObjectRequest, HeadObjectResponse headObjectResponse) {
+        Instant callerIfUnmodifiedSince = getObjectRequest.ifUnmodifiedSince();
+        Instant lastModified = headObjectResponse.lastModified();
+        if (callerIfUnmodifiedSince == null) {
+            return lastModified;
+        }
+        if (lastModified == null || callerIfUnmodifiedSince.isBefore(lastModified)) {
+            return callerIfUnmodifiedSince;
+        }
+        return lastModified;
     }
 
     /**
-     * Computes the Range header for a resumed download. Returns {@code null} if the original range
-     * cannot be parsed and the download should restart from the beginning.
+     * Computes the Range header for the bytes of a paused download that are not yet in the destination file. The original
+     * range must be one that {@link #fileLength} can parse.
      */
-    private static String computeResumedRange(String originalRange, long bytesTransferred, long contentLength) {
-        if (originalRange != null) {
-            long[] parsedRange = parseRange(originalRange, contentLength);
-            if (parsedRange != null) {
-                long originalStart = parsedRange[0];
-                long originalEnd = parsedRange[1];
-                long resumedStart = originalStart + bytesTransferred;
-                if (resumedStart > originalEnd) {
-                    return null;
-                }
-                return "bytes=" + resumedStart + "-" + originalEnd;
-            }
-            // Range was present but could not be parsed (multi-range or malformed).
-            // We cannot safely compute the resumed offset, so signal the caller to restart from the beginning.
+    private static String resumedRange(String originalRange, long bytesTransferred, long objectSize) {
+        if (originalRange == null) {
+            return "bytes=" + bytesTransferred + "-" + objectSize;
+        }
+        long[] parsedRange = parseRange(originalRange, objectSize);
+        return "bytes=" + (parsedRange[0] + bytesTransferred) + "-" + Math.min(parsedRange[1], objectSize - 1);
+    }
+
+    /**
+     * Returns the length of the destination file once the download completes: the length of {@code range} clipped to an
+     * object of {@code objectSize} bytes, or {@code objectSize} without a range. Returns null if the range cannot be parsed or
+     * holds no byte of the object.
+     */
+    private static Long fileLength(String range, long objectSize) {
+        if (range == null) {
+            return objectSize;
+        }
+        long[] parsedRange = parseRange(range, objectSize);
+        if (parsedRange == null) {
             return null;
         }
-        return "bytes=" + bytesTransferred + "-" + contentLength;
+        long end = Math.min(parsedRange[1], objectSize - 1);
+        return end < parsedRange[0] ? null : end - parsedRange[0] + 1;
     }
 
     /**
@@ -408,18 +497,108 @@ public final class ResumableRequestConverter {
     private static DownloadFileRequest newDownloadFileRequest(DownloadFileRequest originalDownloadRequest,
                                                               GetObjectRequest getObjectRequest,
                                                               HeadObjectResponse headObjectResponse) {
+        GetObjectRequest newGetObjectRequest =
+            withResumeContext(getObjectRequest, new MultipartDownloadResumeContext())
+                .toBuilder()
+                .ifUnmodifiedSince(ifUnmodifiedSince(getObjectRequest, headObjectResponse))
+                .build();
+        return originalDownloadRequest.toBuilder()
+                                      .getObjectRequest(newGetObjectRequest)
+                                      .build();
+    }
+
+    /**
+     * Returns {@code downloadRequest} with a copy of its {@link MultipartDownloadResumeContext}, or {@code downloadRequest}
+     * itself if it has none. A download records the parts it completes in its resume context, so a copy does not change while
+     * the download that uses the original is still running.
+     */
+    public static DownloadFileRequest withResumeContextCopy(DownloadFileRequest downloadRequest) {
+        GetObjectRequest getObjectRequest = downloadRequest.getObjectRequest();
+        return MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest)
+                                     .map(ctx -> downloadRequest.copy(
+                                         r -> r.getObjectRequest(withResumeContext(getObjectRequest, copyOf(ctx)))))
+                                     .orElse(downloadRequest);
+    }
+
+    private static MultipartDownloadResumeContext copyOf(MultipartDownloadResumeContext resumeContext) {
+        MultipartDownloadResumeContext copy = new MultipartDownloadResumeContext(resumeContext.completedParts(),
+                                                                                 resumeContext.bytesToLastCompletedParts());
+        Integer totalParts = resumeContext.totalParts();
+        if (totalParts != null) {
+            copy.totalParts(totalParts);
+        }
+        copy.response(resumeContext.response());
+        return copy;
+    }
+
+    private static GetObjectRequest withResumeContext(GetObjectRequest getObjectRequest,
+                                                      MultipartDownloadResumeContext resumeContext) {
         AwsRequestOverrideConfiguration overrideConfiguration =
             getObjectRequest.overrideConfiguration()
                             .map(AwsRequestOverrideConfiguration::toBuilder)
                             .orElseGet(AwsRequestOverrideConfiguration::builder)
-                            .putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT, new MultipartDownloadResumeContext())
+                            .putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT, resumeContext)
                             .build();
-        return originalDownloadRequest.toBuilder()
-                                      .getObjectRequest(
-                                          getObjectRequest.toBuilder()
-                                                          .ifUnmodifiedSince(headObjectResponse.lastModified())
-                                                          .overrideConfiguration(overrideConfiguration)
-                                                          .build())
-                                      .build();
+        return getObjectRequest.toBuilder().overrideConfiguration(overrideConfiguration).build();
+    }
+
+    /**
+     * Returns the response of a resumed download whose destination file already holds every requested byte: the HeadObject
+     * response, with the Content-Length and, for a range, the Content-Range of the bytes in the file.
+     */
+    public static GetObjectResponse completedDownloadResponse(ResumableFileDownload resumableFileDownload,
+                                                              HeadObjectResponse headObjectResponse) {
+        GetObjectResponse.Builder builder = GetObjectResponse.builder();
+        Map<String, SdkField<?>> getObjectFields = builder.sdkFields().stream()
+                                                          .collect(Collectors.toMap(SdkField::memberName, Function.identity()));
+        for (SdkField<?> headObjectField : headObjectResponse.sdkFields()) {
+            SdkField<?> getObjectField = getObjectFields.get(headObjectField.memberName());
+            if (getObjectField != null && getObjectField.marshallingType() == headObjectField.marshallingType()) {
+                getObjectField.set(builder, headObjectField.getValueOrDefault(headObjectResponse));
+            }
+        }
+
+        long fileLength = resumableFileDownload.bytesTransferred();
+        builder.contentLength(fileLength);
+        String range = resumableFileDownload.downloadFileRequest().getObjectRequest().range();
+        if (range != null) {
+            long objectSize = headObjectResponse.contentLength();
+            long start = parseRange(range, objectSize)[0];
+            builder.contentRange("bytes " + start + "-" + (start + fileLength - 1) + "/" + objectSize);
+        }
+        if (headObjectResponse.responseMetadata() != null) {
+            builder.responseMetadata(headObjectResponse.responseMetadata());
+        }
+        builder.sdkHttpResponse(headObjectResponse.sdkHttpResponse());
+        return builder.build();
+    }
+
+    /**
+     * Returns the length of the destination file once the download completes, using the object size from {@code response},
+     * the response to a GET of the download. Returns null if the length is unknown or zero, which a
+     * {@link ResumableFileDownload} does not accept as its total size.
+     */
+    public static Long totalSizeInBytes(GetObjectRequest getObjectRequest, GetObjectResponse response) {
+        if (getObjectRequest.partNumber() != null) {
+            return positiveOrNull(response.contentLength());
+        }
+        OptionalLong objectSize = ContentRangeParser.totalBytes(response.contentRange());
+        if (objectSize.isPresent()) {
+            return totalSizeInBytes(getObjectRequest, objectSize.getAsLong());
+        }
+        // Without a Content-Range, the response holds the whole object.
+        return totalSizeInBytes(getObjectRequest, response.contentLength());
+    }
+
+    /**
+     * Returns the length of the destination file once the download of an object of {@code objectSize} bytes completes.
+     * Returns null if the length is unknown or zero, which a {@link ResumableFileDownload} does not accept as its total size.
+     */
+    public static Long totalSizeInBytes(GetObjectRequest getObjectRequest, Long objectSize) {
+        return objectSize == null ? null : positiveOrNull(fileLength(getObjectRequest.range(), objectSize));
+    }
+
+    private static Long positiveOrNull(Long value) {
+        return value == null || value <= 0 ? null : value;
     }
 }

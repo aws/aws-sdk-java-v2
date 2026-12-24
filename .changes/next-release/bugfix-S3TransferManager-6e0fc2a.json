@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed a `ResumableFileDownload` changing after `pause()` returns it, because it shared its list of completed parts with the running download."
+}

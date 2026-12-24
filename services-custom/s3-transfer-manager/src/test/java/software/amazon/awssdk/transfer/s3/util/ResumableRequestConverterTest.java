@@ -18,9 +18,8 @@ package software.amazon.awssdk.transfer.s3.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.MULTIPART_DOWNLOAD_RESUME_CONTEXT;
-import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.hasUnresumableRange;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.resumeAction;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toCrtDownloadFileRequest;
-import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toDownloadFileRequestAndTransformer;
 
 import java.io.File;
 import java.io.IOException;
@@ -59,6 +58,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.testutils.RandomTempFile;
+import software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter;
+import software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.ResumeAction;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileDownload;
 import software.amazon.awssdk.utils.Pair;
@@ -367,7 +368,7 @@ class ResumableRequestConverterTest {
     }
 
     @Test
-    void toDownloadFileAndTransformer_remainingParts_shouldKeepResumeContext() {
+    void toDownloadFileAndTransformer_remainingParts_shouldUseCopyOfResumeContext() {
         GetObjectRequest getObjectRequest = getObjectRequestWithCompletedFirstPart();
         DownloadFileRequest downloadFileRequest = downloadFileRequest(getObjectRequest);
 
@@ -376,8 +377,7 @@ class ResumableRequestConverterTest {
                                                 headObjectResponse(S3_LAST_MODIFIED), downloadFileRequest)
                 .left().getObjectRequest();
 
-        assertThat(MultipartDownloadUtils.multipartDownloadResumeContext(actualRequest))
-            .containsSame(MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest).get());
+        assertCopyOfResumeContext(getObjectRequest, actualRequest);
     }
 
     static Stream<Arguments> restartCases() {
@@ -420,24 +420,6 @@ class ResumableRequestConverterTest {
                                                       .satisfies(c -> assertThat(c.completedParts()).isEmpty()));
         assertThat(actualRequest.ifMatch()).isNull();
         assertThat(actualRequest.ifUnmodifiedSince()).isEqualTo(S3_LAST_MODIFIED);
-    }
-
-    static Stream<Arguments> unresumableRangeCases() {
-        return Stream.of(Arguments.of(null, 1000L, 2000L, false),
-                         Arguments.of("bytes=0-1999", 1000L, 2000L, false),
-                         Arguments.of("bytes=0-999", 1000L, 2000L, true),
-                         Arguments.of("bytes=0-1,5-6", 0L, 2000L, true));
-    }
-
-    @ParameterizedTest(name = "range={0}, bytesTransferred={1}, contentLength={2}")
-    @MethodSource("unresumableRangeCases")
-    void hasUnresumableRange_shouldBeTrueOnlyForUnparsableOrFullyDownloadedUserRange(String range,
-                                                                                    long bytesTransferred,
-                                                                                    long contentLength,
-                                                                                    boolean expected) {
-        DownloadFileRequest downloadFileRequest = downloadFileRequest(getObjectRequest().toBuilder().range(range).build());
-
-        assertThat(hasUnresumableRange(downloadFileRequest, bytesTransferred, contentLength)).isEqualTo(expected);
     }
 
     @Test
@@ -488,8 +470,7 @@ class ResumableRequestConverterTest {
 
         assertThat(actualRequest.range()).isNull();
         assertThat(actualRequest.ifMatch()).isEqualTo(ETAG_BAR);
-        assertThat(MultipartDownloadUtils.multipartDownloadResumeContext(actualRequest))
-            .containsSame(MultipartDownloadUtils.multipartDownloadResumeContext(getObjectRequest).get());
+        assertCopyOfResumeContext(getObjectRequest, actualRequest);
     }
 
     @Test
@@ -596,14 +577,13 @@ class ResumableRequestConverterTest {
 
     static Stream<Arguments> crtCases() {
         GetObjectRequest withUserIfMatch = getObjectRequest().toBuilder().ifMatch("*").build();
-        GetObjectRequest withUnresumableRange = getObjectRequest().toBuilder().range("bytes=0-1,5-6").build();
         return Stream.of(
-            Arguments.of("range resume", getObjectRequest(), false, ETAG_BAR, ETAG_BAR),
-            Arguments.of("range resume, user If-Match", withUserIfMatch, false, ETAG_BAR, ETAG_BAR),
-            Arguments.of("range resume, no token ETag", getObjectRequest(), false, null, null),
-            Arguments.of("range resume, no token ETag, user If-Match", withUserIfMatch, false, null, "*"),
-            Arguments.of("restart", getObjectRequest(), true, ETAG_BAR, null),
-            Arguments.of("unresumable range", withUnresumableRange, false, ETAG_BAR, null)
+            Arguments.of("range resume", getObjectRequest(), ResumeAction.CONTINUE_RANGE, ETAG_BAR, ETAG_BAR),
+            Arguments.of("range resume, user If-Match", withUserIfMatch, ResumeAction.CONTINUE_RANGE, ETAG_BAR, ETAG_BAR),
+            Arguments.of("range resume, no token ETag", getObjectRequest(), ResumeAction.CONTINUE_RANGE, null, null),
+            Arguments.of("range resume, no token ETag, user If-Match", withUserIfMatch, ResumeAction.CONTINUE_RANGE, null,
+                         "*"),
+            Arguments.of("restart", getObjectRequest(), ResumeAction.RESTART, ETAG_BAR, null)
         );
     }
 
@@ -611,14 +591,14 @@ class ResumableRequestConverterTest {
     @MethodSource("crtCases")
     void toCrtDownloadFileRequest_shouldSetIfMatchOnlyOnRangeResume(String description,
                                                                     GetObjectRequest getObjectRequest,
-                                                                    boolean restartFromBeginning,
+                                                                    ResumeAction resumeAction,
                                                                     String s3ObjectEtag,
                                                                     String expectedIfMatch) {
         DownloadFileRequest downloadFileRequest = downloadFileRequest(getObjectRequest);
 
         GetObjectRequest actualRequest =
             toCrtDownloadFileRequest(resumableFileDownload(downloadFileRequest, S3_LAST_MODIFIED, s3ObjectEtag),
-                                     headObjectResponse(S3_LAST_MODIFIED), downloadFileRequest, restartFromBeginning)
+                                     headObjectResponse(S3_LAST_MODIFIED), downloadFileRequest, resumeAction)
                 .getObjectRequest();
 
         assertThat(actualRequest.ifMatch()).isEqualTo(expectedIfMatch);
@@ -631,7 +611,7 @@ class ResumableRequestConverterTest {
 
         GetObjectRequest actualRequest =
             toCrtDownloadFileRequest(resumableFileDownload(downloadFileRequest, S3_LAST_MODIFIED, ETAG_BAR),
-                                     headObjectResponse(S3_LAST_MODIFIED), downloadFileRequest, true)
+                                     headObjectResponse(S3_LAST_MODIFIED), downloadFileRequest, ResumeAction.RESTART)
                 .getObjectRequest();
 
         MultipartDownloadResumeContext originalContext =
@@ -639,6 +619,29 @@ class ResumableRequestConverterTest {
         assertThat(MultipartDownloadUtils.multipartDownloadResumeContext(actualRequest))
             .hasValueSatisfying(ctx -> assertThat(ctx).isNotSameAs(originalContext)
                                                       .satisfies(c -> assertThat(c.completedParts()).isEmpty()));
+    }
+
+    /**
+     * Decides how to resume the way the transfer manager does, then builds the request for that decision.
+     */
+    static Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
+        toDownloadFileRequestAndTransformer(ResumableFileDownload resumableFileDownload,
+                                            HeadObjectResponse headObjectResponse,
+                                            DownloadFileRequest originalDownloadRequest) {
+        return ResumableRequestConverter.toDownloadFileRequestAndTransformer(
+            resumableFileDownload, headObjectResponse, originalDownloadRequest,
+            resumeAction(resumableFileDownload, headObjectResponse, true));
+    }
+
+    private static void assertCopyOfResumeContext(GetObjectRequest originalRequest, GetObjectRequest actualRequest) {
+        MultipartDownloadResumeContext originalContext =
+            MultipartDownloadUtils.multipartDownloadResumeContext(originalRequest).get();
+        assertThat(MultipartDownloadUtils.multipartDownloadResumeContext(actualRequest))
+            .hasValueSatisfying(ctx -> {
+                assertThat(ctx).isNotSameAs(originalContext);
+                assertThat(ctx.completedParts()).isEqualTo(originalContext.completedParts());
+                assertThat(ctx.totalParts()).isEqualTo(originalContext.totalParts());
+            });
     }
 
     private static void verifyActualGetObjectRequest(GetObjectRequest originalRequest, GetObjectRequest actualRequest,

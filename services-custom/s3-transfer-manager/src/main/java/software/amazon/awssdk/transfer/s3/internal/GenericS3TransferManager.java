@@ -22,6 +22,9 @@ import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionA
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.PAUSE_OBSERVABLE;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.REPORT_PROGRESS_IN_SINGLE_CHUNK;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.RESUME_TOKEN;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.completedDownloadResponse;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.headObjectRequestMutation;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.resumeAction;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toDownloadFileRequestAndTransformer;
 
 import java.nio.file.Path;
@@ -65,6 +68,7 @@ import software.amazon.awssdk.transfer.s3.internal.progress.DefaultTransferProgr
 import software.amazon.awssdk.transfer.s3.internal.progress.DefaultTransferProgressSnapshot;
 import software.amazon.awssdk.transfer.s3.internal.progress.ResumeTransferProgress;
 import software.amazon.awssdk.transfer.s3.internal.progress.TransferProgressUpdater;
+import software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.ResumeAction;
 import software.amazon.awssdk.transfer.s3.internal.utils.SseCustomerKeyValidator;
 import software.amazon.awssdk.transfer.s3.model.CompletedCopy;
 import software.amazon.awssdk.transfer.s3.model.CompletedDownload;
@@ -533,16 +537,21 @@ class GenericS3TransferManager implements S3TransferManager {
                                                                    requestToSaveOnPauseRef::get,
                                                                    resumableFileDownload);
 
-        CompletableFuture<HeadObjectResponse> headFuture =
-            s3AsyncClient.headObject(b -> b.bucket(getObjectRequest.bucket()).key(getObjectRequest.key()));
+        CompletableFuture<HeadObjectResponse> headFuture = s3AsyncClient.headObject(headObjectRequestMutation(getObjectRequest));
 
         // Ensure cancellations are forwarded to the head future
         CompletableFutureUtils.forwardExceptionTo(returnFuture, headFuture);
 
         headFuture.thenAccept(headObjectResponse -> {
+            boolean canContinueParts = true;
+            ResumeAction resumeAction = resumeAction(resumableFileDownload, headObjectResponse, canContinueParts);
+            if (resumeAction == ResumeAction.COMPLETE) {
+                completeResumedDownload(resumableFileDownload, headObjectResponse, returnFuture, progressFuture);
+                return;
+            }
             Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
                 requestPair = toDownloadFileRequestAndTransformer(resumableFileDownload, headObjectResponse,
-                                                                  originalDownloadRequest);
+                                                                  originalDownloadRequest, resumeAction);
 
             DownloadFileRequest newDownloadFileRequest = requestPair.left();
             requestToSaveOnPauseRef.set(requestToSaveOnPause(originalDownloadRequest, newDownloadFileRequest));
@@ -594,12 +603,32 @@ class GenericS3TransferManager implements S3TransferManager {
         return downloadRequest.copy(b -> b.getObjectRequest(getObjectRequest));
     }
 
+    /**
+     * Completes a resumed download whose destination file already holds every requested byte, without sending a GET.
+     */
+    static void completeResumedDownload(ResumableFileDownload resumableFileDownload,
+                                        HeadObjectResponse headObjectResponse,
+                                        CompletableFuture<CompletedFileDownload> returnFuture,
+                                        CompletableFuture<TransferProgress> progressFuture) {
+        GetObjectResponse response = completedDownloadResponse(resumableFileDownload, headObjectResponse);
+        TransferProgressUpdater progressUpdater = new TransferProgressUpdater(resumableFileDownload.downloadFileRequest(), null);
+        progressUpdater.transferInitiated();
+        progressUpdater.downloadResponseReceived(response);
+        progressUpdater.incrementBytesTransferred(response.contentLength());
+        progressUpdater.registerCompletionWithoutEndOfStream(returnFuture);
+        progressFuture.complete(progressUpdater.progress());
+        returnFuture.complete(CompletedFileDownload.builder().response(response).build());
+    }
+
     private FileDownload completedDownload(ResumableFileDownload resumableFileDownload, MultipartDownloadResumeContext ctx) {
         CompletedFileDownload completedFileDownload = CompletedFileDownload.builder().response(ctx.response()).build();
+        // A context paused between recording its last part and adding that part's bytes is complete but counts fewer bytes
+        // than the destination file holds.
+        long totalBytes = Math.max(ctx.bytesToLastCompletedParts(), resumableFileDownload.bytesTransferred());
         DefaultTransferProgressSnapshot completedProgressSnapshot =
             DefaultTransferProgressSnapshot.builder()
                                            .sdkResponse(ctx.response())
-                                           .totalBytes(ctx.bytesToLastCompletedParts())
+                                           .totalBytes(totalBytes)
                                            .transferredBytes(resumableFileDownload.bytesTransferred())
                                            .build();
         return new DefaultFileDownload(CompletableFuture.completedFuture(completedFileDownload),

@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `S3TransferManager#resumeDownloadFile` so that a destination file that already holds every requested byte completes without a GetObject request, and a file longer than the download restarts, instead of failing with 416 Range Not Satisfiable or downloading the bytes again."
+}

@@ -25,6 +25,7 @@ import java.util.function.Supplier;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadUtils;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileDownload;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
 import software.amazon.awssdk.transfer.s3.model.FileDownload;
@@ -81,6 +82,8 @@ public final class DefaultFileDownload implements FileDownload {
             return resumedDownload;
         }
 
+        // The download keeps recording the parts it completes after it is cancelled, which must not change the token.
+        DownloadFileRequest request = ResumableRequestConverter.withResumeContextCopy(requestSupplier.get());
         Instant s3objectLastModified = null;
         String s3objectEtag = null;
         Long totalSizeInBytes = null;
@@ -90,7 +93,7 @@ public final class DefaultFileDownload implements FileDownload {
             GetObjectResponse getObjectResponse = (GetObjectResponse) snapshot.sdkResponse().get();
             s3objectLastModified = getObjectResponse.lastModified();
             s3objectEtag = getObjectResponse.eTag();
-            totalSizeInBytes = getObjectResponse.contentLength();
+            totalSizeInBytes = ResumableRequestConverter.totalSizeInBytes(request.getObjectRequest(), getObjectResponse);
         } else if (resumedDownload != null) {
             s3objectLastModified = resumedDownload.s3ObjectLastModified().orElse(null);
             s3objectEtag = resumedDownload.s3ObjectEtag().orElse(null);
@@ -98,7 +101,6 @@ public final class DefaultFileDownload implements FileDownload {
                                                                               : null;
         }
 
-        DownloadFileRequest request = requestSupplier.get();
         File destination = request.destination().toFile();
         long length = destination.length();
         Instant fileLastModified = Instant.ofEpochMilli(destination.lastModified());

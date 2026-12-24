@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `S3TransferManager#resumeDownloadFile` dropping the caller's If-Unmodified-Since, so a resume now fails with 412 Precondition Failed when the object changed after the caller's time."
+}

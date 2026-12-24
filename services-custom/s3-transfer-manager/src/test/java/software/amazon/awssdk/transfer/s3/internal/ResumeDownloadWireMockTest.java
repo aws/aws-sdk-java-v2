@@ -16,6 +16,7 @@
 package software.amazon.awssdk.transfer.s3.internal;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -45,12 +46,15 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -63,15 +67,20 @@ import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.interceptor.Context;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.internal.crt.S3CrtAsyncClient;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadResumeContext;
+import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadUtils;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.testutils.RandomTempFile;
+import software.amazon.awssdk.transfer.s3.CaptureTransferListener;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileDownload;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
@@ -401,6 +410,175 @@ class ResumeDownloadWireMockTest {
         assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
     }
 
+    @Test
+    void resumeMultipartDownload_inMemoryToken_shouldNotRecordResumedPartsInToken() throws IOException {
+        Files.write(destination, part(FULL_OBJECT_CONTENT, 1));
+        stubHeadObject();
+        stubPart(2, E_TAG, LAST_MODIFIED_HTTP, FULL_OBJECT_CONTENT);
+        ResumableFileDownload paused = pausedAfterFirstPart();
+
+        multipartTm.resumeDownloadFile(paused).completionFuture().join();
+
+        assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
+        assertThat(MultipartDownloadUtils.completedParts(paused.downloadFileRequest().getObjectRequest())).containsExactly(1);
+    }
+
+    @Test
+    void resumeMultipartDownload_resumeContextWithoutPartCount_shouldRestartFromFirstPart() throws Exception {
+        // The resume context a pause records after the first part completes and before the part count is known.
+        Files.write(destination, part(FULL_OBJECT_CONTENT, 1));
+        stubHeadObject();
+        stubPart(1, E_TAG, LAST_MODIFIED_HTTP, FULL_OBJECT_CONTENT);
+        stubPart(2, E_TAG, LAST_MODIFIED_HTTP, FULL_OBJECT_CONTENT);
+        ResumableFileDownload paused =
+            pausedAfterFirstPart(new MultipartDownloadResumeContext(Collections.singletonList(1), (long) PART_SIZE));
+        CountDownLatch partOneSent = new CountDownLatch(1);
+        ExecutionInterceptor partOneListener = new ExecutionInterceptor() {
+            @Override
+            public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes executionAttributes) {
+                if (context.httpRequest().firstMatchingRawQueryParameter("partNumber").filter("1"::equals).isPresent()) {
+                    partOneSent.countDown();
+                }
+            }
+        };
+
+        try (S3AsyncClient client = S3AsyncClient.builder()
+                                                 .region(Region.US_EAST_1)
+                                                 .endpointOverride(URI.create(wireMock.getRuntimeInfo().getHttpBaseUrl()))
+                                                 .forcePathStyle(true)
+                                                 .multipartEnabled(true)
+                                                 .credentialsProvider(StaticCredentialsProvider.create(
+                                                     AwsBasicCredentials.create("key", "secret")))
+                                                 .overrideConfiguration(o -> o.addExecutionInterceptor(partOneListener))
+                                                 .build();
+             S3TransferManager transferManager = S3TransferManager.builder().s3Client(client).build()) {
+            CompletableFuture<CompletedFileDownload> completion = transferManager.resumeDownloadFile(paused).completionFuture();
+
+            assertThat(partOneSent.await(5, TimeUnit.SECONDS)).as("GET for part 1 sent").isTrue();
+            assertThat(completion).succeedsWithin(Duration.ofSeconds(10));
+        }
+        assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
+    }
+
+    static Stream<Arguments> completeDownloads() {
+        String rangePastObjectEnd = "bytes=" + ORIGINAL_RANGE_START + "-" + (OBJECT_SIZE * 2);
+        return Stream.of(
+            // description, multipart client, range, serialized token
+            Arguments.of("Java client", false, null, false),
+            Arguments.of("multipart client, single-part object", true, null, false),
+            Arguments.of("multipart client, serialized token", true, null, true),
+            Arguments.of("range", false, ORIGINAL_RANGE, false),
+            Arguments.of("range past the object end", false, rangePastObjectEnd, false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("completeDownloads")
+    void resumeDownload_destinationHoldsEveryRequestedByte_shouldCompleteWithoutGetObject(String description,
+                                                                                         boolean multipartClient,
+                                                                                         String range,
+                                                                                         boolean serialized)
+        throws IOException {
+        int fileStart = range == null ? 0 : ORIGINAL_RANGE_START;
+        int fileEnd = ORIGINAL_RANGE.equals(range) ? ORIGINAL_RANGE_END + 1 : OBJECT_SIZE;
+        byte[] fileContent = Arrays.copyOfRange(FULL_OBJECT_CONTENT, fileStart, fileEnd);
+        Files.write(destination, fileContent);
+        stubFor(head(urlPathEqualTo(URL_PATH))
+                    .willReturn(aResponse().withStatus(200)
+                                           .withHeader("Content-Length", String.valueOf(OBJECT_SIZE))
+                                           .withHeader("Last-Modified", LAST_MODIFIED_HTTP)
+                                           .withHeader("ETag", E_TAG)
+                                           .withHeader("Content-Type", "text/plain")
+                                           .withHeader("x-amz-meta-color", "blue")
+                                           .withHeader("x-amz-version-id", "version")));
+        // The empty resume context that a download of a single-part object leaves.
+        GetObjectRequest getObjectRequest =
+            GetObjectRequest.builder()
+                            .bucket(BUCKET)
+                            .key(KEY)
+                            .range(range)
+                            .overrideConfiguration(c -> c.putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT,
+                                                                                new MultipartDownloadResumeContext()))
+                            .build();
+        ResumableFileDownload paused =
+            ResumableFileDownload.builder()
+                                 .downloadFileRequest(d -> d.getObjectRequest(getObjectRequest).destination(destination))
+                                 .bytesTransferred((long) fileContent.length)
+                                 .fileLastModified(Instant.ofEpochMilli(destination.toFile().lastModified()))
+                                 .s3ObjectLastModified(LAST_MODIFIED)
+                                 .s3ObjectEtag(E_TAG)
+                                 .build();
+        ResumableFileDownload token = serialized ? ResumableFileDownload.fromString(paused.serializeToString()) : paused;
+        CaptureTransferListener listener = new CaptureTransferListener();
+        ResumableFileDownload tokenWithListener =
+            token.copy(b -> b.downloadFileRequest(token.downloadFileRequest().copy(d -> d.addTransferListener(listener))));
+
+        FileDownload resumed = (multipartClient ? multipartTm : tm).resumeDownloadFile(tokenWithListener);
+
+        String expectedContentRange = range == null ? null : "bytes " + fileStart + "-" + (fileEnd - 1) + "/" + OBJECT_SIZE;
+        assertThat(resumed.completionFuture()).succeedsWithin(Duration.ofSeconds(10))
+                                              .satisfies(completed -> {
+                                                  assertThat(completed.response().eTag()).isEqualTo(E_TAG);
+                                                  assertThat(completed.response().contentLength())
+                                                      .isEqualTo((long) fileContent.length);
+                                                  assertThat(completed.response().contentRange())
+                                                      .isEqualTo(expectedContentRange);
+                                                  assertThat(completed.response().contentType()).isEqualTo("text/plain");
+                                                  assertThat(completed.response().metadata())
+                                                      .isEqualTo(Collections.singletonMap("color", "blue"));
+                                                  assertThat(completed.response().versionId()).isEqualTo("version");
+                                              });
+        verify(0, getRequestedFor(urlPathEqualTo(URL_PATH)));
+        assertThat(readFileBytes()).isEqualTo(fileContent);
+        assertThat(listener.getCompletionFuture()).succeedsWithin(Duration.ofSeconds(10));
+        assertThat(listener.isTransferInitiated()).isTrue();
+        assertThat(resumed.progress().snapshot().ratioTransferred()).hasValue(1.0);
+    }
+
+    static Stream<Arguments> unusableDestinations() {
+        return Stream.of(
+            // description, object content, destination content or null if there is no destination file
+            Arguments.of("empty object, no destination file", new byte[0], null),
+            Arguments.of("destination longer than the object", FULL_OBJECT_CONTENT,
+                         Arrays.copyOf(FULL_OBJECT_CONTENT, OBJECT_SIZE + 100)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unusableDestinations")
+    void resumeDownload_destinationCannotBeContinued_shouldRestartFromBeginning(String description,
+                                                                               byte[] objectContent,
+                                                                               byte[] destinationContent)
+        throws IOException {
+        Files.deleteIfExists(destination);
+        if (destinationContent != null) {
+            Files.write(destination, destinationContent);
+        }
+        stubFor(head(urlPathEqualTo(URL_PATH))
+                    .willReturn(aResponse().withStatus(200)
+                                           .withHeader("Content-Length", String.valueOf(objectContent.length))
+                                           .withHeader("Last-Modified", LAST_MODIFIED_HTTP)
+                                           .withHeader("ETag", E_TAG)));
+        stubFor(get(urlPathEqualTo(URL_PATH))
+                    .withHeader("Range", absent())
+                    .willReturn(aResponse().withStatus(200)
+                                           .withHeader("Content-Length", String.valueOf(objectContent.length))
+                                           .withHeader("Last-Modified", LAST_MODIFIED_HTTP)
+                                           .withHeader("ETag", E_TAG)
+                                           .withBody(objectContent)));
+        ResumableFileDownload paused =
+            ResumableFileDownload.builder()
+                                 .downloadFileRequest(d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY))
+                                                            .destination(destination))
+                                 .bytesTransferred(destination.toFile().length())
+                                 .fileLastModified(Instant.ofEpochMilli(destination.toFile().lastModified()))
+                                 .s3ObjectLastModified(LAST_MODIFIED)
+                                 .s3ObjectEtag(E_TAG)
+                                 .build();
+
+        assertThat(tm.resumeDownloadFile(paused).completionFuture()).succeedsWithin(Duration.ofSeconds(10));
+
+        assertThat(readFileBytes()).isEqualTo(objectContent);
+    }
+
     /**
      * The token a paused download of the four-part object leaves after a serialize and deserialize round trip, when
      * {@code completedParts} had completed and the parts in between had not: the destination file holds those parts at
@@ -521,7 +699,10 @@ class ResumeDownloadWireMockTest {
                                                 .contentLength((long) PART_SIZE)
                                                 .contentRange("bytes 0-" + (PART_SIZE - 1) + "/" + OBJECT_SIZE)
                                                 .build());
+        return pausedAfterFirstPart(resumeContext);
+    }
 
+    private ResumableFileDownload pausedAfterFirstPart(MultipartDownloadResumeContext resumeContext) {
         GetObjectRequest getObjectRequest =
             GetObjectRequest.builder()
                             .bucket(BUCKET)

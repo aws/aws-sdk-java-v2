@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `S3TransferManager#resumeDownloadFile` hanging or throwing `IllegalArgumentException` for a multipart download paused as its first or last part completed."
+}
