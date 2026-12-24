@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.s3.mockserver.client;
 
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.http.apache5.Apache5HttpClient;
@@ -22,10 +24,16 @@ import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.crt.AwsCrtAsyncHttpClient;
 import software.amazon.awssdk.http.crt.AwsCrtHttpClient;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
+import software.amazon.awssdk.http.nio.netty.SdkEventLoopGroup;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.services.s3.crt.S3CrtHttpConfiguration;
+import software.amazon.awssdk.utils.SystemSetting;
 
 public final class HttpClient {
+
+    static final String NETTY_TLS_NEGOTIATION_TIMEOUT_PROPERTY = "mockserver.netty.tlsNegotiationTimeout";
+
+    static final String NETTY_CONNECTION_ACQUISITION_TIMEOUT_PROPERTY = "mockserver.netty.connectionAcquisitionTimeout";
 
     public enum Type {
         APACHE("md/http#Apache ", false),
@@ -63,6 +71,37 @@ public final class HttpClient {
     private HttpClient() {
     }
 
+    static Duration durationProperty(String property) {
+        String value = propertySetting(property).getStringValue().orElse(null);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Duration.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(property + " is not an ISO-8601 duration: " + value, e);
+        }
+    }
+
+    private static SystemSetting propertySetting(String property) {
+        return new SystemSetting() {
+            @Override
+            public String property() {
+                return property;
+            }
+
+            @Override
+            public String environmentVariable() {
+                return null;
+            }
+
+            @Override
+            public String defaultValue() {
+                return null;
+            }
+        };
+    }
+
     public static void apply(ClientBuilder builder, Type type) {
         builder.setHttpType(type);
         if (builder.syncTransport() != null) {
@@ -92,7 +131,8 @@ public final class HttpClient {
                             .build());
         } else if (type.isAsync()) {
             builder.setAsync(true);
-            builder.asyncClient().httpClientBuilder(TrustAllBuilder.async(asyncClientBuilder(type, builder.proxyPort())));
+            builder.asyncClient().httpClientBuilder(TrustAllBuilder.async(asyncClientBuilder(type, builder.proxyPort(),
+                    builder.nettyEventLoopThreads())));
         } else {
             builder.client().httpClientBuilder(TrustAllBuilder.sync(clientBuilder(type, builder.proxyPort())));
         }
@@ -117,11 +157,23 @@ public final class HttpClient {
         }
     }
 
-    private static SdkAsyncHttpClient.Builder<?> asyncClientBuilder(Type type, int proxyPort) {
+    private static SdkAsyncHttpClient.Builder<?> asyncClientBuilder(Type type, int proxyPort, Integer nettyEventLoopThreads) {
         switch (type) {
             case NETTY_NIO:
-                return NettyNioAsyncHttpClient.builder()
+                NettyNioAsyncHttpClient.Builder netty = NettyNioAsyncHttpClient.builder()
                         .proxyConfiguration(LoopbackProxy.netty(proxyPort));
+                if (nettyEventLoopThreads != null) {
+                    netty.eventLoopGroupBuilder(SdkEventLoopGroup.builder().numberOfThreads(nettyEventLoopThreads));
+                }
+                Duration tlsNegotiationTimeout = durationProperty(NETTY_TLS_NEGOTIATION_TIMEOUT_PROPERTY);
+                if (tlsNegotiationTimeout != null) {
+                    netty.tlsNegotiationTimeout(tlsNegotiationTimeout);
+                }
+                Duration acquisitionTimeout = durationProperty(NETTY_CONNECTION_ACQUISITION_TIMEOUT_PROPERTY);
+                if (acquisitionTimeout != null) {
+                    netty.connectionAcquisitionTimeout(acquisitionTimeout);
+                }
+                return netty;
             case AWS_CRT_ASYNC:
                 return AwsCrtAsyncHttpClient.builder()
                         .proxyConfiguration(LoopbackProxy.crt(proxyPort));
