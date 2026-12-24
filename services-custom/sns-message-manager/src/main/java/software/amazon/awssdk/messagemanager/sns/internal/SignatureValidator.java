@@ -31,7 +31,6 @@ import software.amazon.awssdk.messagemanager.sns.model.SnsMessage;
 import software.amazon.awssdk.messagemanager.sns.model.SnsNotification;
 import software.amazon.awssdk.messagemanager.sns.model.SnsSubscriptionConfirmation;
 import software.amazon.awssdk.messagemanager.sns.model.SnsUnsubscribeConfirmation;
-import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Validate;
 
@@ -93,7 +92,7 @@ public final class SignatureValidator {
         validateSignedFields(message);
 
         String canonicalMessage = buildCanonicalMessage(message);
-        LOG.debug(() -> "Canonical message: " + LogSanitizer.escapeControlCharacters(canonicalMessage));
+        LOG.debug(() -> String.format("Canonical message: %s%n", canonicalMessage));
 
         return new PreparedSignature(canonicalMessage.getBytes(StandardCharsets.UTF_8),
                                      message.signature().asByteArray(),
