@@ -39,6 +39,7 @@ import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.Validate;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
+import software.amazon.awssdk.utils.internal.UriPathNormalizer;
 
 /**
  * A class that represents a canonical request in AWS, as documented:
@@ -446,10 +447,8 @@ public final class V4CanonicalRequest {
         }
 
         if (options.normalizePath) {
-            path = uri().normalize().getRawPath();
+            path = UriPathNormalizer.normalizeAbsolutePath(uri().getRawPath());
         }
-
-
 
         if (options.doubleUrlEncode) {
             path = SdkHttpUtils.urlEncodeIgnoreSlashes(path);
