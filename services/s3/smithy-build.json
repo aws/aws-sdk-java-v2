@@ -1,0 +1,355 @@
+{
+    "version": "1.0",
+    "sources": [
+        "src/main/resources/codegen-resources/model.json"
+    ],
+    "projections": {
+        "sdk": {
+            "transforms": [
+                {
+                    "name": "renameShapes",
+                    "args": {
+                        "renamed": {
+                            "com.amazonaws.s3#Error": "com.amazonaws.s3#S3Error",
+                            "com.amazonaws.s3#Object": "com.amazonaws.s3#S3Object"
+                        }
+                    }
+                },
+                {
+                    "name": "addShapes",
+                    "args": {
+                        "shapes": {
+                            "com.amazonaws.s3#SdkPartType": {
+                                "type": "enum",
+                                "members": {
+                                    "DEFAULT": {
+                                        "target": "smithy.api#Unit",
+                                        "traits": {
+                                            "smithy.api#enumValue": "DEFAULT"
+                                        }
+                                    },
+                                    "LAST": {
+                                        "target": "smithy.api#Unit",
+                                        "traits": {
+                                            "smithy.api#enumValue": "LAST"
+                                        }
+                                    }
+                                }
+                            },
+                            "com.amazonaws.s3#SDK_long": {
+                                "type": "long"
+                            },
+                            "com.amazonaws.s3#SDK_timestamp": {
+                                "type": "timestamp"
+                            },
+                            "com.amazonaws.s3#SdkCustomization_timestamp": {
+                                "type": "timestamp"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "addOrOverrideTraits",
+                    "args": {
+                        "traits": {
+                            "com.amazonaws.s3#GetObjectOutput$Expires": {
+                                "smithy.api#deprecated": {
+                                    "message": "Usage of the Expires field is deprecated in favor of the more flexible and less error prone ExpiresString"
+                                }
+                            },
+                            "com.amazonaws.s3#HeadObjectOutput$Expires": {
+                                "smithy.api#deprecated": {
+                                    "message": "Usage of the Expires field is deprecated in favor of the more flexible and less error prone ExpiresString"
+                                }
+                            },
+                            "com.amazonaws.s3#CopyObjectRequest$CopySource": {
+                                "smithy.api#deprecated": {
+                                    "message": "The {@code copySource} parameter has been deprecated in favor of the more user-friendly {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters. The {@code copySource} parameter will remain fully functional, but it must not be used in conjunction with its replacement parameters."
+                                }
+                            },
+                            "com.amazonaws.s3#UploadPartCopyRequest$CopySource": {
+                                "smithy.api#deprecated": {
+                                    "message": "The {@code copySource} parameter has been deprecated in favor of the more user-friendly {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters. The {@code copySource} parameter will remain fully functional, but it must not be used in conjunction with its replacement parameters."
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "renameMembers",
+                    "args": {
+                        "renamed": {
+                            "com.amazonaws.s3#CopyObjectRequest$Bucket": {
+                                "name": "DestinationBucket",
+                                "traits": {
+                                    "software.amazon.awssdk.codegen#deprecatedName": "Bucket"
+                                }
+                            },
+                            "com.amazonaws.s3#CopyObjectRequest$Key": {
+                                "name": "DestinationKey",
+                                "traits": {
+                                    "software.amazon.awssdk.codegen#deprecatedName": "Key"
+                                }
+                            },
+                            "com.amazonaws.s3#UploadPartCopyRequest$Bucket": {
+                                "name": "DestinationBucket",
+                                "traits": {
+                                    "software.amazon.awssdk.codegen#deprecatedName": "Bucket"
+                                }
+                            },
+                            "com.amazonaws.s3#UploadPartCopyRequest$Key": {
+                                "name": "DestinationKey",
+                                "traits": {
+                                    "software.amazon.awssdk.codegen#deprecatedName": "Key"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "addOrOverrideTraits",
+                    "args": {
+                        "traits": {
+                            "com.amazonaws.s3#SdkPartType": {
+                                "software.amazon.awssdk.codegen#synthetic": {}
+                            },
+                            "com.amazonaws.s3#GetObjectOutput$Expires": {
+                                "software.amazon.awssdk.codegen#ignoreDataTypeConversionFailures": {}
+                            },
+                            "com.amazonaws.s3#HeadObjectOutput$Expires": {
+                                "software.amazon.awssdk.codegen#ignoreDataTypeConversionFailures": {}
+                            },
+                            "com.amazonaws.s3#FilterRuleName$prefix": {
+                                "smithy.api#enumValue": "Prefix",
+                                "software.amazon.awssdk.codegen#enumConstantName": "PREFIX"
+                            },
+                            "com.amazonaws.s3#FilterRuleName$suffix": {
+                                "smithy.api#enumValue": "Suffix",
+                                "software.amazon.awssdk.codegen#enumConstantName": "SUFFIX"
+                            },
+                            "com.amazonaws.s3#HeadBucket": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "BucketExists": {
+                                        "maxAttempts": 20,
+                                        "delay": 5,
+                                        "acceptors": [
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 200
+                                            },
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 301
+                                            },
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 403
+                                            },
+                                            {
+                                                "matcher": "status",
+                                                "state": "retry",
+                                                "expected": 404
+                                            }
+                                        ]
+                                    },
+                                    "BucketNotExists": {
+                                        "maxAttempts": 20,
+                                        "delay": 5,
+                                        "acceptors": [
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 404
+                                            }
+                                        ]
+                                    }
+                                }
+                            },
+                            "com.amazonaws.s3#HeadObject": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ObjectExists": {
+                                        "maxAttempts": 20,
+                                        "delay": 5,
+                                        "acceptors": [
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 200
+                                            },
+                                            {
+                                                "matcher": "status",
+                                                "state": "retry",
+                                                "expected": 404
+                                            }
+                                        ]
+                                    },
+                                    "ObjectNotExists": {
+                                        "maxAttempts": 20,
+                                        "delay": 5,
+                                        "acceptors": [
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 404
+                                            }
+                                        ]
+                                    }
+                                }
+                            },
+                            "com.amazonaws.s3#ListMultipartUploads": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "KeyMarker",
+                                        "UploadIdMarker"
+                                    ],
+                                    "outputToken": [
+                                        "NextKeyMarker",
+                                        "NextUploadIdMarker"
+                                    ],
+                                    "resultKey": [
+                                        "Uploads",
+                                        "CommonPrefixes"
+                                    ],
+                                    "moreResults": "IsTruncated",
+                                    "limitKey": "MaxUploads"
+                                }
+                            },
+                            "com.amazonaws.s3#ListObjectsV2": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "ContinuationToken"
+                                    ],
+                                    "outputToken": [
+                                        "NextContinuationToken"
+                                    ],
+                                    "resultKey": [
+                                        "Contents",
+                                        "CommonPrefixes"
+                                    ],
+                                    "limitKey": "MaxKeys"
+                                }
+                            },
+                            "com.amazonaws.s3#ListObjectVersions": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "KeyMarker",
+                                        "VersionIdMarker"
+                                    ],
+                                    "outputToken": [
+                                        "NextKeyMarker",
+                                        "NextVersionIdMarker"
+                                    ],
+                                    "resultKey": [
+                                        "Versions",
+                                        "DeleteMarkers",
+                                        "CommonPrefixes"
+                                    ],
+                                    "moreResults": "IsTruncated",
+                                    "limitKey": "MaxKeys"
+                                }
+                            },
+                            "com.amazonaws.s3#ListParts": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "PartNumberMarker"
+                                    ],
+                                    "outputToken": [
+                                        "NextPartNumberMarker"
+                                    ],
+                                    "resultKey": [
+                                        "Parts"
+                                    ],
+                                    "moreResults": "IsTruncated",
+                                    "limitKey": "MaxParts"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "retargetMembers",
+                    "args": {
+                        "targets": {
+                            "com.amazonaws.s3#S3Object$Size": "com.amazonaws.s3#SDK_long",
+                            "com.amazonaws.s3#GetObjectOutput$Expires": "com.amazonaws.s3#SDK_timestamp",
+                            "com.amazonaws.s3#HeadObjectOutput$Expires": "com.amazonaws.s3#SDK_timestamp",
+                            "com.amazonaws.s3#ObjectVersion$Size": "com.amazonaws.s3#SDK_long",
+                            "com.amazonaws.s3#Part$Size": "com.amazonaws.s3#SDK_long"
+                        }
+                    }
+                },
+                {
+                    "name": "injectMembers",
+                    "args": {
+                        "members": {
+                            "com.amazonaws.s3#CopyObjectRequest$SourceBucket": {
+                                "target": "com.amazonaws.s3#BucketName",
+                                "traits": {
+                                    "smithy.api#documentation": "The name of the bucket containing the object to copy. The provided input will be URL encoded. The {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters must not be used in conjunction with the {@code copySource} parameter."
+                                }
+                            },
+                            "com.amazonaws.s3#CopyObjectRequest$SourceKey": {
+                                "target": "com.amazonaws.s3#ObjectKey",
+                                "traits": {
+                                    "smithy.api#documentation": "The key of the object to copy. The provided input will be URL encoded. The {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters must not be used in conjunction with the {@code copySource} parameter."
+                                }
+                            },
+                            "com.amazonaws.s3#CopyObjectRequest$SourceVersionId": {
+                                "target": "com.amazonaws.s3#ObjectVersionId",
+                                "traits": {
+                                    "smithy.api#documentation": "Specifies a particular version of the source object to copy. By default the latest version is copied. The {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters must not be used in conjunction with the {@code copySource} parameter."
+                                }
+                            },
+                            "com.amazonaws.s3#UploadPartCopyRequest$SourceBucket": {
+                                "target": "com.amazonaws.s3#BucketName",
+                                "traits": {
+                                    "smithy.api#documentation": "The name of the bucket containing the object to copy. The provided input will be URL encoded. The {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters must not be used in conjunction with the {@code copySource} parameter."
+                                }
+                            },
+                            "com.amazonaws.s3#UploadPartCopyRequest$SourceKey": {
+                                "target": "com.amazonaws.s3#ObjectKey",
+                                "traits": {
+                                    "smithy.api#documentation": "The key of the object to copy. The provided input will be URL encoded. The {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters must not be used in conjunction with the {@code copySource} parameter."
+                                }
+                            },
+                            "com.amazonaws.s3#UploadPartCopyRequest$SourceVersionId": {
+                                "target": "com.amazonaws.s3#ObjectVersionId",
+                                "traits": {
+                                    "smithy.api#documentation": "Specifies a particular version of the source object to copy. By default the latest version is copied. The {@code sourceBucket}, {@code sourceKey}, and {@code sourceVersionId} parameters must not be used in conjunction with the {@code copySource} parameter."
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "changeTypes",
+                    "args": {
+                        "shapeTypes": {
+                            "com.amazonaws.s3#ReplicationRuleFilter": "union",
+                            "com.amazonaws.s3#LifecycleRuleFilter": "union"
+                        }
+                    }
+                },
+                {
+                    "name": "retargetMembers",
+                    "args": {
+                        "targets": {
+                            "com.amazonaws.s3#WriteGetObjectResponseRequest$Expires": "com.amazonaws.s3#SdkCustomization_timestamp",
+                            "com.amazonaws.s3#CreateMultipartUploadRequest$Expires": "com.amazonaws.s3#SdkCustomization_timestamp",
+                            "com.amazonaws.s3#PutObjectRequest$Expires": "com.amazonaws.s3#SdkCustomization_timestamp",
+                            "com.amazonaws.s3#CopyObjectRequest$Expires": "com.amazonaws.s3#SdkCustomization_timestamp"
+                        }
+                    }
+                }
+            ],
+            "plugins": {
+                "aws-sdk-java-v2-codegen": {
+                    "customizationConfig": "src/main/resources/codegen-resources/customization.config"
+                }
+            }
+        }
+    }
+}
