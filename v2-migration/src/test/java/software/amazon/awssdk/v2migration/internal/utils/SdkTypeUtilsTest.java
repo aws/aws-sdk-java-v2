@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.v2migration.internal.utils;
 
+import static java.util.Collections.emptyList;
+import static java.util.Collections.singletonList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -30,6 +32,8 @@ import com.amazonaws.services.sns.message.SnsMessageManager;
 import com.amazonaws.services.sqs.AmazonSQS;
 import com.amazonaws.services.sqs.model.SendMessageRequest;
 import com.amazonaws.services.stepfunctions.builder.StepFunctionBuilder;
+import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,6 +100,49 @@ public class SdkTypeUtilsTest {
             Arguments.of(SqsClientBuilder.class.getCanonicalName(),
                          SqsClient.class.getCanonicalName())
         );
+    }
+
+    @Test
+    public void isAssignableTo_typeMatchesPattern_returnsTrue() {
+        JavaType type = JavaType.buildType("com.example.Foo");
+        assertThat(SdkTypeUtils.isAssignableTo(Pattern.compile("com\\.example\\.F.*"), type)).isTrue();
+    }
+
+    @Test
+    public void isAssignableTo_supertypeMatchesPattern_returnsTrue() {
+        JavaType.Class type = classType("com.example.Child", classType("com.example.Parent", null, emptyList()), emptyList());
+        assertThat(SdkTypeUtils.isAssignableTo(Pattern.compile("com.example.Parent"), type)).isTrue();
+    }
+
+    @Test
+    public void isAssignableTo_interfaceMatchesPattern_returnsTrue() {
+        JavaType.Class type = classType("com.example.Impl", null, singletonList(classType("com.example.Api", null, emptyList())));
+        assertThat(SdkTypeUtils.isAssignableTo(Pattern.compile("com.example.Api"), type)).isTrue();
+    }
+
+    @Test
+    public void isAssignableTo_typeVariableBoundMatchesPattern_returnsTrue() {
+        JavaType.GenericTypeVariable type = new JavaType.GenericTypeVariable(
+            null, "T", JavaType.GenericTypeVariable.Variance.COVARIANT, singletonList(JavaType.buildType("com.example.Bound")));
+        assertThat(SdkTypeUtils.isAssignableTo(Pattern.compile("com.example.Bound"), type)).isTrue();
+    }
+
+    @Test
+    public void isAssignableTo_noTypeInHierarchyMatches_returnsFalse() {
+        JavaType.Class type = classType("com.example.Child", classType("com.example.Parent", null, emptyList()), emptyList());
+        assertThat(SdkTypeUtils.isAssignableTo(Pattern.compile("com.example.Other"), type)).isFalse();
+    }
+
+    @Test
+    public void isAssignableTo_nullOrUnknownType_returnsFalse() {
+        assertThat(SdkTypeUtils.isAssignableTo(Pattern.compile(".*"), null)).isFalse();
+        assertThat(SdkTypeUtils.isAssignableTo(Pattern.compile("com.example.Foo"), JavaType.Unknown.getInstance())).isFalse();
+    }
+
+    private static JavaType.Class classType(String fqn, JavaType.FullyQualified supertype,
+                                            List<JavaType.FullyQualified> interfaces) {
+        return new JavaType.Class(null, 0L, fqn, JavaType.FullyQualified.Kind.Class, null, supertype, null, null,
+                                  interfaces, null, null);
     }
 
     @Test
