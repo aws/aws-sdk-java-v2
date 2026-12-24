@@ -32,10 +32,12 @@ public class AddEmptyOutputShape implements IntermediateModelShapeProcessor {
 
     private final ServiceModel serviceModel;
     private final NamingStrategy namingStrategy;
+    private final IntermediateModelBuilder builder;
 
     public AddEmptyOutputShape(IntermediateModelBuilder builder) {
         this.serviceModel = builder.getService();
         this.namingStrategy = builder.getNamingStrategy();
+        this.builder = builder;
     }
 
     @Override
@@ -57,6 +59,8 @@ public class AddEmptyOutputShape implements IntermediateModelShapeProcessor {
             Output output = operation.getOutput();
             if (output == null) {
                 String outputShape = namingStrategy.getResponseClassName(operationName);
+                builder.getShapeNameCollisionChecker().claim(outputShape,
+                                                             ShapeNameCollisionChecker.Source.emptyResponse(operationName));
                 OperationModel operationModel = currentOperations.get(operationName);
 
                 operationModel.setReturnType(new ReturnTypeModel(outputShape));

@@ -60,6 +60,9 @@ final class AddOutputShapes extends AddShapes implements IntermediateModelShapeP
 
                 String javaResponseClassName = getNamingStrategy()
                         .getResponseClassName(operationName);
+                getShapeNameCollisionChecker().claim(javaResponseClassName,
+                                                     ShapeNameCollisionChecker.Source.response(operationName,
+                                                                                               output.getShape()));
 
                 ShapeModel outputShape = generateOutputShapeModel(operation, javaResponseClassName,
                                                                   c2jShapes);
