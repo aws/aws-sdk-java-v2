@@ -324,8 +324,8 @@ public final class WireInvariants {
     }
 
     private static boolean isAwsChunked(CapturedRequest r) {
-        return r.optionalHeader("Content-Encoding").map(v -> v.toLowerCase(java.util.Locale.ROOT)
-                .contains("aws-chunked")).orElse(false);
+        return software.amazon.awssdk.s3.mockserver.server.ChunkedCapturingInputStream.isAwsChunked(
+                r.optionalHeader("Content-Encoding").orElse(null), r.optionalHeader("x-amz-content-sha256").orElse(null));
     }
 
     private static boolean sameObject(CapturedRequest a, CapturedRequest b) {

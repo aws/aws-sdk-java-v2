@@ -27,6 +27,7 @@ public final class S3Host {
     public enum Style {
         VIRTUAL_HOSTED,
         ACCESS_POINT,
+        MULTI_REGION_ACCESS_POINT,
         PATH_STYLE,
         UNRECOGNIZED
     }
@@ -37,6 +38,8 @@ public final class S3Host {
     private static final String DNS_SUFFIX = "\\.amazonaws\\.com$";
     private static final Pattern ACCESS_POINT_HOST = Pattern.compile(
             "^([a-z0-9-]+)-(\\d{12})\\.s3-accesspoint(-fips)?(\\.dualstack)?\\.([a-z0-9-]+)" + DNS_SUFFIX);
+    private static final Pattern MULTI_REGION_ACCESS_POINT_HOST = Pattern.compile(
+            "^([a-z][a-z0-9]*\\.mrap)\\.accesspoint\\.s3-global" + DNS_SUFFIX);
     private static final Pattern VIRTUAL_HOSTED_HOST = Pattern.compile(
             "^([^.]+)\\.s3(-fips)?(\\.dualstack)?(?:[.-]([a-z0-9-]+))?(\\.dualstack)?" + DNS_SUFFIX);
     private static final Pattern PATH_STYLE_HOST = Pattern.compile(
@@ -72,6 +75,10 @@ public final class S3Host {
         if (ap.matches()) {
             return new S3Host(host, Style.ACCESS_POINT, ap.group(1), ap.group(2), ap.group(5),
                     ap.group(3) != null, ap.group(4) != null);
+        }
+        Matcher mrap = MULTI_REGION_ACCESS_POINT_HOST.matcher(host);
+        if (mrap.matches()) {
+            return new S3Host(host, Style.MULTI_REGION_ACCESS_POINT, mrap.group(1), null, null, false, false);
         }
         Matcher vh = VIRTUAL_HOSTED_HOST.matcher(host);
         if (vh.matches()) {
@@ -135,7 +142,8 @@ public final class S3Host {
     }
 
     public boolean pathIsKey() {
-        return style == Style.VIRTUAL_HOSTED || style == Style.ACCESS_POINT;
+        return style == Style.VIRTUAL_HOSTED || style == Style.ACCESS_POINT
+                || style == Style.MULTI_REGION_ACCESS_POINT;
     }
 
     @Override

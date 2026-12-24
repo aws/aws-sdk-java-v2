@@ -41,7 +41,9 @@ public final class ResponderChain {
     public Response serve(Request request, CapturedBody body, int unmatchedStatus) {
         for (MockResponder responder : responders) {
             if (responder.matches(request)) {
-                return responder.respond(request, body);
+                Response response = responder.respond(request, body);
+                HeaderOctets.checkResponseHead(response);
+                return response;
             }
         }
         String description = request.method() + " " + request.path();
