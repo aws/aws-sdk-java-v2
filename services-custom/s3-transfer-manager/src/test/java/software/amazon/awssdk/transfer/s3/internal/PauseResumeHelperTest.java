@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -27,6 +28,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -41,9 +43,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.RequestPayer;
 import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.testutils.RandomTempFile;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileUpload;
@@ -161,6 +166,38 @@ class PauseResumeHelperTest {
                 assertThat(event.getThrown()).hasToString("java.lang.RuntimeException: abort\\r\\nfailed");
             });
         }
+    }
+
+    @Test
+    void fileModified_whenFileChanged_abortCarriesRequestPayerBucketOwnerAndOverrideConfiguration() {
+        PutObjectRequest putObjectRequest =
+            PutObjectRequest.builder()
+                            .bucket("bucket")
+                            .key("key")
+                            .requestPayer(RequestPayer.REQUESTER)
+                            .expectedBucketOwner("111122223333")
+                            .overrideConfiguration(o -> o.putHeader("x-amz-test", "value"))
+                            .build();
+        ResumableFileUpload upload = ResumableFileUpload.builder()
+                                                        .fileLength(file.length() + 1)
+                                                        .fileLastModified(Instant.ofEpochMilli(file.lastModified()))
+                                                        .multipartUploadId("someId")
+                                                        .uploadFileRequest(r -> r.putObjectRequest(putObjectRequest).source(file))
+                                                        .build();
+        S3AsyncClient s3AsyncClient = mock(S3AsyncClient.class);
+        when(s3AsyncClient.abortMultipartUpload(any(AbortMultipartUploadRequest.class)))
+            .thenReturn(CompletableFuture.completedFuture(AbortMultipartUploadResponse.builder().build()));
+
+        assertThat(helper.fileModified(upload, s3AsyncClient)).isTrue();
+
+        ArgumentCaptor<AbortMultipartUploadRequest> abortCaptor = ArgumentCaptor.forClass(AbortMultipartUploadRequest.class);
+        verify(s3AsyncClient).abortMultipartUpload(abortCaptor.capture());
+        AbortMultipartUploadRequest abortRequest = abortCaptor.getValue();
+        assertThat(abortRequest.uploadId()).isEqualTo("someId");
+        assertThat(abortRequest.requestPayer()).isEqualTo(RequestPayer.REQUESTER);
+        assertThat(abortRequest.expectedBucketOwner()).isEqualTo("111122223333");
+        assertThat(abortRequest.overrideConfiguration())
+            .hasValueSatisfying(o -> assertThat(o.headers()).containsEntry("x-amz-test", Collections.singletonList("value")));
     }
 
     private ResumableFileUpload upload(Long fileLength, Long partSizeInBytes, Long totalParts, Long transferredParts) {

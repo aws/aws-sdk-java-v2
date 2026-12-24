@@ -15,8 +15,8 @@
 
 package software.amazon.awssdk.transfer.s3.internal.model;
 
-import java.io.File;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.services.s3.multipart.PauseObservable;
@@ -40,15 +40,25 @@ public final class DefaultFileUpload implements FileUpload {
     private final TransferProgress progress;
     private final UploadFileRequest request;
     private final PauseObservable pauseObservable;
+    private final Instant fileLastModified;
+    private final Long fileLength;
 
+    /**
+     * {@code fileLastModified} and {@code fileLength} describe the source file when the upload started, and are null for a new
+     * upload on a client that cannot pause.
+     */
     public DefaultFileUpload(CompletableFuture<CompletedFileUpload> completionFuture,
                              TransferProgress progress,
                              PauseObservable pauseObservable,
-                             UploadFileRequest request) {
+                             UploadFileRequest request,
+                             Instant fileLastModified,
+                             Long fileLength) {
         this.completionFuture = Validate.paramNotNull(completionFuture, "completionFuture");
         this.progress = Validate.paramNotNull(progress, "progress");
         this.request = Validate.paramNotNull(request, "request");
         this.pauseObservable = pauseObservable;
+        this.fileLastModified = fileLastModified;
+        this.fileLength = fileLength;
         this.resumableFileUpload = new Lazy<>(this::doPause);
     }
 
@@ -65,21 +75,10 @@ public final class DefaultFileUpload implements FileUpload {
     }
 
     private ResumableFileUpload doPause() {
-        File sourceFile = request.source().toFile();
-        Instant fileLastModified = Instant.ofEpochMilli(sourceFile.lastModified());
-
         ResumableFileUpload.Builder resumableFileBuilder = ResumableFileUpload.builder()
                                                                               .fileLastModified(fileLastModified)
-                                                                              .fileLength(sourceFile.length())
+                                                                              .fileLength(fileLength)
                                                                               .uploadFileRequest(request);
-
-        boolean futureCompletedExceptionally = completionFuture.isCompletedExceptionally();
-        if (completionFuture.isDone() && !futureCompletedExceptionally) {
-            log.debug(() -> "The upload future was finished and was not completed exceptionally. There will be no S3ResumeToken "
-                            + "returned.");
-
-            return resumableFileBuilder.build();
-        }
 
         S3ResumeToken token = pauseObservable.pause();
 
@@ -89,13 +88,7 @@ public final class DefaultFileUpload implements FileUpload {
             return resumableFileBuilder.build();
         }
 
-        if (futureCompletedExceptionally) {
-            log.debug(() -> "The upload future was completed exceptionally but has been successfully paused and a S3ResumeToken "
-                            + "was returned.");
-        } else {
-            log.debug(() -> "The upload was successfully paused and a S3ResumeToken was returned.");
-        }
-
+        log.debug(() -> "An S3ResumeToken was returned. The upload was paused or had already failed.");
         return resumableFileBuilder.multipartUploadId(token.uploadId())
                                    .totalParts(token.totalNumParts())
                                    .transferredParts(token.numPartsCompleted())
@@ -136,6 +129,12 @@ public final class DefaultFileUpload implements FileUpload {
         if (!request.equals(that.request)) {
             return false;
         }
+        if (!Objects.equals(fileLastModified, that.fileLastModified)) {
+            return false;
+        }
+        if (!Objects.equals(fileLength, that.fileLength)) {
+            return false;
+        }
         return pauseObservable == that.pauseObservable;
     }
 
@@ -145,7 +144,9 @@ public final class DefaultFileUpload implements FileUpload {
         result = 31 * result + completionFuture.hashCode();
         result = 31 * result + progress.hashCode();
         result = 31 * result + request.hashCode();
-        result = 31 * result + pauseObservable.hashCode();
+        result = 31 * result + Objects.hashCode(pauseObservable);
+        result = 31 * result + Objects.hashCode(fileLastModified);
+        result = 31 * result + Objects.hashCode(fileLength);
         return result;
     }
 

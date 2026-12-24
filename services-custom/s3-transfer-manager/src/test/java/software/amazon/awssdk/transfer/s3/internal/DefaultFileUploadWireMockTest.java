@@ -19,6 +19,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.moreThanOrExactly;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -42,6 +43,8 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -212,6 +215,36 @@ public class DefaultFileUploadWireMockTest {
         fileUpload.completionFuture().cancel(true);
 
         awaitRequest(deleteRequestedFor(urlPathEqualTo("/bucket/key")).withQueryParam("uploadId", matching("uploadId")));
+    }
+
+    @Test
+    void resumeUploadFile_whenS3NoLongerHasTheUpload_uploadsFromBeginning() throws IOException {
+        wireMock.resetAll();
+        S3TransferManager tm = S3TransferManager.builder().s3Client(s3).build();
+        wireMock.stubFor(get(urlPathEqualTo("/bucket/key"))
+                             .withQueryParam("uploadId", matching("abortedUploadId"))
+                             .willReturn(aResponse()
+                                             .withStatus(404)
+                                             .withBody("<Error><Code>NoSuchUpload</Code></Error>")));
+        stubCreateMpuSuccessfulResponse();
+        stubUploadPartSuccessfulResponse(0);
+        stubCompleteMpuSuccessfulResponse(0);
+        ResumableFileUpload resumableFileUpload =
+            ResumableFileUpload.builder()
+                               .uploadFileRequest(createUploadFileRequest())
+                               .fileLength(Files.size(testFile))
+                               .fileLastModified(Instant.ofEpochMilli(testFile.toFile().lastModified()))
+                               .multipartUploadId("abortedUploadId")
+                               .partSizeInBytes(8 * 1024 * 1024L)
+                               .totalParts(4L)
+                               .transferredParts(2L)
+                               .build();
+
+        FileUpload fileUpload = tm.resumeUploadFile(resumableFileUpload);
+
+        assertThat(fileUpload.completionFuture()).succeedsWithin(Duration.ofSeconds(10))
+                                                 .satisfies(r -> assertThat(r.response().eTag()).isEqualTo("\"etag\""));
+        wireMock.verify(postRequestedFor(urlEqualTo("/bucket/key?uploads")));
     }
 
     private static void awaitRequest(RequestPatternBuilder pattern) throws InterruptedException {

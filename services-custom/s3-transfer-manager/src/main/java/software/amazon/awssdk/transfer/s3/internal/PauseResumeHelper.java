@@ -15,8 +15,11 @@
 
 package software.amazon.awssdk.transfer.s3.internal;
 
-import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.fileNotModified;
+import static software.amazon.awssdk.services.s3.internal.multipart.SdkPojoConversionUtils.toAbortMultipartUploadRequest;
+import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.lastModified;
+import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.length;
 
+import java.nio.file.Path;
 import java.util.OptionalLong;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -37,16 +40,16 @@ public class PauseResumeHelper {
     private static final Logger log = Logger.loggerFor(PauseResumeHelper.class);
 
     protected boolean fileModified(ResumableFileUpload resumableFileUpload, S3AsyncClient s3AsyncClient) {
-        boolean fileModified = !fileNotModified(resumableFileUpload.fileLength(),
-                                                resumableFileUpload.fileLastModified(),
-                                                resumableFileUpload.uploadFileRequest().source());
+        Path source = resumableFileUpload.uploadFileRequest().source();
+        boolean fileModified = resumableFileUpload.fileLength() != length(source)
+                               || !resumableFileUpload.fileLastModified().equals(lastModified(source));
 
         if (fileModified) {
             UploadFileRequest uploadFileRequest = resumableFileUpload.uploadFileRequest();
             PutObjectRequest putObjectRequest = uploadFileRequest.putObjectRequest();
             log.debug(() -> LogSanitizer.escapeControlCharacters(
                 String.format("The file (%s) has been modified since "
-                              + "the last pause. " +
+                              + "the upload started. " +
                               "The SDK will upload the requested object in bucket"
                               + " (%s) with key (%s) from "
                               + "the "
@@ -58,12 +61,9 @@ public class PauseResumeHelper {
                                .ifPresent(id -> {
                                    log.debug(() -> LogSanitizer.escapeControlCharacters(
                                        "Aborting previous upload with multipartUploadId: " + id));
-                                   s3AsyncClient.abortMultipartUpload(
-                                                    AbortMultipartUploadRequest.builder()
-                                                                               .bucket(putObjectRequest.bucket())
-                                                                               .key(putObjectRequest.key())
-                                                                               .uploadId(id)
-                                                                               .build())
+                                   AbortMultipartUploadRequest abortRequest =
+                                       toAbortMultipartUploadRequest(putObjectRequest).uploadId(id).build();
+                                   s3AsyncClient.abortMultipartUpload(abortRequest)
                                                 .exceptionally(t -> {
                                                     if (log.logger().isWarnEnabled()) {
                                                         log.warn(() -> LogSanitizer.escapeControlCharacters(

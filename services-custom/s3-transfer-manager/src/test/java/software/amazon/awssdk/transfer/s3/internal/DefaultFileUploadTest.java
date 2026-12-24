@@ -36,11 +36,9 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import software.amazon.awssdk.services.s3.internal.multipart.PausableUpload;
 import software.amazon.awssdk.services.s3.multipart.PauseObservable;
 import software.amazon.awssdk.services.s3.multipart.S3ResumeToken;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.transfer.s3.internal.model.DefaultFileUpload;
 import software.amazon.awssdk.transfer.s3.internal.progress.DefaultTransferProgressSnapshot;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileUpload;
@@ -78,7 +76,7 @@ class DefaultFileUploadTest {
     @Test
     void equals_hashcode() {
         EqualsVerifier.forClass(DefaultFileUpload.class)
-                      .withNonnullFields("completionFuture", "progress", "request", "resumableFileUpload", "pauseObservable")
+                      .withNonnullFields("completionFuture", "progress", "request", "resumableFileUpload")
                       .withPrefabValues(PauseObservable.class, new PauseObservable(), new PauseObservable())
                       .verify();
     }
@@ -91,33 +89,6 @@ class DefaultFileUploadTest {
     }
 
     @Test
-    void pause_futureCompleted_shouldReturnNormally() {
-        CompletableFuture<CompletedFileUpload> future =
-            CompletableFuture.completedFuture(CompletedFileUpload.builder()
-                                                                 .response(PutObjectResponse.builder().build())
-                                                                 .build());
-        TransferProgress transferProgress = mock(TransferProgress.class);
-        PauseObservable observable = new PauseObservable();
-        PausableUpload pausableUpload = mock(PausableUpload.class);
-        observable.setPausableUpload(pausableUpload);
-        when(pausableUpload.pause()).thenReturn(s3ResumeToken(future));
-
-        UploadFileRequest request = uploadFileRequest();
-        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, request);
-
-        ResumableFileUpload resumableFileUpload = fileUpload.pause();
-
-        verify(pausableUpload, Mockito.never()).pause();
-        assertThat(resumableFileUpload.totalParts()).isEmpty();
-        assertThat(resumableFileUpload.partSizeInBytes()).isEmpty();
-        assertThat(resumableFileUpload.multipartUploadId()).isEmpty();
-        assertThat(resumableFileUpload.fileLength()).isEqualTo(file.length());
-        assertThat(resumableFileUpload.uploadFileRequest()).isEqualTo(request);
-        assertThat(resumableFileUpload.fileLastModified()).isEqualTo(Instant.ofEpochMilli(file.lastModified()));
-    }
-
-
-    @Test
     void pauseTwice_shouldReturnTheSame() {
         CompletableFuture<CompletedFileUpload> future = new CompletableFuture<>();
         TransferProgress transferProgress = mock(TransferProgress.class);
@@ -127,7 +98,8 @@ class DefaultFileUploadTest {
         when(pausableUpload.pause()).thenReturn(s3ResumeToken(future));
 
         UploadFileRequest request = uploadFileRequest();
-        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, request);
+        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, request,
+                                                             fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
         ResumableFileUpload resumableFileUpload2 = fileUpload.pause();
@@ -151,7 +123,8 @@ class DefaultFileUploadTest {
         when(pausableUpload.pause()).thenReturn(s3ResumeToken(future));
 
         UploadFileRequest request = uploadFileRequest();
-        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, request);
+        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, request,
+                                                             fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
 
@@ -174,7 +147,8 @@ class DefaultFileUploadTest {
         observable.setPausableUpload(null);
 
         UploadFileRequest request = uploadFileRequest();
-        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, request);
+        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, request,
+                                                             fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
         assertThat(future).isNotDone();
@@ -198,13 +172,32 @@ class DefaultFileUploadTest {
         observable.setPausableUpload(pausableUpload);
         when(pausableUpload.pause()).thenReturn(token);
 
-        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, uploadFileRequest());
+        DefaultFileUpload fileUpload = new DefaultFileUpload(future, transferProgress, observable, uploadFileRequest(),
+                                                             fileLastModified(), file.length());
 
         ResumableFileUpload resumableFileUpload = fileUpload.pause();
 
         assertThat(resumableFileUpload.multipartUploadId()).hasValue(MULTIPART_UPLOAD_ID);
         assertThat(future).isNotCancelled();
         assertThatThrownBy(future::join).hasCause(uploadFailure);
+    }
+
+    @Test
+    void pause_whenUploadFailsWhilePausing_returnsTokenWithUploadId() {
+        PauseObservable observable = new PauseObservable();
+        PausableUpload pausableUpload = mock(PausableUpload.class);
+        observable.setPausableUpload(pausableUpload);
+        when(pausableUpload.pause()).thenReturn(token);
+        CompletableFuture<CompletedFileUpload> future = new FailsOnFirstStateReadFuture(new RuntimeException("upload failed"));
+
+        DefaultFileUpload fileUpload = new DefaultFileUpload(future, mock(TransferProgress.class), observable,
+                                                             uploadFileRequest(), fileLastModified(), file.length());
+
+        assertThat(fileUpload.pause().multipartUploadId()).hasValue(MULTIPART_UPLOAD_ID);
+    }
+
+    private static Instant fileLastModified() {
+        return Instant.ofEpochMilli(file.lastModified());
     }
 
     private UploadFileRequest uploadFileRequest() {

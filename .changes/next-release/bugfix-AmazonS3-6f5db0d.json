@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon S3",
+    "contributor": "",
+    "description": "Fixed `S3TransferManager#resumeUploadFile` with a Java-based multipart-enabled `S3AsyncClient` failing with `NoSuchUploadException` when S3 no longer has the paused multipart upload, for example because it was aborted. The SDK now uploads the file from the beginning."
+}

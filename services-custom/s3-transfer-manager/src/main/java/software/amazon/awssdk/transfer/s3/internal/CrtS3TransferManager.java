@@ -22,11 +22,14 @@ import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncC
 import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_OPTION;
 import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_PATH;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.CRT_PAUSE_RESUME_TOKEN;
+import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.lastModified;
+import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.length;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.hasUnresumableRange;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.isObjectOrFileModified;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toCrtDownloadFileRequest;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -121,6 +124,12 @@ class CrtS3TransferManager extends GenericS3TransferManager {
     @Override
     public FileUpload uploadFile(UploadFileRequest uploadFileRequest) {
         Validate.paramNotNull(uploadFileRequest, "uploadFileRequest");
+        Path source = uploadFileRequest.source();
+        return uploadFile(uploadFileRequest, uploadFileRequest.putObjectRequest(), lastModified(source), length(source));
+    }
+
+    private FileUpload uploadFile(UploadFileRequest uploadFileRequest, PutObjectRequest putObjectRequest,
+                                  Instant fileLastModified, long fileLength) {
         S3MetaRequestPauseObservable observable = new S3MetaRequestPauseObservable();
 
         Long fileContentLength = AsyncRequestBody.fromFile(uploadFileRequest.source()).contentLength().orElse(null);
@@ -130,7 +139,7 @@ class CrtS3TransferManager extends GenericS3TransferManager {
             b -> b.put(METAREQUEST_PAUSE_OBSERVABLE, observable)
                   .put(CRT_PROGRESS_LISTENER, progressUpdater.crtProgressListener());
 
-        PutObjectRequest putObjectRequest = attachCrtSdkAttribute(uploadFileRequest.putObjectRequest(), attachObservable);
+        putObjectRequest = attachCrtSdkAttribute(putObjectRequest, attachObservable);
 
         CompletableFuture<CompletedFileUpload> returnFuture = new CompletableFuture<>();
 
@@ -155,7 +164,8 @@ class CrtS3TransferManager extends GenericS3TransferManager {
         }
 
 
-        return new CrtFileUpload(returnFuture, progressUpdater.progress(), observable, uploadFileRequest);
+        return new CrtFileUpload(returnFuture, progressUpdater.progress(), observable, uploadFileRequest, fileLastModified,
+                                 fileLength);
     }
 
     @Override
@@ -169,9 +179,8 @@ class CrtS3TransferManager extends GenericS3TransferManager {
 
         PutObjectRequest modifiedPutObjectRequest = attachCrtSdkAttribute(putObjectRequest, attachResumeToken);
 
-        return uploadFile(uploadFileRequest.toBuilder()
-                                           .putObjectRequest(modifiedPutObjectRequest)
-                                           .build());
+        return uploadFile(uploadFileRequest, modifiedPutObjectRequest, resumableFileUpload.fileLastModified(),
+                          resumableFileUpload.fileLength());
     }
 
     /**
