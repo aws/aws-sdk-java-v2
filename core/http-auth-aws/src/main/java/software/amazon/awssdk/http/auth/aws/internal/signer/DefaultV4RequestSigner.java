@@ -80,7 +80,8 @@ public final class DefaultV4RequestSigner implements V4RequestSigner {
                                                ? canonicalRequest.writeAndRetainCanonicalRequest(scratch)
                                                : canonicalRequest.writeCanonicalRequest(scratch);
         if (LOG.isLoggingLevelEnabled("debug")) {
-            LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequestString);
+            // Query and header values can hold credentials, so only allowlisted values are logged.
+            LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequest.canonicalRequestForLogging());
         }
         // Step 2: Create a hash of the canonical request
         byte[] canonicalRequestHash = scratch.sha256(canonicalRequestString);
