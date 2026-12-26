@@ -168,6 +168,16 @@ public class ResponseHandler extends SimpleChannelInboundHandler<HttpObject> {
                               + actualContentLength + " bytes before the connection was closed.");
     }
 
+    /**
+     * The publisher also completes when the connection closes, so a chunked body is only complete if its last chunk arrived.
+     */
+    private static void validateLastChunkReceived(HttpResponse response, ChannelHandlerContext ctx) throws IOException {
+        if (HttpUtil.isTransferEncodingChunked(response)
+            && !Boolean.TRUE.equals(ctx.channel().attr(STREAMING_COMPLETE_KEY).get())) {
+            throw new IOException(NettyUtils.closedChannelMessage(ctx.channel()));
+        }
+    }
+
     private static boolean shouldValidateResponseContentLength(ChannelHandlerContext ctx) {
         RequestContext requestContext = ctx.channel().attr(REQUEST_CONTEXT_KEY).get();
 
@@ -370,6 +380,7 @@ public class ResponseHandler extends SimpleChannelInboundHandler<HttpObject> {
 
                     try {
                         validateResponseContentLength(channelContext);
+                        validateLastChunkReceived(response, channelContext);
                         try {
                             runAndLogError(channelContext.channel(),
                                            () -> String.format("Subscriber %s threw an exception in onComplete.", subscriber),

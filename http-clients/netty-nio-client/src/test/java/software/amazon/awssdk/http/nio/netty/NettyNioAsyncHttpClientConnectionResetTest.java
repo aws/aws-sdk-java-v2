@@ -28,6 +28,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -36,6 +37,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.http.Protocol;
 import software.amazon.awssdk.http.async.AsyncExecuteRequest;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
@@ -95,6 +98,32 @@ class NettyNioAsyncHttpClientConnectionResetTest {
         }
     }
 
+    @Test
+    void execute_whenServerClosesConnectionBeforeLastChunk_failsWithClosedConnectionIOException() throws Exception {
+        String truncatedResponse = "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n";
+        serverResult = CompletableFuture.runAsync(() -> respondThenClose(truncatedResponse), serverExecutor);
+        Throwable[] failures = executeRequest(NettyNioAsyncHttpClient.builder());
+
+        for (Throwable failure : failures) {
+            assertThat(failure).isInstanceOf(ExecutionException.class);
+            assertThat(failure.getCause())
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("The connection was closed during the request");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+        // Without a length or chunks, closing the connection is what ends the body.
+        "\r\nhello"
+    })
+    void execute_whenServerClosesConnectionAfterCompleteBody_succeeds(String completeResponse) throws Exception {
+        serverResult = CompletableFuture.runAsync(() -> respondThenClose(completeResponse), serverExecutor);
+
+        assertThat(executeRequest(NettyNioAsyncHttpClient.builder())).containsOnlyNulls();
+    }
+
     private Throwable[] executeRequest(NettyNioAsyncHttpClient.Builder clientBuilder) throws Exception {
         Throwable executeFailure;
         Throwable handlerFailure;
@@ -128,6 +157,16 @@ class NettyNioAsyncHttpClientConnectionResetTest {
             readUntilEndOfHeaders(socket.getInputStream());
             // A zero linger timeout makes close() send a TCP RST instead of a FIN.
             socket.setSoLinger(true, 0);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private void respondThenClose(String headersAndBody) {
+        try (Socket socket = serverSocket.accept()) {
+            socket.setSoTimeout(SERVER_TIMEOUT_MILLIS);
+            readUntilEndOfHeaders(socket.getInputStream());
+            socket.getOutputStream().write(("HTTP/1.1 200 OK\r\n" + headersAndBody).getBytes(StandardCharsets.US_ASCII));
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
