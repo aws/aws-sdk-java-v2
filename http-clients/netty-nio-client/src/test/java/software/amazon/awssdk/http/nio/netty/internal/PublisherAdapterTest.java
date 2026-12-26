@@ -36,6 +36,7 @@ import io.netty.handler.codec.http.DefaultHttpResponse;
 import io.netty.handler.codec.http.EmptyHttpHeaders;
 import io.netty.handler.codec.http.HttpContent;
 import io.netty.handler.codec.http.HttpResponseStatus;
+import io.netty.handler.codec.http.HttpUtil;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.handler.timeout.ReadTimeoutException;
 import io.reactivex.Flowable;
@@ -292,6 +293,24 @@ public class PublisherAdapterTest {
         publisherAdapter.subscribe(subscriber);
 
         assertThat(subscriber.errorOccurred).isTrue();
+        verify(ctx).close();
+        verify(channelPool).release(channel);
+    }
+
+    @Test
+    public void onComplete_whenLastChunkNotReceived_failsAndReleasesConnection() {
+        StreamedHttpResponse streamedResponse = new DefaultStreamedHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK,
+                                                                                Flowable.just(fullHttpResponse));
+        HttpUtil.setTransferEncodingChunked(streamedResponse, true);
+        TestSubscriber subscriber = new TestSubscriber();
+
+        new ResponseHandler.PublisherAdapter(streamedResponse, ctx, requestContext, executeFuture).subscribe(subscriber);
+
+        assertThat(subscriber.isCompleted).isFalse();
+        assertThat(subscriber.error).isInstanceOf(IOException.class)
+                                    .hasMessageContaining("The connection was closed during the request");
+        verify(responseHandler).onError(subscriber.error);
+        assertThat(executeFuture).isCompletedExceptionally();
         verify(ctx).close();
         verify(channelPool).release(channel);
     }
