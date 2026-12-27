@@ -16,15 +16,19 @@
 package software.amazon.awssdk.http.nio.netty.internal.http2;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.HTTP2_CONNECTION;
 import static software.amazon.awssdk.http.nio.netty.internal.http2.utils.Http2TestUtils.newHttp2Channel;
 
 import io.netty.channel.Channel;
+import io.netty.channel.EventLoop;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.channel.nio.NioEventLoopGroup;
@@ -111,6 +115,116 @@ public class Http2MultiplexedChannelPoolTest {
     }
 
     @Test
+    public void close_timesOutWhenConnectionReleaseDoesNotComplete() throws InterruptedException {
+        SocketChannel channel = new NioSocketChannel();
+        Promise<Void> releasePromise = new DefaultPromise<>(loopGroup.next());
+
+        try {
+            loopGroup.register(channel).awaitUninterruptibly();
+
+            ChannelPool connectionPool = mock(ChannelPool.class);
+
+            when(connectionPool.release(eq(channel), any(Promise.class))).thenReturn(releasePromise);
+
+            MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 8, null);
+            Http2MultiplexedChannelPool h2Pool = new Http2MultiplexedChannelPool(
+                    connectionPool, loopGroup, Collections.singleton(record), null);
+
+            long start = System.nanoTime();
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(h2Pool::close)
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessageContaining("Event loop didn't close after 10 seconds.");
+
+            long elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start);
+            assertThat(elapsedSeconds).isBetween(9L, 12L);
+            verify(connectionPool, never()).close();
+        } finally {
+            releasePromise.trySuccess(null);
+            channel.close().awaitUninterruptibly();
+        }
+    }
+
+    @Test
+    public void closeFromEventLoopShouldNotBlockEventLoop() throws Exception {
+        NioEventLoopGroup singleThreadGroup = new NioEventLoopGroup(1);
+        SocketChannel channel = new NioSocketChannel();
+        Promise<Void> releasePromise = null;
+
+        try {
+            singleThreadGroup.register(channel).sync();
+
+            ChannelPool connectionPool = mock(ChannelPool.class);
+            releasePromise = new DefaultPromise<>(singleThreadGroup.next());
+
+            when(connectionPool.release(eq(channel), any(Promise.class))).thenReturn(releasePromise);
+
+            MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 8, null);
+            Http2MultiplexedChannelPool h2Pool = new Http2MultiplexedChannelPool(
+                    connectionPool, singleThreadGroup, Collections.singleton(record), null);
+
+            Future<?> closeResult = singleThreadGroup.next().submit(h2Pool::close);
+
+            assertThat(closeResult.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(closeResult.isSuccess()).isTrue();
+
+            verify(connectionPool, never()).close();
+
+            releasePromise.setSuccess(null);
+
+            org.mockito.Mockito.verify(connectionPool, org.mockito.Mockito.timeout(5000)).close();
+        } finally {
+            if (releasePromise != null) {
+                releasePromise.trySuccess(null);
+            }
+            channel.close().awaitUninterruptibly();
+            singleThreadGroup.shutdownGracefully().awaitUninterruptibly();
+        }
+    }
+
+    @Test
+    public void closeFromDifferentEventLoopInSameGroupShouldNotBlock() throws Exception {
+        NioEventLoopGroup eventLoopGroup = new NioEventLoopGroup(2);
+        Channel channel = new NioSocketChannel();
+        Promise<Void> releasePromise = null;
+
+        try {
+            EventLoop closeEventLoop = eventLoopGroup.next();
+            EventLoop callerEventLoop = eventLoopGroup.next();
+
+            assertThat(closeEventLoop).isNotSameAs(callerEventLoop);
+
+            closeEventLoop.register(channel).sync();
+
+            ChannelPool connectionPool = mock(ChannelPool.class);
+            releasePromise = new DefaultPromise<>(closeEventLoop);
+
+            when(connectionPool.release(eq(channel), any(Promise.class))).thenReturn(releasePromise);
+
+            MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 8, null);
+            Http2MultiplexedChannelPool h2Pool = new Http2MultiplexedChannelPool(
+                    connectionPool, eventLoopGroup, Collections.singleton(record), null);
+
+            Future<?> closeResult = callerEventLoop.submit(h2Pool::close);
+
+            assertThat(closeResult.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(closeResult.isSuccess()).isTrue();
+
+            verify(connectionPool, never()).close();
+
+            releasePromise.setSuccess(null);
+
+            org.mockito.Mockito.verify(connectionPool, org.mockito.Mockito.timeout(5000)).close();
+        } finally {
+            if (releasePromise != null) {
+                releasePromise.trySuccess(null);
+            }
+            channel.close().awaitUninterruptibly();
+            eventLoopGroup.shutdownGracefully().awaitUninterruptibly();
+        }
+    }
+
+    @Test
     public void acquireAfterCloseFails() throws InterruptedException {
         ChannelPool connectionPool = mock(ChannelPool.class);
         Http2MultiplexedChannelPool h2Pool = new Http2MultiplexedChannelPool(connectionPool, loopGroup.next(), null);
@@ -145,6 +259,37 @@ public class Http2MultiplexedChannelPoolTest {
             InOrder inOrder = Mockito.inOrder(connectionPool);
             inOrder.verify(connectionPool).release(eq(channel), isA(Promise.class));
             inOrder.verify(connectionPool).close();
+        } finally {
+            channel.close().awaitUninterruptibly();
+        }
+    }
+
+    @Test
+    public void closeShouldCloseConnectionPoolWhenConnectionReleaseFails() {
+        SocketChannel channel = new NioSocketChannel();
+
+        try {
+            loopGroup.register(channel).awaitUninterruptibly();
+
+            ChannelPool connectionPool = mock(ChannelPool.class);
+            IOException exception = new IOException("Release failed");
+
+            when(connectionPool.release(eq(channel), any(Promise.class)))
+                    .thenAnswer(invocation -> {
+                        Promise<Void> promise = invocation.getArgument(1);
+                        promise.setFailure(exception);
+                        return promise;
+                    });
+
+            MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 8, null);
+            Http2MultiplexedChannelPool h2Pool = new Http2MultiplexedChannelPool(
+                    connectionPool, loopGroup, Collections.singleton(record), null);
+
+            assertThatThrownBy(h2Pool::close)
+                    .isInstanceOf(RuntimeException.class)
+                    .hasCause(exception);
+
+            verify(connectionPool).close();
         } finally {
             channel.close().awaitUninterruptibly();
         }
