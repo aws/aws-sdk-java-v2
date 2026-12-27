@@ -19,6 +19,7 @@ import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.CHANNEL_DIAGNOSTICS;
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.EXECUTE_FUTURE_KEY;
+import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.HTTP2_STREAM_RESET_KEY;
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.KEEP_ALIVE;
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.REQUEST_CONTEXT_KEY;
 import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.RESPONSE_COMPLETE_KEY;
@@ -153,6 +154,10 @@ public class ResponseHandler extends SimpleChannelInboundHandler<HttpObject> {
         Long actualContentLength = ctx.channel().attr(RESPONSE_DATA_READ).get();
 
         if (contentLengthHeader == null) {
+            IOException streamReset = ctx.channel().attr(HTTP2_STREAM_RESET_KEY).get();
+            if (streamReset != null) {
+                throw streamReset;
+            }
             return;
         }
 

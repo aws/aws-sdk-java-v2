@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.http.nio.netty.internal.http2;
 
+import static software.amazon.awssdk.http.nio.netty.internal.ChannelAttributeKey.HTTP2_STREAM_RESET_KEY;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -41,6 +43,24 @@ import software.amazon.awssdk.http.nio.netty.internal.utils.NettyClientLogger;
 public class Http2ToHttpInboundAdapter extends SimpleChannelInboundHandler<Http2Frame> {
     private static final NettyClientLogger log = NettyClientLogger.getLogger(Http2ToHttpInboundAdapter.class);
 
+    private boolean endStreamReceived;
+
+    /**
+     * Netty delivers RST_STREAM as an event, ahead of the frames that the subscriber has not asked for yet. Those are read
+     * first: they may hold the end of the response, and they are lost if a failed request write closes the stream channel.
+     */
+    @Override
+    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
+        if (evt instanceof Http2ResetFrame) {
+            ctx.channel().config().setAutoRead(true);
+            if (!endStreamReceived) {
+                IOException streamReset = new Http2ResetException(((Http2ResetFrame) evt).errorCode());
+                ctx.channel().attr(HTTP2_STREAM_RESET_KEY).set(streamReset);
+            }
+        }
+        super.userEventTriggered(ctx, evt);
+    }
+
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, Http2Frame frame) throws Exception {
         if (frame instanceof Http2DataFrame) {
@@ -48,8 +68,6 @@ public class Http2ToHttpInboundAdapter extends SimpleChannelInboundHandler<Http2
         } else if (frame instanceof Http2HeadersFrame) {
             onHeadersRead((Http2HeadersFrame) frame, ctx);
             ctx.channel().read();
-        } else if (frame instanceof Http2ResetFrame) {
-            onRstStreamRead((Http2ResetFrame) frame, ctx);
         } else {
             // TODO this is related to the inbound window update bug. Revisit
             ctx.channel().parent().read();
@@ -57,6 +75,7 @@ public class Http2ToHttpInboundAdapter extends SimpleChannelInboundHandler<Http2
     }
 
     private void onHeadersRead(Http2HeadersFrame headersFrame, ChannelHandlerContext ctx) throws Http2Exception {
+        endStreamReceived = headersFrame.isEndStream();
 
         HttpResponse httpResponse = HttpConversionUtil.toHttpResponse(headersFrame.stream().id(), headersFrame.headers(), true);
         ctx.fireChannelRead(httpResponse);
@@ -68,18 +87,16 @@ public class Http2ToHttpInboundAdapter extends SimpleChannelInboundHandler<Http2
         if (!dataFrame.isEndStream()) {
             ctx.fireChannelRead(new DefaultHttpContent(data));
         } else {
+            endStreamReceived = true;
             ctx.fireChannelRead(new DefaultLastHttpContent(data));
         }
-    }
-
-    private void onRstStreamRead(Http2ResetFrame resetFrame, ChannelHandlerContext ctx) throws Http2Exception {
-        ctx.fireExceptionCaught(new Http2ResetException(resetFrame.errorCode()));
     }
 
     public static final class Http2ResetException extends IOException {
 
         Http2ResetException(long errorCode) {
-            super(String.format("Connection reset. Error - %s(%d)", Http2Error.valueOf(errorCode).name(), errorCode));
+            super(String.format("The server reset the HTTP/2 stream before the end of the response. Error - %s(%d)",
+                                Http2Error.valueOf(errorCode), errorCode));
         }
     }
 }
