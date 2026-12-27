@@ -335,6 +335,37 @@ public class ProfileCredentialsUtilsTest {
     }
 
     @Test
+    public void roleProfileWithCredentialSourceIsNotTreatedAsSsoProfileWhenItAlsoHasSsoSession() {
+        ProfileFile configFile = configFile("[profile test]\n" +
+                                            "credential_source=Environment\n" +
+                                            "role_arn=arn:aws:iam::123456789012:role/testRole\n" +
+                                            "role_session_name=testSession\n" +
+                                            "sso_session=session");
+
+        assertThatThrownBy(() -> new ProfileCredentialsUtils(configFile, configFile.profile("test").get(), configFile::profile)
+            .credentialsProvider())
+            .hasMessageContaining("the 'sts' service module must be on the class path")
+            .hasMessageNotContaining("sso_account_id");
+    }
+
+    @Test
+    public void roleProfileWithSourceProfileAndCredentialSourceStillReportsBothWhenItHasSsoSession() {
+        ProfileFile configFile = configFile("[profile test]\n" +
+                                            "source_profile=source\n" +
+                                            "credential_source=Environment\n" +
+                                            "role_arn=arn:aws:iam::123456789012:role/testRole\n" +
+                                            "sso_session=session\n" +
+                                            "\n" +
+                                            "[profile source]\n" +
+                                            "aws_access_key_id=defaultAccessKey\n" +
+                                            "aws_secret_access_key=defaultSecretAccessKey");
+
+        assertThatThrownBy(() -> new ProfileCredentialsUtils(configFile, configFile.profile("test").get(), configFile::profile)
+            .credentialsProvider())
+            .hasMessageContaining("Invalid profile file: profile has both source_profile and credential_source.");
+    }
+
+    @Test
     public void roleProfileWithoutSourceProfileIsStillTreatedAsSsoProfileWhenItHasSsoSession() {
         ProfileFile configFile = configFile("[profile test]\n" +
                                             "role_arn=arn:aws:iam::123456789012:role/testRole\n" +
