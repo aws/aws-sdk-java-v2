@@ -326,6 +326,7 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
         return Arrays.stream(beanClass.getMethods())
                      .filter(m -> m.getName().equals(getterName)
                                   && m.getParameterCount() == 0
+                                  && !Modifier.isStatic(m.getModifiers())
                                   && m.getReturnType().equals(Boolean.class))
                      .findFirst();
     }
