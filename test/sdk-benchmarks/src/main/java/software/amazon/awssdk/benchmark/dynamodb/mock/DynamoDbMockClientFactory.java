@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.benchmark.dynamodb.mock;
 
+import java.util.List;
 import java.util.Map;
 import software.amazon.awssdk.benchmark.dynamodb.DynamoDbBenchmarkConstant;
 import software.amazon.awssdk.benchmark.utils.CannedBenchmarkAsyncHttpClient;
@@ -54,6 +55,10 @@ public final class DynamoDbMockClientFactory {
 
     public static DynamoDbClient syncQueryClient(Map<String, AttributeValue> item) {
         return syncClient(DynamoDbMockResponseFactory.queryResponseBody(item));
+    }
+
+    public static DynamoDbClient syncBatchGetItemClient(String tableName, List<Map<String, AttributeValue>> items) {
+        return syncClient(DynamoDbMockResponseFactory.batchGetItemResponseBody(tableName, items));
     }
 
     /**

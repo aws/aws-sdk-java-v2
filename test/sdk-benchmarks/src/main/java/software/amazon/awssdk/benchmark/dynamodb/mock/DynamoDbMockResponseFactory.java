@@ -18,6 +18,7 @@ package software.amazon.awssdk.benchmark.dynamodb.mock;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
@@ -29,6 +30,7 @@ import software.amazon.awssdk.protocols.json.AwsJsonProtocolMetadata;
 import software.amazon.awssdk.protocols.json.internal.AwsStructuredPlainJsonFactory;
 import software.amazon.awssdk.protocols.json.internal.marshall.JsonProtocolMarshallerBuilder;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.BatchGetItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.GetItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.PutItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.QueryResponse;
@@ -74,6 +76,16 @@ public final class DynamoDbMockResponseFactory {
                                      .count(1)
                                      .scannedCount(1)
                                      .build());
+    }
+
+    /**
+     * BatchGetItem response returning every given item from one table, with no unprocessed keys.
+     */
+    public static String batchGetItemResponseBody(String tableName, List<Map<String, AttributeValue>> items) {
+        return marshall(BatchGetItemResponse.builder()
+                                            .responses(Collections.singletonMap(tableName, items))
+                                            .unprocessedKeys(Collections.emptyMap())
+                                            .build());
     }
 
     public static byte[] getItemResponseBytes(Map<String, AttributeValue> item) {
