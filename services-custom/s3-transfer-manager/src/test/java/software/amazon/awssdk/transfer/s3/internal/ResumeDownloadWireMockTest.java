@@ -401,6 +401,18 @@ class ResumeDownloadWireMockTest {
         assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
     }
 
+    @Test
+    void pause_multipartDownload_shouldRecordObjectSizeAsTotalSize() throws Exception {
+        stubFourParts(Arrays.asList(2, 3, 4));
+        FileDownload download = multipartTm.downloadFile(d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY))
+                                                               .destination(destination));
+        awaitFirstPartResponse(download);
+
+        ResumableFileDownload paused = download.pause();
+
+        assertThat(paused.totalSizeInBytes()).hasValue(OBJECT_SIZE);
+    }
+
     /**
      * The token a paused download of the four-part object leaves after a serialize and deserialize round trip, when
      * {@code completedParts} had completed and the parts in between had not: the destination file holds those parts at
@@ -484,6 +496,14 @@ class ResumeDownloadWireMockTest {
             Thread.sleep(5);
         }
         assertThat(findAll(delayedRequest)).as("delayed request received for %s", window).isNotEmpty();
+    }
+
+    private static void awaitFirstPartResponse(FileDownload download) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (!download.progress().snapshot().sdkResponse().isPresent() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5);
+        }
+        assertThat(download.progress().snapshot().sdkResponse()).as("response of the first part").isPresent();
     }
 
     private void stubFourParts(List<Integer> delayedParts) {

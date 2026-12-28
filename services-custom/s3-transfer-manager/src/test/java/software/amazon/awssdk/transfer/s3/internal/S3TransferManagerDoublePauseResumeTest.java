@@ -203,6 +203,10 @@ class S3TransferManagerDoublePauseResumeTest {
               .as("bytesTransferred of the first pause").isEqualTo(FIRST_PAUSE);
         assertThat(secondPause.bytesTransferred())
               .as("bytesTransferred of the second pause").isEqualTo(SECOND_PAUSE);
+        assertThat(firstPause.totalSizeInBytes())
+              .as("totalSizeInBytes of the first pause").hasValue(expected.length);
+        assertThat(secondPause.totalSizeInBytes())
+              .as("totalSizeInBytes of the second pause").hasValue(expected.length);
         assertThat(requestedOffset(ranges, firstGetOfFirstResume))
               .as("offset the first resume continued from (GETs: %s)", ranges).isEqualTo(fileStart + FIRST_PAUSE);
         assertThat(requestedOffset(ranges, firstGetOfSecondResume))

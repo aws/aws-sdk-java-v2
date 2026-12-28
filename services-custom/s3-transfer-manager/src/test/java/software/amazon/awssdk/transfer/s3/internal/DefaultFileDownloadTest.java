@@ -25,12 +25,17 @@ import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -108,6 +113,46 @@ class DefaultFileDownloadTest {
         ResumableFileDownload resumableFileDownload = fileDownload.pause();
         assertThat(resumableFileDownload.bytesTransferred()).isEqualTo(file.length());
         assertThat(resumableFileDownload.totalSizeInBytes()).hasValue(OBJECT_CONTENT_LENGTH);
+    }
+
+    static Stream<Arguments> latestResponses() {
+        return Stream.of(
+            // description, range, part number, Content-Range and Content-Length of the latest response, expected total size
+            Arguments.of("part of a multipart download", null, null, "bytes 4096-8191/8192", 4096L, 8192L),
+            Arguments.of("resumed range", "bytes=2048-6143", null, "bytes 3072-6143/8192", 3072L, 4096L),
+            Arguments.of("resumed range past the object end", "bytes=2048-99999", null, "bytes 4096-8191/8192", 4096L, 6144L),
+            Arguments.of("part number", null, 2, "bytes 4096-8191/8192", 4096L, 4096L),
+            Arguments.of("unsupported range ignored by S3", "bytes=0-10,20-30", null, null, 8192L, 8192L),
+            Arguments.of("range ignored by the server", "bytes=2048-6143", null, null, 8192L, 8192L),
+            Arguments.of("resumed open-ended range", "bytes=2048-", null, "bytes 4096-8191/8192", 4096L, 6144L),
+            Arguments.of("resumed suffix range", "bytes=-2048", null, "bytes 7168-8191/8192", 1024L, 2048L),
+            Arguments.of("empty object", null, null, null, 0L, null));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("latestResponses")
+    void pause_shouldRecordSizeOfCompletedFileAsTotalSize(String description, String range, Integer partNumber,
+                                                          String contentRange, long contentLength, Long expectedTotalSize) {
+        GetObjectResponse latestResponse = GetObjectResponse.builder()
+                                                            .contentRange(contentRange)
+                                                            .contentLength(contentLength)
+                                                            .build();
+        TransferProgress transferProgress = Mockito.mock(TransferProgress.class);
+        Mockito.when(transferProgress.snapshot()).thenReturn(DefaultTransferProgressSnapshot.builder()
+                                                                                            .transferredBytes(contentLength)
+                                                                                            .sdkResponse(latestResponse)
+                                                                                            .build());
+        DownloadFileRequest request =
+            DownloadFileRequest.builder()
+                               .destination(file)
+                               .getObjectRequest(g -> g.bucket("BUCKET").key("KEY").range(range).partNumber(partNumber))
+                               .build();
+
+        ResumableFileDownload pause = new DefaultFileDownload(new CompletableFuture<>(), transferProgress, () -> request, null)
+            .pause();
+
+        assertThat(pause.totalSizeInBytes())
+            .isEqualTo(expectedTotalSize == null ? OptionalLong.empty() : OptionalLong.of(expectedTotalSize));
     }
 
     @Test

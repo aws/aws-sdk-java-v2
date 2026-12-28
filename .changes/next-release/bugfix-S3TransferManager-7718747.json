@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `pause()` recording the wrong total download size in `ResumableFileDownload`. Also fixed `pause()` throwing `IllegalArgumentException` for an empty object."
+}
