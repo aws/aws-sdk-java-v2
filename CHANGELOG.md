@@ -1,4 +1,45 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.8__ __2026-12-28__
+## __AWS CRT-based S3 Client__
+  - ### Bugfixes
+    - Fixed an issue in the AWS CRT-based S3 client where requests to Multi-Region Access Points were signed with SigV4 instead of SigV4A, so S3 rejected them with `AuthorizationHeaderMalformed` unless the client region matched the region S3 routed the request to. Multi-Region Access Point requests also no longer require `software.amazon.awssdk:http-auth-aws-crt` on the classpath. Requests to S3 on Outposts are now signed with SigV4A instead of SigV4.
+
+## __AWS Elemental MediaConvert__
+  - ### Features
+    - This release adds final segment fill for HLS, DASH ISO, and CMAF outputs, border width for Dynamic Multiview, Duration and EndTime settings for motion image overlays, and support for the AS-10 MXF profile.
+
+## __AWS Elemental MediaLive__
+  - ### Features
+    - Adds support for switching set IDs for CMAF ingest Outputs and AC4 Encode.
+
+## __AWS SDK for Java v2__
+  - ### Bugfixes
+    - Improved redaction of sensitive data in SigV4 signer logging.
+
+## __Agent Registry Control__
+  - ### Features
+    - Update API parameter public documentation.
+
+## __Amazon Connect Service__
+  - ### Features
+    - This release makes AfterContactWorkTimeLimit optional and adds AfterContactWorkMode to AfterContactWorkConfig, letting agents enter after contact work always, never, or on demand per channel. Also adds AgentContactHandlingConfig to UpdateContact and DescribeContact .
+
+## __Amazon S3__
+  - ### Bugfixes
+    - Fixed an issue in multipart `putObject` uploads of the Amazon S3 async client where some request bodies of unknown content length were not uploaded in full.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - This release adds t3 instance types for SageMaker inference endpoints.
+
+## __Amazon WorkSpaces__
+  - ### Features
+    - This release adds support for IAM roles for WorkSpaces. Use the new ModifyWorkspaceIamProperties API to set the IAM role for a WorkSpace or the default role for a directory, and the new IamProperties member to set a role when you create a WorkSpace.
+
+## __Kiro Admin__
+  - ### Features
+    - Initial release of the Kiro Admin API, which lets administrators subscribe users and groups to Kiro subscription tiers, and manage credit pools and credit usage limits for their organization.
+
 # __2.61.7__ __2026-12-23__
 ## __AWS Elemental MediaLive__
   - ### Features
