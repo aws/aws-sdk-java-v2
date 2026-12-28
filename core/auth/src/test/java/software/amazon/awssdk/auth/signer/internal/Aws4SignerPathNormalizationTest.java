@@ -16,13 +16,23 @@
 package software.amazon.awssdk.auth.signer.internal;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.signer.Aws4Signer;
+import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 import software.amazon.awssdk.auth.signer.internal.AbstractAws4Signer.CanonicalRequest;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.utils.ToString;
 
 /**
@@ -66,6 +76,37 @@ public class Aws4SignerPathNormalizationTest {
         String[] requestParts = canonicalRequest.split("\\n");
         String canonicalPath = requestParts[1];
         assertEquals(tc.expectedPath, canonicalPath);
+    }
+
+    @Test
+    public void presign_hostWithManyDotSegments_completesInLinearTime() {
+        int n = 200_000;
+        StringBuilder host = new StringBuilder(6 * n + 1).append("h");
+        for (int i = 0; i < n; i++) {
+            host.append("/a");
+        }
+        for (int i = 0; i < n; i++) {
+            host.append("/..");
+        }
+        SdkHttpFullRequest request = SdkHttpFullRequest.builder()
+                                                       .protocol("https")
+                                                       .host(host.toString())
+                                                       .port(443)
+                                                       .method(SdkHttpMethod.GET)
+                                                       .build();
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> presign(request));
+    }
+
+    private static void presign(SdkHttpFullRequest request) {
+        Clock clock = Clock.fixed(Instant.parse("2024-01-01T00:00:00Z"), ZoneOffset.UTC);
+        Aws4PresignerParams params = Aws4PresignerParams.builder()
+                                                        .awsCredentials(AwsBasicCredentials.create("akid", "skid"))
+                                                        .signingName("rds-db")
+                                                        .signingRegion(Region.US_EAST_1)
+                                                        .signingClockOverride(clock)
+                                                        .expirationTime(Instant.parse("2024-01-01T00:15:00Z"))
+                                                        .build();
+        Aws4Signer.create().presign(request, params);
     }
 
     private static TestCase tc(String name, String path, String expectedPath) {

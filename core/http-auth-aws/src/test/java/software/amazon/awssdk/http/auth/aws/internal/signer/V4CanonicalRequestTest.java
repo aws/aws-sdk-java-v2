@@ -16,7 +16,9 @@
 package software.amazon.awssdk.http.auth.aws.internal.signer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -116,6 +118,30 @@ public class V4CanonicalRequestTest {
 
         assertEquals(fromRequest.getCanonicalRequestString(), fromBuilder.getCanonicalRequestString());
         assertEquals(fromRequest.getSignedHeadersString(), fromBuilder.getSignedHeadersString());
+    }
+
+    @Test
+    void getCanonicalRequestString_pathWithManyDotSegments_normalizesInLinearTime() {
+        int n = 200_000;
+        StringBuilder path = new StringBuilder(5 * n);
+        for (int i = 0; i < n; i++) {
+            path.append("/a");
+        }
+        for (int i = 0; i < n; i++) {
+            path.append("/..");
+        }
+        SdkHttpRequest request = SdkHttpRequest.builder()
+                                               .protocol("https")
+                                               .host("localhost")
+                                               .encodedPath(path.toString())
+                                               .method(SdkHttpMethod.GET)
+                                               .build();
+        V4CanonicalRequest canonicalRequest =
+            new V4CanonicalRequest(request, "sha-256", new V4CanonicalRequest.Options(false, true));
+
+        String canonicalRequestString = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                                                                  canonicalRequest::getCanonicalRequestString);
+        assertEquals("/", canonicalRequestString.split("\\n")[1]);
     }
 
     @Test
