@@ -22,6 +22,7 @@ import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionA
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.PAUSE_OBSERVABLE;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.REPORT_PROGRESS_IN_SINGLE_CHUNK;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.RESUME_TOKEN;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.headObjectRequestMutation;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toDownloadFileRequestAndTransformer;
 
 import java.nio.file.Path;
@@ -533,8 +534,7 @@ class GenericS3TransferManager implements S3TransferManager {
                                                                    requestToSaveOnPauseRef::get,
                                                                    resumableFileDownload);
 
-        CompletableFuture<HeadObjectResponse> headFuture =
-            s3AsyncClient.headObject(b -> b.bucket(getObjectRequest.bucket()).key(getObjectRequest.key()));
+        CompletableFuture<HeadObjectResponse> headFuture = s3AsyncClient.headObject(headObjectRequestMutation(getObjectRequest));
 
         // Ensure cancellations are forwarded to the head future
         CompletableFutureUtils.forwardExceptionTo(returnFuture, headFuture);

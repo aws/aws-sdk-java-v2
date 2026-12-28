@@ -21,15 +21,23 @@ import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionA
 import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.fileNotModified;
 
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.FileTransformerConfiguration;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadResumeContext;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadUtils;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
@@ -41,8 +49,41 @@ import software.amazon.awssdk.utils.Pair;
 @SdkInternalApi
 public final class ResumableRequestConverter {
     private static final Logger log = Logger.loggerFor(S3TransferManager.class);
+    private static final List<String> HEADERS_REMOVED_FROM_HEAD = Arrays.asList(
+        "Range", "If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since", "x-amz-checksum-mode");
 
     private ResumableRequestConverter() {
+    }
+
+    /** The GET's object, SSE-C, payer, bucket owner and overrides, without range, conditions, checksum mode or partNumber. */
+    public static Consumer<HeadObjectRequest.Builder> headObjectRequestMutation(GetObjectRequest getObjectRequest) {
+        return b -> {
+            b.bucket(getObjectRequest.bucket())
+                .key(getObjectRequest.key())
+                .versionId(getObjectRequest.versionId())
+                .sseCustomerAlgorithm(getObjectRequest.sseCustomerAlgorithm())
+                .sseCustomerKey(getObjectRequest.sseCustomerKey())
+                .sseCustomerKeyMD5(getObjectRequest.sseCustomerKeyMD5())
+                .requestPayer(getObjectRequest.requestPayerAsString())
+                .expectedBucketOwner(getObjectRequest.expectedBucketOwner());
+            getObjectRequest.overrideConfiguration()
+                            .ifPresent(o -> b.overrideConfiguration(headObjectOverrideConfiguration(o)));
+        };
+    }
+
+    private static AwsRequestOverrideConfiguration headObjectOverrideConfiguration(
+        AwsRequestOverrideConfiguration overrideConfiguration) {
+        Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.putAll(overrideConfiguration.headers());
+        HEADERS_REMOVED_FROM_HEAD.forEach(headers::remove);
+        Map<String, List<String>> rawQueryParameters = new HashMap<>(overrideConfiguration.rawQueryParameters());
+        rawQueryParameters.remove("partNumber");
+        // Execution attributes configure the GET, for example the file the CRT-based client writes the body to.
+        return overrideConfiguration.toBuilder()
+                                    .headers(headers)
+                                    .rawQueryParameters(rawQueryParameters)
+                                    .executionAttributes(ExecutionAttributes.builder().build())
+                                    .build();
     }
 
     /**

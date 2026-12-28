@@ -22,13 +22,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_PATH;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -37,11 +40,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.internal.crt.S3CrtAsyncClient;
+import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.RequestPayer;
 import software.amazon.awssdk.testutils.RandomTempFile;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileDownload;
@@ -50,6 +60,8 @@ import software.amazon.awssdk.utils.CompletableFutureUtils;
 class S3TransferManagerDownloadResumeSseCTest {
     private static final String SSE_CUSTOMER_KEY = "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=";
     private static final String SSE_CUSTOMER_KEY_MD5 = "bWQ1LW9mLXRoZS1rZXk=";
+    private static final String E_TAG = "\"etag\"";
+    private static final Instant LAST_MODIFIED = Instant.parse("2026-09-28T12:00:00Z");
 
     private S3CrtAsyncClient mockS3Crt;
     private S3AsyncClient mockS3;
@@ -145,6 +157,67 @@ class S3TransferManagerDownloadResumeSseCTest {
             .hasRootCause(headFailure);
     }
 
+    @ParameterizedTest
+    @MethodSource("transferManagers")
+    @SuppressWarnings("unchecked")
+    void resumeDownloadFile_shouldSendHeadObjectForTheObjectBeingDownloaded(TmType tmType) {
+        when(client(tmType).headObject(any(Consumer.class))).thenReturn(new CompletableFuture<>());
+        AwsCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create("akid", "skid"));
+        Duration apiCallTimeout = Duration.ofSeconds(42);
+        GetObjectRequest getObjectRequest =
+            GetObjectRequest.builder()
+                            .bucket("bucket")
+                            .key("key")
+                            .versionId("version")
+                            .sseCustomerAlgorithm("AES256")
+                            .sseCustomerKey(SSE_CUSTOMER_KEY)
+                            .sseCustomerKeyMD5(SSE_CUSTOMER_KEY_MD5)
+                            .requestPayer(RequestPayer.REQUESTER)
+                            .expectedBucketOwner("111122223333")
+                            .range("bytes=0-99")
+                            .ifMatch(E_TAG)
+                            .ifNoneMatch("\"other\"")
+                            .ifModifiedSince(LAST_MODIFIED)
+                            .ifUnmodifiedSince(LAST_MODIFIED)
+                            .checksumMode(ChecksumMode.ENABLED)
+                            .overrideConfiguration(o -> o.putHeader("x-amz-custom", "value")
+                                                         .putHeader("range", "bytes=0-99")
+                                                         .putHeader("If-Match", E_TAG)
+                                                         .putHeader("if-none-match", E_TAG)
+                                                         .putHeader("If-Modified-Since", "Mon, 28 Sep 2026 12:00:00 GMT")
+                                                         .putHeader("IF-UNMODIFIED-SINCE", "Mon, 28 Sep 2026 12:00:00 GMT")
+                                                         .putHeader("x-amz-checksum-mode", "ENABLED")
+                                                         .putRawQueryParameter("partNumber", "2")
+                                                         .credentialsProvider(credentialsProvider)
+                                                         .apiCallTimeout(apiCallTimeout)
+                                                         .putExecutionAttribute(RESPONSE_FILE_PATH, file.toPath()))
+                            .build();
+
+        tm(tmType).resumeDownloadFile(sseCustomerResumableDownload().copy(
+            b -> b.downloadFileRequest(r -> r.getObjectRequest(getObjectRequest).destination(file))));
+
+        HeadObjectRequest headObjectRequest = capturedHeadObjectRequest(tmType);
+        HeadObjectRequest expected = HeadObjectRequest.builder()
+                                                      .bucket("bucket")
+                                                      .key("key")
+                                                      .versionId("version")
+                                                      .sseCustomerAlgorithm("AES256")
+                                                      .sseCustomerKey(SSE_CUSTOMER_KEY)
+                                                      .sseCustomerKeyMD5(SSE_CUSTOMER_KEY_MD5)
+                                                      .requestPayer(RequestPayer.REQUESTER)
+                                                      .expectedBucketOwner("111122223333")
+                                                      .build();
+        assertThat(headObjectRequest.toBuilder().overrideConfiguration((AwsRequestOverrideConfiguration) null).build())
+            .isEqualTo(expected);
+        assertThat(headObjectRequest.overrideConfiguration()).hasValueSatisfying(o -> {
+            assertThat(o.headers()).containsOnlyKeys("x-amz-custom");
+            assertThat(o.rawQueryParameters()).isEmpty();
+            assertThat(o.executionAttributes().getAttributes()).isEmpty();
+            assertThat(o.credentialsProvider()).hasValueSatisfying(p -> assertThat(p).isSameAs(credentialsProvider));
+            assertThat(o.apiCallTimeout()).hasValue(apiCallTimeout);
+        });
+    }
+
     private ResumableFileDownload sseCustomerResumableDownload() {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                                                             .bucket("bucket")
@@ -159,5 +232,14 @@ class S3TransferManagerDownloadResumeSseCTest {
                                     .fileLastModified(Instant.ofEpochMilli(file.lastModified()))
                                     .s3ObjectLastModified(Instant.now())
                                     .build();
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private HeadObjectRequest capturedHeadObjectRequest(TmType tmType) {
+        ArgumentCaptor<Consumer<HeadObjectRequest.Builder>> captor = ArgumentCaptor.forClass((Class) Consumer.class);
+        verify(client(tmType)).headObject(captor.capture());
+        HeadObjectRequest.Builder builder = HeadObjectRequest.builder();
+        captor.getValue().accept(builder);
+        return builder.build();
     }
 }

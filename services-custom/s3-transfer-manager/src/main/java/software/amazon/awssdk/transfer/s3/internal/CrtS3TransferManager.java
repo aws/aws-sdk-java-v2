@@ -23,6 +23,7 @@ import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncC
 import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_PATH;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.CRT_PAUSE_RESUME_TOKEN;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.hasUnresumableRange;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.headObjectRequestMutation;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.isObjectOrFileModified;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toCrtDownloadFileRequest;
 
@@ -243,8 +244,7 @@ class CrtS3TransferManager extends GenericS3TransferManager {
                                                            requestToSaveOnPauseRef::get,
                                                            resumableFileDownload);
 
-        CompletableFuture<HeadObjectResponse> headFuture =
-            s3AsyncClient.headObject(b -> b.bucket(getObjectRequest.bucket()).key(getObjectRequest.key()));
+        CompletableFuture<HeadObjectResponse> headFuture = s3AsyncClient.headObject(headObjectRequestMutation(getObjectRequest));
 
         // Ensure cancellations are forwarded to the head future
         CompletableFutureUtils.forwardExceptionTo(returnFuture, headFuture);
