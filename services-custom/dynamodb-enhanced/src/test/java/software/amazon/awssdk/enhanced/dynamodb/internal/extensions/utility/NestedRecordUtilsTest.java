@@ -35,6 +35,8 @@ import org.mockito.junit.MockitoJUnitRunner;
 import software.amazon.awssdk.enhanced.dynamodb.AttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.WrappedTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
@@ -381,12 +383,11 @@ public class NestedRecordUtilsTest {
     }
 
     @Test
-    public void getTableSchemaForListElement_withNestedPathAndMissingSchema_throwsIllegalArgumentException() {
-        String nestedKey = String.join(NESTED_OBJECT_UPDATE, "parent", "child", "listAttribute");
+    public void getTableSchemaForListElement_withUnresolvedIntermediateSegment_throwsIllegalArgumentException() {
+        TableSchema<Record> rootSchema = TableSchema.fromBean(Record.class);
+        String nestedKey = String.join(NESTED_OBJECT_UPDATE, "nestedItem", "missingParent", "children");
 
-        when(mockSchema.converterForAttribute("parent")).thenReturn(null);
-
-        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(mockSchema, nestedKey))
+        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(rootSchema, nestedKey))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Unable to resolve schema for list element at: " + nestedKey);
     }
@@ -441,6 +442,99 @@ public class NestedRecordUtilsTest {
 
         String expected = String.join(NESTED_OBJECT_UPDATE, "parent-with-dashes", "child_with_underscores", "attr");
         assertThat(result).isEqualTo(expected);
+    }
+
+    @Test
+    public void getNestedSchemaCached_whenDistinctSchemasCompareEqual_cachesSeparateResults() {
+        TableSchema<Record> emptySchema = StaticTableSchema.builder(Record.class).newItemSupplier(Record::new).build();
+        TableSchema<Record> schemaWithChildren = new SchemaWithItemTypeEquality(TableSchema.fromBean(Record.class));
+        TableSchema<Record> schemaWithoutChildren = new SchemaWithItemTypeEquality(emptySchema);
+
+        assertThat(schemaWithChildren).isNotSameAs(schemaWithoutChildren).isEqualTo(schemaWithoutChildren);
+
+        NestedRecordUtils.SchemaLookupKey withChildrenKey =
+            new NestedRecordUtils.SchemaLookupKey(schemaWithChildren, "children");
+        NestedRecordUtils.SchemaLookupKey withoutChildrenKey =
+            new NestedRecordUtils.SchemaLookupKey(schemaWithoutChildren, "children");
+
+        // Distinct identity hash codes can mask incorrect key equality in a HashMap.
+        assertThat(withChildrenKey).isNotEqualTo(withoutChildrenKey);
+
+        Map<NestedRecordUtils.SchemaLookupKey, Optional<TableSchema<?>>> cache = new HashMap<>();
+        Optional<TableSchema<?>> withChildren = NestedRecordUtils.getNestedSchemaCached(cache, schemaWithChildren, "children");
+        Optional<TableSchema<?>> withoutChildren =
+            NestedRecordUtils.getNestedSchemaCached(cache, schemaWithoutChildren, "children");
+
+        assertThat(withChildren).hasValueSatisfying(
+            schema -> assertThat(schema.itemType().rawClass()).isEqualTo(ChildRecord.class));
+        assertThat(withoutChildren).isEmpty();
+        assertThat(cache).hasSize(2)
+                         .containsEntry(withChildrenKey, withChildren)
+                         .containsEntry(withoutChildrenKey, withoutChildren);
+    }
+
+    @Test
+    public void schemaLookupKey_whenSameSchemaAndEqualNames_keysAreEqual() {
+        TableSchema<Record> schema = TableSchema.fromBean(Record.class);
+        String attributeName = "children";
+        String equalAttributeName = new String(attributeName.toCharArray());
+
+        NestedRecordUtils.SchemaLookupKey key1 = new NestedRecordUtils.SchemaLookupKey(schema, attributeName);
+        NestedRecordUtils.SchemaLookupKey key2 = new NestedRecordUtils.SchemaLookupKey(schema, equalAttributeName);
+
+        assertThat(key1).isEqualTo(key2);
+        assertThat(key1.hashCode()).isEqualTo(key2.hashCode());
+    }
+
+    @Test
+    public void schemaLookupKey_sameSchemaInstanceDifferentAttribute_areNotEqual() {
+        TableSchema<Record> schema = TableSchema.fromBean(Record.class);
+
+        NestedRecordUtils.SchemaLookupKey key1 = new NestedRecordUtils.SchemaLookupKey(schema, "children");
+        NestedRecordUtils.SchemaLookupKey key2 = new NestedRecordUtils.SchemaLookupKey(schema, "nestedItem");
+
+        assertThat(key1).isNotEqualTo(key2);
+    }
+
+    @Test
+    public void getTableSchemaForListElement_withUnresolvableFinalSegment_throwsIllegalArgumentException() {
+        TableSchema<Record> rootSchema = TableSchema.fromBean(Record.class);
+        String key = "nestedItem" + NESTED_OBJECT_UPDATE + "nonExistentList";
+
+        assertThatThrownBy(() -> NestedRecordUtils.getTableSchemaForListElement(rootSchema, key))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Unable to resolve schema for list element at: " + key);
+    }
+
+    @Test
+    public void getTableSchemaForListElement_withDelimitedPathConverterThrowsUnsupportedOperation_returnsNull() {
+        // UnsupportedOperationException during delimited path traversal must be handled gracefully and return null.
+        String key = "parent" + NESTED_OBJECT_UPDATE + "listAttr";
+        when(mockSchema.converterForAttribute("parent")).thenThrow(new UnsupportedOperationException());
+
+        TableSchema<?> result = NestedRecordUtils.getTableSchemaForListElement(mockSchema, key);
+
+        assertThat(result).isNull();
+    }
+
+    private static final class SchemaWithItemTypeEquality extends WrappedTableSchema<Record, TableSchema<Record>> {
+        private SchemaWithItemTypeEquality(TableSchema<Record> delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof SchemaWithItemTypeEquality)) {
+                return false;
+            }
+            SchemaWithItemTypeEquality that = (SchemaWithItemTypeEquality) other;
+            return itemType().equals(that.itemType());
+        }
+
+        @Override
+        public int hashCode() {
+            return itemType().hashCode();
+        }
     }
 
     @DynamoDbBean
