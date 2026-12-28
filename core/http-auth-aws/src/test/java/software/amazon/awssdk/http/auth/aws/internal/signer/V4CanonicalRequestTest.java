@@ -27,6 +27,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.auth.aws.internal.signer.util.SigningScratch;
+import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.ToString;
 
 /**
@@ -116,6 +118,42 @@ public class V4CanonicalRequestTest {
 
         assertEquals(fromRequest.getCanonicalRequestString(), fromBuilder.getCanonicalRequestString());
         assertEquals(fromRequest.getSignedHeadersString(), fromBuilder.getSignedHeadersString());
+    }
+
+    @Test
+    void writeCanonicalRequest_nonAsciiHeaderNames_ordersHeadersLikeGetCanonicalHeaders() {
+        SdkHttpRequest.Builder builder = SdkHttpRequest.builder()
+                                                       .protocol("https")
+                                                       .host("localhost")
+                                                       .method(SdkHttpMethod.GET)
+                                                       .putHeader("Host", "localhost");
+        for (int i = 0; i < 24; i++) {
+            builder.putHeader(String.format("X-%c%02d", i % 2 == 0 ? '\u0131' : 'I', i), "interleaved-" + i);
+        }
+        for (int bits = 0; bits < 16; bits++) {
+            StringBuilder name = new StringBuilder("x-");
+            for (int c = 0; c < 4; c++) {
+                name.append(((bits >>> c) & 1) == 0 ? '\u017f' : 'T');
+            }
+            builder.putHeader(name.toString(), Arrays.asList("reversed-" + bits, "second"));
+        }
+        SdkHttpRequest request = builder.build();
+
+        List<Pair<String, List<String>>> expected = V4CanonicalRequest.getCanonicalHeaders(request);
+        List<Pair<String, List<String>>> actual = new ArrayList<>();
+        SigningScratch scratch = SigningScratch.acquire();
+        try {
+            new V4CanonicalRequest(request, "sha-256", new V4CanonicalRequest.Options(true, true))
+                .writeCanonicalRequest(scratch);
+            for (int i = 0; i < scratch.headerCount(); i++) {
+                actual.add(Pair.of(scratch.headerName(i), scratch.headerValues(i)));
+            }
+        } finally {
+            scratch.release();
+        }
+
+        assertEquals(41, expected.size());
+        assertEquals(expected, actual);
     }
 
     @Test
