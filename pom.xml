@@ -130,7 +130,7 @@
         <org.eclipse.text.version>3.5.101</org.eclipse.text.version>
         <rxjava.version>2.2.21</rxjava.version>
         <rxjava3.version>3.1.5</rxjava3.version>
-        <commons-codec.verion>1.17.1</commons-codec.verion>
+        <commons-codec.verion>1.23.0</commons-codec.verion>
         <jmh.version>1.37</jmh.version>
         <awscrt.version>0.50.1</awscrt.version>
 
