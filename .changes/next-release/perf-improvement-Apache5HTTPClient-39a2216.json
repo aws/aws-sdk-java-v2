@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "Apache 5 HTTP Client",
+    "contributor": "",
+    "description": "Reduced per-request allocation when copying request headers to the Apache 5 request."
+}
