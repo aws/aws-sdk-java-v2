@@ -15,7 +15,7 @@
 
 package software.amazon.awssdk.services.signin.internal;
 
-import java.time.Instant;
+import java.time.Clock;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import software.amazon.awssdk.annotations.SdkInternalApi;
@@ -66,9 +66,10 @@ public class DpopSigner implements HttpSigner<DpopIdentity> {
     private String buildDpopHeader(BaseSignRequest<?, ? extends DpopIdentity> request) {
         SdkHttpRequest httpRequest = request.request();
         String endpoint = extractRequestEndpoint(httpRequest);
+        Clock signingClock = request.requireProperty(HttpSigner.SIGNING_CLOCK, Clock.systemUTC());
         return DpopHeaderGenerator.generateDPoPProofHeader(
             request.identity(), endpoint, httpRequest.method().name(),
-            Instant.now().getEpochSecond(), UUID.randomUUID().toString());
+            signingClock.instant().getEpochSecond(), UUID.randomUUID().toString());
     }
 
     private static String extractRequestEndpoint(SdkHttpRequest httpRequest) {

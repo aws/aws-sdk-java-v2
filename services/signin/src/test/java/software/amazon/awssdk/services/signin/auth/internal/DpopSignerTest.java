@@ -21,17 +21,24 @@ import static software.amazon.awssdk.services.signin.auth.internal.DpopTestUtils
 import static software.amazon.awssdk.services.signin.auth.internal.DpopTestUtils.getJwtPayloadFromEncodedDpopHeader;
 import static software.amazon.awssdk.services.signin.auth.internal.DpopTestUtils.verifySignature;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.auth.spi.signer.AsyncSignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.AsyncSignedRequest;
+import software.amazon.awssdk.http.auth.spi.signer.HttpSigner;
 import software.amazon.awssdk.http.auth.spi.signer.SignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.SignedRequest;
 import software.amazon.awssdk.services.signin.internal.DpopSigner;
 
 public class DpopSignerTest {
+    private static final Instant SIGNING_INSTANT = Instant.parse("2026-01-02T03:04:05Z");
+    private static final Clock SIGNING_CLOCK = Clock.fixed(SIGNING_INSTANT, ZoneOffset.UTC);
+
     @Test
     public void sign_addsDpopHeaderWithValidSignature() throws Exception {
         DpopSigner signer = new DpopSigner();
@@ -43,6 +50,7 @@ public class DpopSignerTest {
                                     .method(SdkHttpMethod.PUT)
                                     .build()
                        )
+                       .putProperty(HttpSigner.SIGNING_CLOCK, SIGNING_CLOCK)
                        .build()
         );
         assertNotNull(signed.request().headers().get("DPoP"));
@@ -53,6 +61,7 @@ public class DpopSignerTest {
         Map<String, Object> payload = getJwtPayloadFromEncodedDpopHeader(dpopHeader);
         assertEquals("PUT", payload.get("htm"));
         assertEquals("https://test-endpoint.com:123/path/is/included", payload.get("htu"));
+        assertEquals(SIGNING_INSTANT.getEpochSecond(), ((Number) payload.get("iat")).longValue());
     }
 
     @Test
@@ -66,6 +75,7 @@ public class DpopSignerTest {
                                     .method(SdkHttpMethod.PUT)
                                     .build()
                        )
+                            .putProperty(HttpSigner.SIGNING_CLOCK, SIGNING_CLOCK)
                             .build()
         ).join();
 
@@ -77,5 +87,6 @@ public class DpopSignerTest {
         Map<String, Object> payload = getJwtPayloadFromEncodedDpopHeader(dpopHeader);
         assertEquals("PUT", payload.get("htm"));
         assertEquals("https://test-endpoint.com:123/path/is/included", payload.get("htu"));
+        assertEquals(SIGNING_INSTANT.getEpochSecond(), ((Number) payload.get("iat")).longValue());
     }
 }
