@@ -1,6 +1,0 @@
-{
-    "type": "feature",
-    "category": "Amazon Aurora DSQL",
-    "contributor": "",
-    "description": "Adds support for major version upgrades in Amazon Aurora DSQL with UpdateCluster"
-}
