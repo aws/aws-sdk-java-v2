@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "Apache HTTP Client 5",
+    "description": "Upgrade httpcomponents.client5 to 5.7 and httpcomponents.core5 to 5.5.1 to address CVE-2026-135460 and CVE-2026-135461",
+    "contributor": "mbuell1"
+}
