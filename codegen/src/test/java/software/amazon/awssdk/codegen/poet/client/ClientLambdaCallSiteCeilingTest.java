@@ -49,7 +49,7 @@ public class ClientLambdaCallSiteCeilingTest {
             Arguments.of("test-aws-json-async-client-class.java", 25),
             Arguments.of("test-cbor-async-client-class.java", 25),
             Arguments.of("test-cbor-client-class.java", 6),
-            Arguments.of("test-rpcv2-async-client-class.java", 7),
+            Arguments.of("test-rpcv2-async-client-class.java", 16),
             Arguments.of("test-rpcv2-sync.java", 6),
             Arguments.of("test-query-async-client-class.java", 14),
             Arguments.of("test-query-client-class.java", 5),

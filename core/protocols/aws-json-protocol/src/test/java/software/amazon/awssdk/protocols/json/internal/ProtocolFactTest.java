@@ -13,64 +13,57 @@
  * permissions and limitations under the License.
  */
 
+
 package software.amazon.awssdk.protocols.json.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.protocols.core.OperationInfo;
 import software.amazon.awssdk.protocols.json.AwsJsonProtocol;
 
 public class ProtocolFactTest {
 
-    @Test
-    public void generatesBody_rpcV2CborEventWithoutMembers_returnsFalse() {
-        OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(false).build();
-
-        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isFalse();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("generatesBodyCases")
+    public void generatesBody(String description, AwsJsonProtocol protocol, OperationInfo info, boolean expected) {
+        assertThat(ProtocolFact.from(protocol).generatesBody(info)).isEqualTo(expected);
     }
 
-    @Test
-    public void generatesBody_rpcV2CborEventWithOnlyHeaderMembers_returnsFalse() {
-        OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(true).build();
-
-        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isFalse();
-    }
-
-    @Test
-    public void generatesBody_rpcV2CborEventWithImplicitPayloadMembers_returnsTrue() {
-        OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(true)
-                                           .hasImplicitPayloadMembers(true).build();
-
-        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isTrue();
-    }
-
-    @Test
-    public void generatesBody_rpcV2CborEventWithExplicitPayloadMember_returnsTrue() {
-        OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(true)
-                                           .hasExplicitPayloadMember(true).build();
-
-        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(event)).isTrue();
-    }
-
-    @Test
-    public void generatesBody_rpcV2CborRequestWithoutPayloadMembers_returnsTrue() {
-        OperationInfo request = OperationInfo.builder().hasPayloadMembers(false).build();
-
-        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(request)).isTrue();
-    }
-
-    @Test
-    public void generatesBody_rpcV2CborRequestWithPayloadMembers_returnsTrue() {
-        OperationInfo request = OperationInfo.builder().hasPayloadMembers(true).build();
-
-        assertThat(ProtocolFact.from(AwsJsonProtocol.SMITHY_RPC_V2_CBOR).generatesBody(request)).isTrue();
-    }
-
-    @Test
-    public void generatesBody_awsJsonEventWithoutPayloadMembers_returnsTrue() {
-        OperationInfo event = OperationInfo.builder().hasEvent(true).hasPayloadMembers(false).build();
-
-        assertThat(ProtocolFact.from(AwsJsonProtocol.AWS_JSON).generatesBody(event)).isTrue();
+    private static Stream<Arguments> generatesBodyCases() {
+        return Stream.of(
+            Arguments.of("rpcV2Cbor event without members",
+                         AwsJsonProtocol.SMITHY_RPC_V2_CBOR,
+                         OperationInfo.builder().hasEvent(true).hasPayloadMembers(false).build(),
+                         false),
+            Arguments.of("rpcV2Cbor event with only header members",
+                         AwsJsonProtocol.SMITHY_RPC_V2_CBOR,
+                         OperationInfo.builder().hasEvent(true).hasPayloadMembers(true).build(),
+                         false),
+            Arguments.of("rpcV2Cbor event with implicit payload members",
+                         AwsJsonProtocol.SMITHY_RPC_V2_CBOR,
+                         OperationInfo.builder().hasEvent(true).hasPayloadMembers(true)
+                                      .hasImplicitPayloadMembers(true).build(),
+                         true),
+            Arguments.of("rpcV2Cbor event with explicit payload member",
+                         AwsJsonProtocol.SMITHY_RPC_V2_CBOR,
+                         OperationInfo.builder().hasEvent(true).hasPayloadMembers(true)
+                                      .hasExplicitPayloadMember(true).build(),
+                         true),
+            Arguments.of("rpcV2Cbor request without payload members",
+                         AwsJsonProtocol.SMITHY_RPC_V2_CBOR,
+                         OperationInfo.builder().hasPayloadMembers(false).build(),
+                         true),
+            Arguments.of("rpcV2Cbor request with payload members",
+                         AwsJsonProtocol.SMITHY_RPC_V2_CBOR,
+                         OperationInfo.builder().hasPayloadMembers(true).build(),
+                         true),
+            Arguments.of("awsJson event without payload members",
+                         AwsJsonProtocol.AWS_JSON,
+                         OperationInfo.builder().hasEvent(true).hasPayloadMembers(false).build(),
+                         true));
     }
 }

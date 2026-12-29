@@ -108,6 +108,23 @@
         {"shape":"InvalidGreeting"}
       ],
       "idempotent":true
+    },
+    "DuplexEventStream":{
+      "name":"DuplexEventStream",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"DuplexEventStreamRequest"},
+      "output":{"shape":"DuplexEventStreamResponse"}
+    },
+    "OutputStreamNoInput":{
+      "name":"OutputStreamNoInput",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "output":{"shape":"OutputStreamNoInputResponse"}
     }
   },
   "shapes": {
@@ -719,6 +736,62 @@
         "Message":{"shape":"String"}
       },
       "exception":true
+    },
+    "DuplexEventStreamRequest":{
+      "type":"structure",
+      "required":["events"],
+      "members":{
+        "events":{"shape":"InputEventStream"}
+      }
+    },
+    "DuplexEventStreamResponse":{
+      "type":"structure",
+      "required":["events"],
+      "members":{
+        "events":{"shape":"OutputEventStream"}
+      }
+    },
+    "OutputStreamNoInputResponse":{
+      "type":"structure",
+      "required":["events"],
+      "members":{
+        "events":{"shape":"OutputEventStream"}
+      }
+    },
+    "InputEventStream":{
+      "type":"structure",
+      "members":{
+        "MessageEvent":{"shape":"MessageEvent"},
+        "EmptyEvent":{"shape":"EmptyEvent"}
+      },
+      "eventstream":true
+    },
+    "OutputEventStream":{
+      "type":"structure",
+      "members":{
+        "OutputEvent":{"shape":"OutputEvent"}
+      },
+      "eventstream":true
+    },
+    "MessageEvent":{
+      "type":"structure",
+      "members":{
+        "message":{"shape":"String"}
+      },
+      "event":true
+    },
+    "EmptyEvent":{
+      "type":"structure",
+      "members":{
+      },
+      "event":true
+    },
+    "OutputEvent":{
+      "type":"structure",
+      "members":{
+        "message":{"shape":"String"}
+      },
+      "event":true
     }
   }
 }
