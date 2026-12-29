@@ -39,16 +39,20 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -56,13 +60,21 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.interceptor.Context;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.testutils.RandomTempFile;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
+import software.amazon.awssdk.transfer.s3.model.CompletedFileDownload;
 import software.amazon.awssdk.transfer.s3.model.FileDownload;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileDownload;
+import software.amazon.awssdk.transfer.s3.progress.TransferListener;
+import software.amazon.awssdk.utils.FunctionalUtils;
+import software.amazon.awssdk.utils.Md5Utils;
 
 /**
  * Downloads an object, pauses, resumes, pauses the resumed download, and resumes again, with every
@@ -217,6 +229,23 @@ class S3TransferManagerDoublePauseResumeTest {
               .isEqualTo(-1);
     }
 
+    @ParameterizedTest(name = "{0} client, range={1}")
+    @MethodSource("cases")
+    void resume_finishedDownload_shouldCompleteWithoutGetObject(Client client, String range, long fileStart, long lastByte)
+        throws Exception {
+        tm = S3TransferManager.builder().s3Client(client == Client.JAVA ? javaClient : crtClient).build();
+        FileDownload download = track(tm.downloadFile(d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY).range(range))
+                                                            .destination(destination)));
+        download.completionFuture().get(STATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        int getsBeforeResume = server.getRanges().size();
+
+        CompletedFileDownload resumed = track(tm.resumeDownloadFile(download.pause()))
+            .completionFuture().get(STATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+
+        assertThat(server.getRanges()).hasSize(getsBeforeResume);
+        assertThat(resumed.response().contentLength()).isEqualTo(lastByte - fileStart + 1);
+    }
+
     @ParameterizedTest(name = "{0} client")
     @EnumSource(Client.class)
     void resume_objectReplacedAfterHead_shouldFailWithPreconditionFailed(Client client) throws Exception {
@@ -236,6 +265,109 @@ class S3TransferManagerDoublePauseResumeTest {
             .hasCauseInstanceOf(S3Exception.class)
             .satisfies(e -> assertThat(((S3Exception) e.getCause()).statusCode()).isEqualTo(412));
         assertThat(Files.readAllBytes(destination)).isEqualTo(Arrays.copyOf(CONTENT, (int) FIRST_PAUSE));
+    }
+
+    static Stream<Arguments> retriedFileOpenCases() {
+        Stream.Builder<Arguments> cases = Stream.builder();
+        int rangeLength = (int) (OBJECT_SIZE - RANGE_START);
+        for (int lengthDifference : new int[] {-10, 0, 10}) {
+            // range, offset in the object of the first byte of the destination file, length of the file before the download
+            cases.add(Arguments.of(null, 0L, OBJECT_SIZE + lengthDifference));
+            cases.add(Arguments.of("bytes=" + RANGE_START + "-", RANGE_START, rangeLength + lengthDifference));
+        }
+        return cases.build();
+    }
+
+    @ParameterizedTest(name = "range={0}, old file length={2}")
+    @MethodSource("retriedFileOpenCases")
+    void resume_pausedAfterRetriedFileOpen_shouldNotKeepOldFileContent(String range, long fileStart, int oldFileLength)
+        throws Exception {
+        Path parent = Files.createDirectory(destination);
+        Path movedParent = parent.resolveSibling(parent.getFileName() + "-moved");
+        Path file = parent.resolve("file");
+        Files.write(file, new byte[oldFileLength]);
+        AtomicInteger getAttempts = new AtomicInteger();
+        ExecutionInterceptor failFirstOpen = new ExecutionInterceptor() {
+            @Override
+            public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes executionAttributes) {
+                if (context.request() instanceof GetObjectRequest) {
+                    int attempt = getAttempts.incrementAndGet();
+                    if (attempt == 1) {
+                        FunctionalUtils.invokeSafely(() -> Files.move(parent, movedParent));
+                    } else if (attempt == 2) {
+                        FunctionalUtils.invokeSafely(() -> Files.move(movedParent, parent));
+                    }
+                }
+            }
+        };
+        CompletableFuture<Void> firstBytesReceived = new CompletableFuture<>();
+        TransferListener listener = new TransferListener() {
+            @Override
+            public void bytesTransferred(Context.BytesTransferred context) {
+                if (context.progressSnapshot().transferredBytes() == FIRST_PAUSE) {
+                    firstBytesReceived.complete(null);
+                }
+            }
+        };
+
+        try (S3AsyncClient multipartClient = S3AsyncClient.builder()
+                                                          .region(Region.US_EAST_1)
+                                                          .endpointOverride(server.endpoint())
+                                                          .forcePathStyle(true)
+                                                          .credentialsProvider(credentials())
+                                                          .multipartEnabled(true)
+                                                          .overrideConfiguration(o -> o.addExecutionInterceptor(failFirstOpen))
+                                                          .build()) {
+            tm = S3TransferManager.builder().s3Client(multipartClient).build();
+            server.holdAt(fileStart + FIRST_PAUSE);
+            FileDownload download = track(tm.downloadFile(d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY).range(range))
+                                                                .addTransferListener(listener)
+                                                                .destination(file)));
+            firstBytesReceived.get(STATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            ResumableFileDownload paused = download.pause();
+            server.holdNothing();
+
+            track(tm.resumeDownloadFile(paused)).completionFuture().get(STATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+
+            assertThat(firstDifference(Files.readAllBytes(file), Arrays.copyOfRange(CONTENT, (int) fileStart, OBJECT_SIZE)))
+                .as("first offset at which the destination file differs from the requested bytes").isEqualTo(-1);
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    @Test
+    void resume_pausedDuringRetryAfterFailedChecksum_shouldNotKeepCorruptContent() throws Exception {
+        long retriedBytes = 1024;
+        CompletableFuture<Void> retryReceivedBytes = new CompletableFuture<>();
+        TransferListener listener = new TransferListener() {
+            @Override
+            public void bytesTransferred(Context.BytesTransferred context) {
+                // The first GET is the original download, and the second is the corrupt attempt of the resume.
+                if (server.getRanges().size() == 3 && context.progressSnapshot().transferredBytes() == retriedBytes) {
+                    retryReceivedBytes.complete(null);
+                }
+            }
+        };
+        tm = S3TransferManager.builder().s3Client(javaClient).build();
+        server.holdAt(FIRST_PAUSE);
+        FileDownload download = track(tm.downloadFile(d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY))
+                                                            .addTransferListener(listener)
+                                                            .destination(destination)));
+        awaitFileLength(FIRST_PAUSE, "before the first pause");
+        ResumableFileDownload firstPause = download.pause();
+
+        server.holdAt(FIRST_PAUSE + retriedBytes);
+        server.corruptNextGet();
+        FileDownload resumed = track(tm.resumeDownloadFile(firstPause));
+        retryReceivedBytes.get(STATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        ResumableFileDownload secondPause = resumed.pause();
+        server.holdNothing();
+
+        track(tm.resumeDownloadFile(secondPause)).completionFuture().get(STATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+
+        assertThat(firstDifference(Files.readAllBytes(destination), CONTENT))
+            .as("first offset at which the destination file differs from the object").isEqualTo(-1);
     }
 
     private FileDownload track(FileDownload download) {
@@ -312,7 +444,8 @@ class S3TransferManagerDoublePauseResumeTest {
      * limit is moved, which tests must only do after the client has paused, i.e. after the client gave up on them.
      * <p>
      * Supports HEAD and GET with no Range, {@code bytes=a-b}, {@code bytes=a-} and {@code bytes=-n}, and records the Range
-     * and If-Match headers of every GET it receives. A GET whose If-Match does not match the object's ETag gets 412.
+     * and If-Match headers of every GET it receives. A GET with a part number returns the whole object as its only part. A GET
+     * whose If-Match does not match the object's ETag gets 412.
      */
     private static final class GatedObjectServer implements AutoCloseable {
         private static final int CHUNK_SIZE = 1024;
@@ -329,6 +462,7 @@ class S3TransferManagerDoublePauseResumeTest {
 
         private volatile Hold hold = new Hold(Long.MAX_VALUE);
         private volatile String getETag;
+        private final AtomicBoolean corruptNextGet = new AtomicBoolean();
 
         GatedObjectServer(byte[] content, String eTag, Instant lastModified) throws IOException {
             this.content = content;
@@ -376,11 +510,20 @@ class S3TransferManagerDoublePauseResumeTest {
         }
 
         /**
+         * Sends every byte of the next GET regardless of the limit, with the last byte changed, followed by the MD5 of the
+         * unchanged bytes. The client detects the change only after it has written all the bytes.
+         */
+        void corruptNextGet() {
+            corruptNextGet.set(true);
+        }
+
+        /**
          * Forgets the recorded GETs and the replaced object, and sends everything from now on, abandoning any held response.
          */
         void reset() {
             holdNothing();
             getETag = eTag;
+            corruptNextGet.set(false);
             synchronized (getRanges) {
                 getRanges.clear();
                 getIfMatches.clear();
@@ -452,13 +595,15 @@ class S3TransferManagerDoublePauseResumeTest {
                     end = resolved[1];
                 }
                 long length = end - start + 1;
-                int status = range == null ? 200 : 206;
+                String query = exchange.getRequestURI().getQuery();
+                boolean partial = range != null || (query != null && query.contains("partNumber="));
+                int status = partial ? 206 : 200;
 
                 Headers headers = exchange.getResponseHeaders();
                 headers.set("ETag", responseETag);
                 headers.set("Last-Modified", lastModified);
                 headers.set("Accept-Ranges", "bytes");
-                if (range != null) {
+                if (partial) {
                     headers.set("Content-Range", "bytes " + start + "-" + end + "/" + size);
                 }
 
@@ -466,6 +611,11 @@ class S3TransferManagerDoublePauseResumeTest {
                     // The JDK server does not add Content-Length for HEAD, so a manually set one is sent as-is.
                     headers.set("Content-Length", Long.toString(length));
                     exchange.sendResponseHeaders(status, -1);
+                    return;
+                }
+
+                if (corruptNextGet.getAndSet(false)) {
+                    sendCorrupt(exchange, status, Arrays.copyOfRange(content, (int) start, (int) end + 1));
                     return;
                 }
 
@@ -496,6 +646,15 @@ class S3TransferManagerDoublePauseResumeTest {
             } finally {
                 closeQuietly(exchange);
             }
+        }
+
+        private static void sendCorrupt(HttpExchange exchange, int status, byte[] bytes) throws IOException {
+            byte[] md5 = Md5Utils.computeMD5Hash(bytes);
+            bytes[bytes.length - 1]++;
+            exchange.getResponseHeaders().set("x-amz-transfer-encoding", "append-md5");
+            exchange.sendResponseHeaders(status, bytes.length + md5.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.getResponseBody().write(md5);
         }
 
         /**

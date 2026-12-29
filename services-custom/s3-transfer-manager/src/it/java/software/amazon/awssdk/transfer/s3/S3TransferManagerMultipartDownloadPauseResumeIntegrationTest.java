@@ -16,22 +16,33 @@
 package software.amazon.awssdk.transfer.s3;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.testutils.service.S3BucketUtils.temporaryBucketName;
 import static software.amazon.awssdk.transfer.s3.SizeConstant.KB;
 import static software.amazon.awssdk.transfer.s3.SizeConstant.MB;
 
 import java.io.File;
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.reactivestreams.Publisher;
+import software.amazon.awssdk.core.async.SdkPublisher;
+import software.amazon.awssdk.core.interceptor.Context;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.core.retry.backoff.FixedDelayBackoffStrategy;
 import software.amazon.awssdk.core.waiters.Waiter;
 import software.amazon.awssdk.core.waiters.WaiterAcceptor;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.testutils.RandomTempFile;
@@ -124,6 +135,33 @@ public class S3TransferManagerMultipartDownloadPauseResumeIntegrationTest extend
                 .contains("The multipart download associated to the provided ResumableFileDownload is already completed, "
                           + "nothing to resume");
         }
+    }
+
+    @Test
+    void pauseAndResume_firstPartFailedChecksum_shouldRestartFromFirstPart(@TempDir Path tempDir) {
+        Path path = tempDir.resolve("file");
+        ExecutionInterceptor zeroResponseBody = new ExecutionInterceptor() {
+            @Override
+            public Optional<Publisher<ByteBuffer>> modifyAsyncHttpResponseContent(Context.ModifyHttpResponse context,
+                                                                                  ExecutionAttributes executionAttributes) {
+                return context.responsePublisher()
+                              .map(body -> SdkPublisher.adapt(body).map(bytes -> ByteBuffer.allocate(bytes.remaining())));
+            }
+        };
+        ResumableFileDownload paused;
+        try (S3AsyncClient s3Client = s3AsyncClientBuilder()
+                 .overrideConfiguration(o -> o.addExecutionInterceptor(zeroResponseBody))
+                 .build();
+             S3TransferManager tm = S3TransferManager.builder().s3Client(s3Client).build()) {
+            FileDownload failed = tm.downloadFile(
+                d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY).checksumMode(ChecksumMode.ENABLED)).destination(path));
+            assertThatThrownBy(() -> failed.completionFuture().join()).hasMessageContaining("checksum");
+            paused = failed.pause();
+        }
+
+        tmJava.resumeDownloadFile(paused).completionFuture().join();
+
+        assertThat(path.toFile()).hasSameBinaryContentAs(sourceFile);
     }
 
     private void waitUntilAmountTransferred(FileDownload download, long amountTransferred) {

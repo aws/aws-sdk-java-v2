@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `S3TransferManager#resumeDownloadFile` failing with 416 or downloading the file again when a CRT-based or single-part Java-based download had already finished. Resuming a finished download from a `ResumableFileDownload` that an earlier SDK version serialized downloads the object again, because those tokens do not record whether the download succeeded."
+}

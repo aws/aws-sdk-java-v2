@@ -45,6 +45,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -67,11 +68,13 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.internal.crt.S3CrtAsyncClient;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadResumeContext;
+import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.testutils.RandomTempFile;
+import software.amazon.awssdk.transfer.s3.CaptureTransferListener;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileDownload;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
@@ -103,6 +106,7 @@ class ResumeDownloadWireMockTest {
 
     private static final int OBJECT_SIZE = 8 * 1024;
     private static final byte[] FULL_OBJECT_CONTENT = buildDeterministicContent(OBJECT_SIZE);
+    private static final String FULL_OBJECT_CONTENT_CRC32 = "/nxxLw==";
     private static final int ORIGINAL_RANGE_START = 2048;
     private static final int ORIGINAL_RANGE_END = 6143;
     private static final String ORIGINAL_RANGE = "bytes=" + ORIGINAL_RANGE_START + "-" + ORIGINAL_RANGE_END;
@@ -179,7 +183,7 @@ class ResumeDownloadWireMockTest {
         stubHeadObject();
         stubGetObjectForRange(EXPECTED_RESUME_RANGE, remainingContent);
 
-        ResumableFileDownload resumableFileDownload = buildResumableToken();
+        ResumableFileDownload resumableFileDownload = buildResumableToken(ORIGINAL_RANGE);
 
         CompletedFileDownload completed = tm.resumeDownloadFile(resumableFileDownload)
                                             .completionFuture()
@@ -401,6 +405,110 @@ class ResumeDownloadWireMockTest {
         assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
     }
 
+    static Stream<Arguments> finishedDownloads() {
+        String rangePastObjectEnd = "bytes=" + ORIGINAL_RANGE_START + "-" + OBJECT_SIZE;
+        return Stream.of(Arguments.of(null, 0, OBJECT_SIZE - 1),
+                         Arguments.of(rangePastObjectEnd, ORIGINAL_RANGE_START, OBJECT_SIZE - 1));
+    }
+
+    @ParameterizedTest(name = "range {0}")
+    @MethodSource("finishedDownloads")
+    void resumeDownload_finishedDownload_shouldCompleteWithoutGetObject(String range, int start, int end)
+        throws IOException {
+        byte[] requestedBytes = Arrays.copyOfRange(FULL_OBJECT_CONTENT, start, end + 1);
+        Files.write(destination, requestedBytes);
+        stubHeadObject();
+        ResumableFileDownload token = buildResumableToken(range);
+        CaptureTransferListener listener = new CaptureTransferListener();
+
+        FileDownload resumed = multipartTm.resumeDownloadFile(
+            token.copy(t -> t.downloadFileRequest(token.downloadFileRequest().copy(d -> d.addTransferListener(listener)))));
+
+        GetObjectResponse response = resumed.completionFuture().join().response();
+        assertThat(response.eTag()).isEqualTo(E_TAG);
+        assertThat(response.contentLength()).isEqualTo(requestedBytes.length);
+        assertThat(response.contentRange())
+            .isEqualTo(range == null ? null : "bytes " + start + "-" + end + "/" + OBJECT_SIZE);
+        verify(0, getRequestedFor(urlPathEqualTo(URL_PATH)));
+        assertThat(readFileBytes()).isEqualTo(requestedBytes);
+        assertThat(resumed.progress().snapshot().ratioTransferred()).hasValue(1.0);
+        assertThat(listener.isTransferInitiated()).isTrue();
+        assertThat(listener.getCompletionFuture()).succeedsWithin(Duration.ofSeconds(10));
+    }
+
+    @Test
+    void resumeDownload_destinationLongerThanObject_shouldRestartFromBeginning() throws IOException {
+        Files.write(destination, Arrays.copyOf(FULL_OBJECT_CONTENT, OBJECT_SIZE + 100));
+        stubHeadObject();
+        stubGetObjectWithFullObjectCrc32(FULL_OBJECT_CONTENT);
+
+        tm.resumeDownloadFile(buildResumableToken(null)).completionFuture().join();
+
+        verify(getRequestedFor(urlEqualTo(URL_PATH)).withoutHeader("Range"));
+        assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
+    }
+
+    @Test
+    void resumeDownload_pausedAfterChecksumValidationFailed_shouldRestartFromBeginning() {
+        stubHeadObject();
+        stubGetObjectWithFullObjectCrc32(REPLACEMENT_OBJECT_CONTENT);
+        FileDownload failed = tm.downloadFile(
+            d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY).checksumMode(ChecksumMode.ENABLED)).destination(destination));
+        assertThatThrownBy(() -> failed.completionFuture().join()).hasMessageContaining("checksum");
+        ResumableFileDownload paused = failed.pause();
+        stubGetObjectWithFullObjectCrc32(FULL_OBJECT_CONTENT);
+
+        tm.resumeDownloadFile(paused).completionFuture().join();
+
+        assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
+    }
+
+    @ParameterizedTest(name = "range {0}")
+    @MethodSource("finishedDownloads")
+    void resumeDownload_corruptFileWithTokenFromEarlierSdkVersion_shouldRestartFromBeginning(String range, int start, int end)
+        throws IOException {
+        Files.write(destination, Arrays.copyOfRange(REPLACEMENT_OBJECT_CONTENT, start, end + 1));
+        String token = buildResumableToken(range).serializeToString().replace("\"formatVersion\":1,", "");
+        byte[] requestedBytes = Arrays.copyOfRange(FULL_OBJECT_CONTENT, start, end + 1);
+        stubHeadObject();
+        stubFor(get(urlPathEqualTo(URL_PATH))
+                    .willReturn(aResponse().withStatus(range == null ? 200 : 206)
+                                           .withHeader("Content-Length", String.valueOf(requestedBytes.length))
+                                           .withHeader("Last-Modified", LAST_MODIFIED_HTTP)
+                                           .withHeader("ETag", E_TAG)
+                                           .withBody(requestedBytes)));
+
+        tm.resumeDownloadFile(ResumableFileDownload.fromString(token)).completionFuture().join();
+
+        verify(1, getRequestedFor(urlPathEqualTo(URL_PATH)));
+        assertThat(readFileBytes()).isEqualTo(requestedBytes);
+    }
+
+    @Test
+    void resumeMultipartDownload_pausedAfterFirstPartFailedChecksum_shouldRestartFromFirstPart() {
+        stubHeadObject();
+        stubFor(get(urlEqualTo(partUrl(1)))
+                    .willReturn(aResponse().withStatus(206)
+                                           .withHeader("ETag", E_TAG)
+                                           .withHeader("Last-Modified", LAST_MODIFIED_HTTP)
+                                           .withHeader("x-amz-mp-parts-count", "2")
+                                           .withHeader("Content-Range", "bytes 0-" + (PART_SIZE - 1) + "/" + OBJECT_SIZE)
+                                           .withHeader("Content-Length", String.valueOf(PART_SIZE))
+                                           .withHeader("x-amz-checksum-crc32", FULL_OBJECT_CONTENT_CRC32)
+                                           .withBody(part(REPLACEMENT_OBJECT_CONTENT, 1))));
+        FileDownload failed = multipartTm.downloadFile(
+            d -> d.getObjectRequest(g -> g.bucket(BUCKET).key(KEY).checksumMode(ChecksumMode.ENABLED)).destination(destination));
+        assertThatThrownBy(() -> failed.completionFuture().join()).hasMessageContaining("checksum");
+        ResumableFileDownload paused = failed.pause();
+        stubPart(1, E_TAG, LAST_MODIFIED_HTTP, FULL_OBJECT_CONTENT);
+        stubPart(2, E_TAG, LAST_MODIFIED_HTTP, FULL_OBJECT_CONTENT);
+        stubRangeGetFrom(PART_SIZE);
+
+        multipartTm.resumeDownloadFile(paused).completionFuture().join();
+
+        assertThat(readFileBytes()).isEqualTo(FULL_OBJECT_CONTENT);
+    }
+
     /**
      * The token a paused download of the four-part object leaves after a serialize and deserialize round trip, when
      * {@code completedParts} had completed and the parts in between had not: the destination file holds those parts at
@@ -584,11 +692,11 @@ class ResumeDownloadWireMockTest {
         return Arrays.copyOfRange(objectContent, start, start + PART_SIZE);
     }
 
-    private ResumableFileDownload buildResumableToken() {
+    private ResumableFileDownload buildResumableToken(String range) {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                                                             .bucket(BUCKET)
                                                             .key(KEY)
-                                                            .range(ORIGINAL_RANGE)
+                                                            .range(range)
                                                             .build();
 
         DownloadFileRequest downloadFileRequest = DownloadFileRequest.builder()
@@ -598,7 +706,7 @@ class ResumeDownloadWireMockTest {
 
         return ResumableFileDownload.builder()
                                     .downloadFileRequest(downloadFileRequest)
-                                    .bytesTransferred((long) BYTES_TRANSFERRED)
+                                    .bytesTransferred(destination.toFile().length())
                                     .s3ObjectLastModified(LAST_MODIFIED)
                                     .fileLastModified(Instant.ofEpochMilli(destination.toFile().lastModified()))
                                     .totalSizeInBytes((long) OBJECT_SIZE)
@@ -616,6 +724,16 @@ class ResumeDownloadWireMockTest {
                                     .withHeader("Content-Length", String.valueOf(OBJECT_SIZE))
                                     .withHeader("Last-Modified", lastModifiedHttp)
                                     .withHeader("ETag", eTag)));
+    }
+
+    private void stubGetObjectWithFullObjectCrc32(byte[] body) {
+        stubFor(get(urlEqualTo(URL_PATH))
+                    .willReturn(aResponse().withStatus(200)
+                                           .withHeader("Content-Length", String.valueOf(body.length))
+                                           .withHeader("Last-Modified", LAST_MODIFIED_HTTP)
+                                           .withHeader("ETag", E_TAG)
+                                           .withHeader("x-amz-checksum-crc32", FULL_OBJECT_CONTENT_CRC32)
+                                           .withBody(body)));
     }
 
     private void stubGetObjectForRange(String expectedRange, byte[] responseBody) {

@@ -18,6 +18,7 @@ package software.amazon.awssdk.transfer.s3.internal.serialization;
 import static software.amazon.awssdk.transfer.s3.internal.serialization.TransferManagerMarshallingUtils.getMarshaller;
 import static software.amazon.awssdk.transfer.s3.internal.serialization.TransferManagerMarshallingUtils.getObjectSdkField;
 import static software.amazon.awssdk.transfer.s3.internal.serialization.TransferManagerMarshallingUtils.getUnmarshaller;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.canBeComplete;
 
 import java.io.InputStream;
 import java.nio.file.Paths;
@@ -38,6 +39,8 @@ import software.amazon.awssdk.utils.Logger;
 @SdkInternalApi
 public final class ResumableFileDownloadSerializer {
     private static final Logger log = Logger.loggerFor(S3TransferManager.class);
+    private static final String FORMAT_VERSION_FIELD = "formatVersion";
+    private static final int FORMAT_VERSION = 1;
 
     private ResumableFileDownloadSerializer() {
     }
@@ -51,6 +54,7 @@ public final class ResumableFileDownloadSerializer {
 
         jsonGenerator.writeStartObject();
 
+        TransferManagerJsonMarshaller.INTEGER.marshall(FORMAT_VERSION, jsonGenerator, FORMAT_VERSION_FIELD);
         TransferManagerJsonMarshaller.LONG.marshall(download.bytesTransferred(), jsonGenerator, "bytesTransferred");
         TransferManagerJsonMarshaller.INSTANT.marshall(download.fileLastModified(), jsonGenerator, "fileLastModified");
         if (download.totalSizeInBytes().isPresent()) {
@@ -156,7 +160,13 @@ public final class ResumableFileDownloadSerializer {
         if (downloadNodes.get("completedParts") != null) {
             builder.completedParts(TransferManagerJsonUnmarshaller.LIST_INT.unmarshall(downloadNodes.get("completedParts")));
         }
-        return builder.build();
+        ResumableFileDownload download = builder.build();
+        if (downloadNodes.get(FORMAT_VERSION_FIELD) == null && canBeComplete(download)) {
+            // SDK versions that do not write this field keep the last-modified time of a failed download, so the file can be
+            // corrupt. Without a last-modified time, a resume downloads the object from the beginning.
+            return download.copy(d -> d.s3ObjectLastModified(null));
+        }
+        return download;
     }
 
     private static DownloadFileRequest parseDownloadFileRequest(JsonNode fileRequest) {

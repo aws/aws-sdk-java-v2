@@ -23,6 +23,7 @@ import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncC
 import static software.amazon.awssdk.services.s3.internal.crt.DefaultS3CrtAsyncClient.RESPONSE_FILE_PATH;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.CRT_PAUSE_RESUME_TOKEN;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.hasUnresumableRange;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.isDownloadComplete;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.isObjectOrFileModified;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toCrtDownloadFileRequest;
 
@@ -250,6 +251,11 @@ class CrtS3TransferManager extends GenericS3TransferManager {
         CompletableFutureUtils.forwardExceptionTo(returnFuture, headFuture);
 
         headFuture.thenAccept(headObjectResponse -> {
+            if (isDownloadComplete(resumableFileDownload, headObjectResponse)) {
+                completeWithoutGetObject(resumableFileDownload, headObjectResponse, returnFuture, progressFuture);
+                return;
+            }
+
             boolean restartFromBeginning = isObjectOrFileModified(resumableFileDownload, headObjectResponse)
                                            || hasCompletedParts(resumableFileDownload)
                                            || hasUnresumableRange(originalDownloadRequest,
