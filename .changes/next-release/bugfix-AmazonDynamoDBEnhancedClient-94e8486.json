@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "Amazon DynamoDB Enhanced Client",
+    "contributor": "",
+    "description": "Fixed an issue where updateItem could write a value to a nested attribute path when an attribute name contained the internal `_NESTED_ATTR_UPDATE_` marker. Such names now cause updateItem to throw an IllegalArgumentException."
+}
