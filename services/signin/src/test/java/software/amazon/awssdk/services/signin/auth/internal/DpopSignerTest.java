@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.services.signin.auth.internal;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static software.amazon.awssdk.services.signin.auth.internal.DpopTestUtils.DPOP_IDENTITY;
@@ -33,11 +34,30 @@ import software.amazon.awssdk.http.auth.spi.signer.AsyncSignedRequest;
 import software.amazon.awssdk.http.auth.spi.signer.HttpSigner;
 import software.amazon.awssdk.http.auth.spi.signer.SignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.SignedRequest;
+import software.amazon.awssdk.services.signin.internal.DpopIdentity;
 import software.amazon.awssdk.services.signin.internal.DpopSigner;
 
 public class DpopSignerTest {
     private static final Instant SIGNING_INSTANT = Instant.parse("2026-01-02T03:04:05Z");
     private static final Clock SIGNING_CLOCK = Clock.fixed(SIGNING_INSTANT, ZoneOffset.UTC);
+
+    @Test
+    void sign_withoutSigningClock_usesSystemTime() throws Exception {
+        DpopSigner signer = new DpopSigner();
+        SdkHttpRequest httpRequest = SdkHttpRequest.builder()
+                                                  .uri("https://test-endpoint.com/path")
+                                                  .method(SdkHttpMethod.GET)
+                                                  .build();
+        SignRequest<DpopIdentity> request = SignRequest.builder(DPOP_IDENTITY).request(httpRequest).build();
+
+        long beforeSigning = Instant.now().getEpochSecond();
+        SignedRequest signed = signer.sign(request);
+        long afterSigning = Instant.now().getEpochSecond();
+
+        String dpopHeader = signed.request().headers().get("DPoP").get(0);
+        Map<String, Object> payload = getJwtPayloadFromEncodedDpopHeader(dpopHeader);
+        assertThat(((Number) payload.get("iat")).longValue()).isBetween(beforeSigning, afterSigning);
+    }
 
     @Test
     public void sign_addsDpopHeaderWithValidSignature() throws Exception {
