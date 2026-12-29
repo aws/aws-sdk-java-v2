@@ -125,6 +125,14 @@
         "requestUri":"/"
       },
       "output":{"shape":"OutputStreamNoInputResponse"}
+    },
+    "InputStreamOnly":{
+      "name":"InputStreamOnly",
+      "http":{
+        "method":"POST",
+        "requestUri":"/"
+      },
+      "input":{"shape":"InputStreamOnlyRequest"}
     }
   },
   "shapes": {
@@ -751,6 +759,13 @@
         "events":{"shape":"OutputEventStream"}
       }
     },
+    "InputStreamOnlyRequest":{
+      "type":"structure",
+      "required":["events"],
+      "members":{
+        "events":{"shape":"InputEventStream"}
+      }
+    },
     "OutputStreamNoInputResponse":{
       "type":"structure",
       "required":["events"],
@@ -762,7 +777,8 @@
       "type":"structure",
       "members":{
         "MessageEvent":{"shape":"MessageEvent"},
-        "EmptyEvent":{"shape":"EmptyEvent"}
+        "EmptyEvent":{"shape":"EmptyEvent"},
+        "HeaderOnlyEvent":{"shape":"HeaderOnlyEvent"}
       },
       "eventstream":true
     },
@@ -783,6 +799,16 @@
     "EmptyEvent":{
       "type":"structure",
       "members":{
+      },
+      "event":true
+    },
+    "HeaderOnlyEvent":{
+      "type":"structure",
+      "members":{
+        "id":{
+          "shape":"String",
+          "eventheader":true
+        }
       },
       "event":true
     },

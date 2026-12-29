@@ -68,7 +68,8 @@ class RpcV2CborEventStreamTest {
     void duplexEventStream_sendsEventStreamAcceptAndMarshallsEvents() {
         Flowable<InputEventStream> events = Flowable.just(
             InputEventStream.messageEventBuilder().message("hello").build(),
-            InputEventStream.emptyEventBuilder().build());
+            InputEventStream.emptyEventBuilder().build(),
+            InputEventStream.headerOnlyEventBuilder().id("event-id").build());
 
         client.duplexEventStream(r -> {}, events, DuplexEventStreamResponseHandler.builder()
                                                                                   .subscriber(e -> { })
@@ -78,18 +79,38 @@ class RpcV2CborEventStreamTest {
         assertThat(mockHttpClient.getLastRequest().firstMatchingHeader("Accept")).hasValue(EVENT_STREAM_CONTENT_TYPE);
 
         List<Message> sentEvents = decodeSentEvents();
-        assertThat(sentEvents).hasSize(3);
-        assertThat(sentEvents.get(0).getHeaders().get(":event-type").getString()).isEqualTo("initial-request");
+        assertThat(sentEvents).hasSize(4);
+
+        Message initialRequest = sentEvents.get(0);
+        assertThat(initialRequest.getHeaders().get(":event-type").getString()).isEqualTo("initial-request");
+        assertThat(initialRequest.getHeaders().get(":content-type").getString()).isEqualTo("application/cbor");
+        assertThat(initialRequest.getPayload()).containsExactly(0xBF, 0xFF);
 
         Message messageEvent = sentEvents.get(1);
         assertThat(messageEvent.getHeaders().get(":event-type").getString()).isEqualTo("MessageEvent");
         assertThat(messageEvent.getHeaders().get(":content-type").getString()).isEqualTo("application/cbor");
-        assertThat(messageEvent.getPayload()).isNotEmpty();
+        assertThat(messageEvent.getPayload()).containsExactly(0xBF,
+                                                              0x67, 'm', 'e', 's', 's', 'a', 'g', 'e',
+                                                              0x65, 'h', 'e', 'l', 'l', 'o',
+                                                              0xFF);
 
         Message emptyEvent = sentEvents.get(2);
         assertThat(emptyEvent.getHeaders().get(":event-type").getString()).isEqualTo("EmptyEvent");
         assertThat(emptyEvent.getHeaders()).doesNotContainKey(":content-type");
         assertThat(emptyEvent.getPayload()).isEmpty();
+
+        Message headerOnlyEvent = sentEvents.get(3);
+        assertThat(headerOnlyEvent.getHeaders().get(":event-type").getString()).isEqualTo("HeaderOnlyEvent");
+        assertThat(headerOnlyEvent.getHeaders().get("id").getString()).isEqualTo("event-id");
+        assertThat(headerOnlyEvent.getHeaders()).doesNotContainKey(":content-type");
+        assertThat(headerOnlyEvent.getPayload()).isEmpty();
+    }
+
+    @Test
+    void inputStreamOnly_sendsCborAccept() {
+        client.inputStreamOnly(r -> {}, Flowable.just(InputEventStream.emptyEventBuilder().build())).join();
+
+        assertThat(mockHttpClient.getLastRequest().firstMatchingHeader("Accept")).hasValue("application/cbor");
     }
 
     @Test
