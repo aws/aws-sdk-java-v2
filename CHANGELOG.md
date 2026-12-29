@@ -1,4 +1,45 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.9__ __2026-12-29__
+## __AWS Elemental MediaPackage v2__
+  - ### Features
+    - This feature adds an option to MediaPackage v2 TS origin endpoints to write the SAMPLE-AES audio setup information and transport stream timestamp in a single ID3 tag in packed audio segments
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+    - Upgrade commons-codec to 1.23.0
+
+  - ### Performance Improvements
+    - Improved the performance of SigV4 request signing.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Adds support for major version upgrades in Amazon Aurora DSQL with UpdateCluster
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Adds a completionCode parameter to CompleteResourceTokenAuth. Pass back the single-use code that is appended to the authorization redirect, so that completing a session requires having received that redirect rather than only knowing the session URI.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Amazon Bedrock AgentCore Gateway Lambda targets now support an optional propagatedHeadersEncoding setting which now optionally passes propagated headers and query parameters as strings to strongly typed functions.
+
+## __Amazon Connect Service__
+  - ### Features
+    - Amazon Connect custom metrics can now read data from related event sources via RelatedEventSources and PrimaryEventSource in CreateMetric and UpdateMetricContent. DescribeMetric and SearchMetrics return them. GetMetricDataV2 adds SnapshotTimes to return select metrics at specific instants.
+
+## __Amazon DynamoDB Enhanced Client__
+  - ### Bugfixes
+    - Fixed an issue where updateItem could write a value to a nested attribute path when an attribute name contained the internal `_NESTED_ATTR_UPDATE_` marker. Such names now cause updateItem to throw an IllegalArgumentException.
+
+## __Amazon Neptune Graph__
+  - ### Features
+    - Adds support for updating replicaCount on provisioned graphs and updates validations for new fields introduced with Graph Sessions.
+
+## __Application Migration Service__
+  - ### Features
+    - AWS Transform for migrations now returns the Availability Zone ID of each subnet in network migration mapper segment constructs, so you can see the zone that a subnet is placed in.
+
 # __2.61.8__ __2026-12-28__
 ## __AWS CRT-based S3 Client__
   - ### Bugfixes
