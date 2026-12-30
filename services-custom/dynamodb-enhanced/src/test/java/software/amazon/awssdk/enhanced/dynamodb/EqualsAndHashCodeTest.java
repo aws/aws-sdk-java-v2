@@ -181,6 +181,11 @@ public class EqualsAndHashCodeTest {
                 verifier = verifier.withIgnoredFields("partitionKeyCache", "sortKeyCache");
                 break;
             }
+            case "software.amazon.awssdk.enhanced.dynamodb.model.DeleteItemEnhancedRequest":
+            case "software.amazon.awssdk.enhanced.dynamodb.model.TransactDeleteItemEnhancedRequest": {
+                verifier = verifier.withIgnoredFields("conditionExpression");
+                break;
+            }
             case "software.amazon.awssdk.enhanced.dynamodb.model.UpdateItemEnhancedRequest": {
                 verifier = verifier.withIgnoredFields("ignoreNullsMode");
                 break;

@@ -15,6 +15,9 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.model;
 
+import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.createVersionCondition;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.OptimisticLockingHelper.mergeConditions;
+
 import java.util.Objects;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.NotThreadSafe;
@@ -24,6 +27,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbAsyncTable;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.DeleteItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
@@ -36,12 +40,20 @@ import software.amazon.awssdk.services.dynamodb.model.ReturnValuesOnConditionChe
  * {@link DynamoDbAsyncTable#deleteItem(DeleteItemEnhancedRequest)}).
  * <p>
  * A valid request object must contain a primary {@link Key} to reference the item to delete.
+ * <p>
+ * {@link #equals(Object)} and {@link #hashCode()} compare the caller condition and version condition as separate fields
+ * so {@link #toBuilder()} can round-trip them independently. Two requests that produce the same merged
+ * {@link #conditionExpression()} are not necessarily equal if one set the version half through
+ * {@link Builder#optimisticLocking(AttributeValue, String)} and the other put the merged expression into
+ * {@link Builder#conditionExpression(Expression)}.
  */
 @SdkPublicApi
 @ThreadSafe
 public final class DeleteItemEnhancedRequest {
 
     private final Key key;
+    private final Expression callerCondition;
+    private final Expression versionCondition;
     private final Expression conditionExpression;
     private final String returnConsumedCapacity;
     private final String returnItemCollectionMetrics;
@@ -49,7 +61,10 @@ public final class DeleteItemEnhancedRequest {
 
     private DeleteItemEnhancedRequest(Builder builder) {
         this.key = builder.key;
-        this.conditionExpression = builder.conditionExpression;
+        this.callerCondition = builder.conditionExpression;
+        this.versionCondition = builder.versionCondition;
+        // Merge once at build time so conflicting tokens fail fast and getters stay cheap.
+        this.conditionExpression = mergeConditions(builder.conditionExpression, builder.versionCondition);
         this.returnConsumedCapacity = builder.returnConsumedCapacity;
         this.returnItemCollectionMetrics = builder.returnItemCollectionMetrics;
         this.returnValuesOnConditionCheckFailure = builder.returnValuesOnConditionCheckFailure;
@@ -64,10 +79,15 @@ public final class DeleteItemEnhancedRequest {
 
     /**
      * Returns a builder initialized with all existing values on the request object.
+     * <p>
+     * Caller and version conditions are restored separately so that later
+     * {@link Builder#conditionExpression(Expression)} or {@link Builder#optimisticLocking(AttributeValue, String)} calls
+     * only replace their own half of the merge.
      */
     public Builder toBuilder() {
         return builder().key(key)
-                        .conditionExpression(conditionExpression)
+                        .conditionExpression(callerCondition)
+                        .versionCondition(versionCondition)
                         .returnConsumedCapacity(returnConsumedCapacity)
                         .returnItemCollectionMetrics(returnItemCollectionMetrics)
                         .returnValuesOnConditionCheckFailure(returnValuesOnConditionCheckFailure);
@@ -82,6 +102,10 @@ public final class DeleteItemEnhancedRequest {
 
     /**
      * Returns the condition {@link Expression} set on this request object, or null if it doesn't exist.
+     * <p>
+     * When both a caller {@link Builder#conditionExpression(Expression)} and
+     * {@link Builder#optimisticLocking(AttributeValue, String)} are set, this returns the two expressions combined with
+     * {@code AND}. The merge is computed once when the request is built.
      */
     public Expression conditionExpression() {
         return conditionExpression;
@@ -155,7 +179,8 @@ public final class DeleteItemEnhancedRequest {
         }
         DeleteItemEnhancedRequest that = (DeleteItemEnhancedRequest) o;
         return Objects.equals(key, that.key)
-               && Objects.equals(conditionExpression, that.conditionExpression)
+               && Objects.equals(callerCondition, that.callerCondition)
+               && Objects.equals(versionCondition, that.versionCondition)
                && Objects.equals(returnConsumedCapacity, that.returnConsumedCapacity)
                && Objects.equals(returnItemCollectionMetrics, that.returnItemCollectionMetrics)
                && Objects.equals(returnValuesOnConditionCheckFailure, that.returnValuesOnConditionCheckFailure);
@@ -164,7 +189,8 @@ public final class DeleteItemEnhancedRequest {
     @Override
     public int hashCode() {
         int result = key != null ? key.hashCode() : 0;
-        result = 31 * result + (conditionExpression != null ? conditionExpression.hashCode() : 0);
+        result = 31 * result + (callerCondition != null ? callerCondition.hashCode() : 0);
+        result = 31 * result + (versionCondition != null ? versionCondition.hashCode() : 0);
         result = 31 * result + (returnConsumedCapacity != null ? returnConsumedCapacity.hashCode() : 0);
         result = 31 * result + (returnItemCollectionMetrics != null ? returnItemCollectionMetrics.hashCode() : 0);
         result = 31 * result + (returnValuesOnConditionCheckFailure != null ? returnValuesOnConditionCheckFailure.hashCode() : 0);
@@ -180,6 +206,7 @@ public final class DeleteItemEnhancedRequest {
     public static final class Builder {
         private Key key;
         private Expression conditionExpression;
+        private Expression versionCondition;
         private String returnConsumedCapacity;
         private String returnItemCollectionMetrics;
         private String returnValuesOnConditionCheckFailure;
@@ -216,6 +243,9 @@ public final class DeleteItemEnhancedRequest {
          * will allow the delete operation to succeed. If evaluating to false, the operation will not succeed.
          * <p>
          * See {@link Expression} for condition syntax and examples.
+         * <p>
+         * Calling this method again replaces the caller condition only. A version condition set through
+         * {@link #optimisticLocking(AttributeValue, String)} is kept and combined with {@code AND} when the request is built.
          *
          * @param conditionExpression a condition written as an {@link Expression}
          * @return a builder of this type
@@ -286,6 +316,28 @@ public final class DeleteItemEnhancedRequest {
          */
         public Builder returnValuesOnConditionCheckFailure(String returnValuesOnConditionCheckFailure) {
             this.returnValuesOnConditionCheckFailure = returnValuesOnConditionCheckFailure;
+            return this;
+        }
+
+        /**
+         * Adds optimistic locking to this delete request.
+         * <p>
+         * The version condition is combined with {@link #conditionExpression(Expression)} using {@code AND} when the request is
+         * built, whichever method is called first. Calling this method again replaces the version condition. Calling
+         * {@code conditionExpression} again replaces the caller condition and keeps the version condition. If the expressions use
+         * conflicting name or value tokens, {@link Expression#join} throws {@link IllegalArgumentException}.
+         *
+         * @param versionValue         the expected numeric version value that must match for the deletion to succeed
+         * @param versionAttributeName the name of the version attribute in the DynamoDB table
+         * @return a builder of this type
+         */
+        public Builder optimisticLocking(AttributeValue versionValue, String versionAttributeName) {
+            this.versionCondition = createVersionCondition(versionValue, versionAttributeName);
+            return this;
+        }
+
+        private Builder versionCondition(Expression versionCondition) {
+            this.versionCondition = versionCondition;
             return this;
         }
 

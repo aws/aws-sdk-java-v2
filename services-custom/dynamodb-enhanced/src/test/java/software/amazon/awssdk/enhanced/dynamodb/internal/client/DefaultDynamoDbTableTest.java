@@ -20,8 +20,13 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static software.amazon.awssdk.enhanced.dynamodb.extensions.VersionedRecordExtension.AttributeTags.versionAttribute;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.stringValue;
+import static software.amazon.awssdk.enhanced.dynamodb.mapper.StaticAttributeTags.primaryPartitionKey;
 
 import java.util.Iterator;
 import java.util.List;
@@ -44,10 +49,12 @@ import software.amazon.awssdk.enhanced.dynamodb.model.DistanceFunction;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.FakeItem;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.FakeItemWithIndices;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.FakeItemWithSort;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.StaticTableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.SecondaryIndexBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.SecondaryIndexMatchingTableKeyBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.VectorIndexBean;
 import software.amazon.awssdk.enhanced.dynamodb.model.CreateTableEnhancedRequest;
+import software.amazon.awssdk.enhanced.dynamodb.model.DeleteItemEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.EnhancedGlobalSecondaryIndex;
 import software.amazon.awssdk.enhanced.dynamodb.model.EnhancedLocalSecondaryIndex;
 import software.amazon.awssdk.enhanced.dynamodb.model.EnhancedVectorIndex;
@@ -337,10 +344,85 @@ public class DefaultDynamoDbTableTest {
         assertThat(request.globalSecondaryIndices().iterator().next().indexName(), is("gsi"));
     }
 
+    @Test
+    public void deleteItem_withUseVersionOnDeleteDisabled_delegatesToDeleteItemKey() {
+        FakeItem item = FakeItem.createUniqueFakeItem();
+        DefaultDynamoDbTable<FakeItem> table =
+            Mockito.spy(new DefaultDynamoDbTable<>(mockDynamoDbClient,
+                                                   mockDynamoDbEnhancedClientExtension,
+                                                   FakeItem.getTableSchema(),
+                                                   TABLE_NAME));
+
+        doReturn(item).when(table).deleteItem(any(Key.class));
+
+        FakeItem result = table.deleteItem(item);
+
+        assertThat(result, is(sameInstance(item)));
+        verify(table).deleteItem(any(Key.class));
+        verify(table, never()).deleteItem(any(DeleteItemEnhancedRequest.class));
+    }
+
+    @Test
+    public void deleteItem_withUseVersionOnDeleteEnabled_buildsRequestAndDoesNotDelegateToKey() {
+        TableSchema<VersionedDeleteItem> schema =
+            StaticTableSchema.builder(VersionedDeleteItem.class)
+                             .newItemSupplier(VersionedDeleteItem::new)
+                             .addAttribute(String.class,
+                                           a -> a.name("id")
+                                                 .getter(VersionedDeleteItem::getId)
+                                                 .setter(VersionedDeleteItem::setId)
+                                                 .addTag(primaryPartitionKey()))
+                             .addAttribute(Long.class,
+                                           a -> a.name("version")
+                                                 .getter(VersionedDeleteItem::getVersion)
+                                                 .setter(VersionedDeleteItem::setVersion)
+                                                 .addTag(versionAttribute(null, null, true)))
+                             .build();
+
+        VersionedDeleteItem item = new VersionedDeleteItem();
+        item.setId("id");
+        item.setVersion(1L);
+
+        DefaultDynamoDbTable<VersionedDeleteItem> table =
+            Mockito.spy(new DefaultDynamoDbTable<>(mockDynamoDbClient,
+                                                   mockDynamoDbEnhancedClientExtension,
+                                                   schema,
+                                                   TABLE_NAME));
+
+        doReturn(item).when(table).deleteItem(any(DeleteItemEnhancedRequest.class));
+
+        VersionedDeleteItem result = table.deleteItem(item);
+
+        assertThat(result, is(sameInstance(item)));
+        verify(table).deleteItem(any(DeleteItemEnhancedRequest.class));
+        verify(table, never()).deleteItem(any(Key.class));
+    }
+
     private static <T> CreateTableEnhancedRequest captureCreateTableRequest(DefaultDynamoDbTable<T> index) {
         ArgumentCaptor<CreateTableEnhancedRequest> createTableOperationCaptor =
             ArgumentCaptor.forClass(CreateTableEnhancedRequest.class);
         verify(index).createTable(createTableOperationCaptor.capture());
         return createTableOperationCaptor.getValue();
+    }
+
+    private static final class VersionedDeleteItem {
+        private String id;
+        private Long version;
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public Long getVersion() {
+            return version;
+        }
+
+        public void setVersion(Long version) {
+            this.version = version;
+        }
     }
 }
