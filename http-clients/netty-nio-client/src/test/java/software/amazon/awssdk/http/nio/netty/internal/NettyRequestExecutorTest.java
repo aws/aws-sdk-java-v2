@@ -16,6 +16,7 @@
 package software.amazon.awssdk.http.nio.netty.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -35,10 +36,14 @@ import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.util.Attribute;
 import io.netty.util.AttributeKey;
 import io.netty.util.concurrent.Promise;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +53,8 @@ import software.amazon.awssdk.http.Protocol;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.async.AsyncExecuteRequest;
+import software.amazon.awssdk.http.async.SdkAsyncHttpResponseHandler;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.utils.AttributeMap;
 
 public class NettyRequestExecutorTest {
@@ -162,5 +169,84 @@ public class NettyRequestExecutorTest {
         exceptionFiredLatch.await(1, TimeUnit.SECONDS);
 
         verify(mockEventLoop, times(2)).submit(any(Runnable.class));
+    }
+
+    @Test
+    public void acquireFailure_debugLogDoesNotContainQueryParameterValues() {
+        AttributeMap attributeMap = AttributeMap.builder()
+                                                .put(WRITE_TIMEOUT, Duration.ofSeconds(3))
+                                                .build();
+        RequestContext presignedContext =
+            new RequestContext(mockChannelPool,
+                               eventLoopGroup,
+                               AsyncExecuteRequest.builder()
+                                                  .request(presignedRequest())
+                                                  .responseHandler(mock(SdkAsyncHttpResponseHandler.class))
+                                                  .build(),
+                               new NettyConfiguration(attributeMap));
+
+        when(mockChannelPool.acquire(any(Promise.class))).thenAnswer((Answer<Promise>) invocationOnMock -> {
+            Promise p = invocationOnMock.getArgument(0, Promise.class);
+            p.setFailure(new IOException("boom"));
+            return p;
+        });
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            CompletableFuture<Void> executeFuture = new NettyRequestExecutor(presignedContext).execute();
+            assertThatThrownBy(() -> executeFuture.get(5, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class);
+
+            assertThat(logCaptor.loggedEvents())
+                .extracting(LogEvent::getMessage)
+                .anySatisfy(m -> assertThat(m.getFormattedMessage())
+                    .contains("Failed to create connection to https://amazonaws.com/bucket/key"))
+                .allSatisfy(m -> assertThat(m.getFormattedMessage()).doesNotContain("sig123", "tok123", "AKID"));
+        }
+    }
+
+    @Test
+    public void endpointWithoutQuery_omitsQueryString() {
+        String endpoint = NettyRequestExecutor.endpointWithoutQuery(presignedRequest());
+
+        assertThat(endpoint).isEqualTo("https://amazonaws.com/bucket/key")
+                            .doesNotContain("?", "sig123", "tok123", "AKID");
+    }
+
+    @Test
+    public void endpointWithoutQuery_nonStandardPort_includesPort() {
+        SdkHttpFullRequest request = SdkHttpFullRequest.builder()
+                                                       .method(SdkHttpMethod.GET)
+                                                       .protocol("http")
+                                                       .host("host")
+                                                       .port(8080)
+                                                       .encodedPath("/path")
+                                                       .putRawQueryParameter("X-Amz-Signature", "sig123")
+                                                       .build();
+
+        assertThat(NettyRequestExecutor.endpointWithoutQuery(request)).isEqualTo("http://host:8080/path");
+    }
+
+    @Test
+    public void endpointWithoutQuery_controlCharactersInPath_areEscaped() {
+        SdkHttpFullRequest request = SdkHttpFullRequest.builder()
+                                                       .method(SdkHttpMethod.GET)
+                                                       .protocol("https")
+                                                       .host("amazonaws.com")
+                                                       .encodedPath("/bucket/key\r\nINJECTED")
+                                                       .build();
+
+        assertThat(NettyRequestExecutor.endpointWithoutQuery(request))
+            .isEqualTo("https://amazonaws.com/bucket/key\\r\\nINJECTED");
+    }
+
+    private static SdkHttpFullRequest presignedRequest() {
+        return SdkHttpFullRequest.builder()
+                                 .method(SdkHttpMethod.GET)
+                                 .protocol("https")
+                                 .host("amazonaws.com")
+                                 .encodedPath("/bucket/key")
+                                 .putRawQueryParameter("X-Amz-Signature", "sig123")
+                                 .putRawQueryParameter("X-Amz-Security-Token", "tok123")
+                                 .putRawQueryParameter("X-Amz-Credential", "AKID/20240101/us-east-1/s3/aws4_request")
+                                 .build();
     }
 }
