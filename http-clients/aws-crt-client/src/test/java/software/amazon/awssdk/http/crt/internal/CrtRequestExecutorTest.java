@@ -52,6 +52,8 @@ import software.amazon.awssdk.utils.CompletableFutureUtils;
 @ExtendWith(MockitoExtension.class)
 public class CrtRequestExecutorTest {
 
+    private static final Runnable NO_OP_CALLBACK = () -> { };
+
     private CrtRequestExecutor requestExecutor;
     @Mock
     private HttpStreamManager streamManager;
@@ -88,7 +90,7 @@ public class CrtRequestExecutorTest {
                                                      .request(HttpExecuteRequest.builder().build())
                                                      .build();
 
-        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context);
+        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context, NO_OP_CALLBACK);
 
         assertThat(executeFuture).hasFailedWithThrowableThat().isInstanceOf(NullPointerException.class);
     }
@@ -103,7 +105,7 @@ public class CrtRequestExecutorTest {
                .thenReturn(completableFuture);
         completableFuture.completeExceptionally(exception);
 
-        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context);
+        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context, NO_OP_CALLBACK);
 
         assertThat(executeFuture).hasFailedWithThrowableThat().hasCause(exception).isInstanceOf(IOException.class);
     }
@@ -117,7 +119,7 @@ public class CrtRequestExecutorTest {
         Mockito.when(streamManager.acquireStream(Mockito.any(HttpRequest.class), Mockito.any(HttpStreamBaseResponseHandler.class)))
                .thenReturn(completableFuture);
 
-        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context);
+        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context, NO_OP_CALLBACK);
         assertThat(executeFuture).hasFailedWithThrowableThat().hasCause(throwable).isInstanceOf(IOException.class);
     }
 
@@ -134,7 +136,7 @@ public class CrtRequestExecutorTest {
         Mockito.when(streamManager.acquireStream(Mockito.any(HttpRequest.class), Mockito.any(HttpStreamBaseResponseHandler.class)))
                .thenReturn(completableFuture);
 
-        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context);
+        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context, NO_OP_CALLBACK);
         assertThatThrownBy(executeFuture::join).hasCauseInstanceOf(expectedExceptionClass)
                                                .hasCauseInstanceOf(IOException.class)
                                                .hasRootCause(exception);
@@ -149,7 +151,7 @@ public class CrtRequestExecutorTest {
         Mockito.when(streamManager.acquireStream(Mockito.any(HttpRequest.class), Mockito.any(HttpStreamBaseResponseHandler.class)))
                .thenReturn(completableFuture);
 
-        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context);
+        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(context, NO_OP_CALLBACK);
         assertThatThrownBy(executeFuture::join).hasCause(exception);
     }
 
@@ -163,7 +165,7 @@ public class CrtRequestExecutorTest {
                .thenThrow(new IllegalStateException("HttpClientConnectionManager has been closed, can't fetch metrics"));
 
         CompletableFuture<SdkHttpFullResponse> executeFuture =
-            requestExecutor.execute(crtRequestContext(MetricCollector.create("test")));
+            requestExecutor.execute(crtRequestContext(MetricCollector.create("test")), NO_OP_CALLBACK);
 
         assertThat(executeFuture).hasFailedWithThrowableThat().hasCause(exception).isInstanceOf(IOException.class);
     }
@@ -178,7 +180,8 @@ public class CrtRequestExecutorTest {
         Mockito.doThrow(new RuntimeException("metrics failure"))
                .when(metricCollector).reportMetric(Mockito.any(), Mockito.any());
 
-        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(crtRequestContext(metricCollector));
+        CompletableFuture<SdkHttpFullResponse> executeFuture =
+            requestExecutor.execute(crtRequestContext(metricCollector), NO_OP_CALLBACK);
 
         assertThat(executeFuture).hasFailedWithThrowableThat().hasCause(exception).isInstanceOf(IOException.class);
     }
@@ -193,7 +196,8 @@ public class CrtRequestExecutorTest {
         Mockito.doThrow(new RuntimeException("metrics failure"))
                .when(metricCollector).reportMetric(Mockito.any(), Mockito.any());
 
-        CompletableFuture<SdkHttpFullResponse> executeFuture = requestExecutor.execute(crtRequestContext(metricCollector));
+        CompletableFuture<SdkHttpFullResponse> executeFuture =
+            requestExecutor.execute(crtRequestContext(metricCollector), NO_OP_CALLBACK);
         executeFuture.completeExceptionally(new RuntimeException("timeout"));
         streamFuture.complete(httpStream);
 
