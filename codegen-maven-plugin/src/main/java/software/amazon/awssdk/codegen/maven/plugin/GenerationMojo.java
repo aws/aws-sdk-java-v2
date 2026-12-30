@@ -33,6 +33,7 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
 import software.amazon.awssdk.codegen.C2jModels;
 import software.amazon.awssdk.codegen.CodeGenerator;
@@ -55,9 +56,11 @@ import software.amazon.awssdk.utils.StringUtils;
 /**
  * The Maven mojo to generate Java client code using software.amazon.awssdk:codegen module.
  */
-@Mojo(name = "generate")
+@Mojo(name = "generate", requiresDependencyResolution = ResolutionScope.COMPILE)
 public class GenerationMojo extends AbstractMojo {
     private static final String MODEL_FILE = "service-2.json";
+    private static final String SMITHY_BUILD_FILE = "smithy-build.json";
+    private static final String SMITHY_PROJECTIONS_DIR = "smithyprojections";
     private static final String CUSTOMIZATION_CONFIG_FILE = "customization.config";
     private static final String WAITERS_FILE = "waiters-2.json";
     private static final String PAGINATORS_FILE = "paginators-1.json";
@@ -91,6 +94,17 @@ public class GenerationMojo extends AbstractMojo {
         this.resourcesDirectory = Paths.get(outputDirectory).resolve("generated-resources").resolve("sdk-resources");
         this.testsDirectory = Paths.get(outputDirectory).resolve("generated-test-sources").resolve("sdk-tests");
 
+        Path smithyBuildFile = project.getBasedir().toPath().resolve(SMITHY_BUILD_FILE);
+        if (Files.exists(smithyBuildFile)) {
+            new SmithyBuildGenerator(project, getLog(), sourcesDirectory, resourcesDirectory, testsDirectory)
+                .generate(smithyBuildFile, Paths.get(outputDirectory).resolve(SMITHY_PROJECTIONS_DIR));
+            return;
+        }
+
+        generateFromC2jModels();
+    }
+
+    private void generateFromC2jModels() throws MojoExecutionException {
         List<GenerationParams> generationParams;
 
         try {
@@ -138,25 +152,27 @@ public class GenerationMojo extends AbstractMojo {
         List<ModelRoot> modelRoots = findModelRoots().collect(Collectors.toList());
 
         return modelRoots.stream().map(r -> {
-            Path modelRootPath = r.modelRoot;
-            getLog().info("Loading from: " + modelRootPath.toString());
-            C2jModels c2jModels = C2jModels.builder()
-                                           .customizationConfig(r.customizationConfig)
-                                           .serviceModel(loadServiceModel(modelRootPath))
-                                           .waitersModel(loadWaiterModel(modelRootPath))
-                                           .paginatorsModel(loadPaginatorModel(modelRootPath))
-                                           .endpointRuleSetModel(loadEndpointRuleSetModel(modelRootPath))
-                                           .endpointBddModel(loadEndpointBddModel(modelRootPath))
-                                           .endpointTestSuiteModel(loadEndpointTestSuiteModel(modelRootPath))
-                                           .build();
-            String intermediateModelFileNamePrefix = intermediateModelFileNamePrefix(c2jModels);
-            IntermediateModel intermediateModel = new IntermediateModelBuilder(c2jModels).build();
-            return new GenerationParams().withIntermediateModel(intermediateModel)
-                                         .withIntermediateModelFileNamePrefix(intermediateModelFileNamePrefix);
+            getLog().info("Loading from: " + r.modelRoot.toString());
+            return c2jGenerationParams(r);
         }).collect(Collectors.toList());
     }
 
-
+    private GenerationParams c2jGenerationParams(ModelRoot r) {
+        Path modelRootPath = r.modelRoot;
+        C2jModels c2jModels = C2jModels.builder()
+                                       .customizationConfig(r.customizationConfig)
+                                       .serviceModel(loadServiceModel(modelRootPath))
+                                       .waitersModel(loadWaiterModel(modelRootPath))
+                                       .paginatorsModel(loadPaginatorModel(modelRootPath))
+                                       .endpointRuleSetModel(loadEndpointRuleSetModel(modelRootPath))
+                                       .endpointBddModel(loadEndpointBddModel(modelRootPath))
+                                       .endpointTestSuiteModel(loadEndpointTestSuiteModel(modelRootPath))
+                                       .build();
+        String intermediateModelFileNamePrefix = intermediateModelFileNamePrefix(c2jModels);
+        IntermediateModel intermediateModel = new IntermediateModelBuilder(c2jModels).build();
+        return new GenerationParams().withIntermediateModel(intermediateModel)
+                                     .withIntermediateModelFileNamePrefix(intermediateModelFileNamePrefix);
+    }
 
     private Stream<ModelRoot> findModelRoots() throws MojoExecutionException {
         try {
