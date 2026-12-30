@@ -112,6 +112,21 @@ public final class StaticTableSchema<T> extends WrappedTableSchema<T, StaticImmu
         }
 
         /**
+         * Sets the strategy for stored attribute names.
+         *
+         * <p>
+         * The {@code name(...)} value is the source name. A null strategy clears the stored strategy.
+         * {@link AttributeNamingStrategy} states which names change.
+         *
+         * @param attributeNamingStrategy the strategy for stored attribute names
+         * @return This builder for method chaining.
+         */
+        public Builder<T> attributeNamingStrategy(AttributeNamingStrategy attributeNamingStrategy) {
+            this.delegateBuilder.attributeNamingStrategy(attributeNamingStrategy);
+            return this;
+        }
+
+        /**
          * A list of attributes that can be mapped between the data item object and the database record that are to
          * be associated with the schema. Will overwrite any existing attributes.
          */

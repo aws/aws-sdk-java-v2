@@ -32,11 +32,9 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -113,8 +111,8 @@ import software.amazon.awssdk.utils.StringUtils;
 @SdkPublicApi
 @ThreadSafe
 public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableSchema<T>> {
-    private static final Map<Class<?>, BeanTableSchema<?>> BEAN_TABLE_SCHEMA_CACHE =
-        Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ClassAndStrategySchemaCache<BeanTableSchema<?>> BEAN_TABLE_SCHEMA_CACHE =
+        new ClassAndStrategySchemaCache<>();
     private static final String ATTRIBUTE_TAG_STATIC_SUPPLIER_NAME = "attributeTagFor";
 
     private BeanTableSchema(StaticTableSchema<T> staticTableSchema) {
@@ -144,7 +142,15 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
     }
 
     static <T> BeanTableSchema<T> create(Class<T> beanClass, ExecutionContext context) {
-        BeanTableSchemaParams<T> params = BeanTableSchemaParams.builder(beanClass).build();
+        return create(beanClass, context, null);
+    }
+
+    static <T> BeanTableSchema<T> create(Class<T> beanClass,
+                                         ExecutionContext context,
+                                         AttributeNamingStrategy attributeNamingStrategy) {
+        BeanTableSchemaParams<T> params = BeanTableSchemaParams.builder(beanClass)
+                                                               .attributeNamingStrategy(attributeNamingStrategy)
+                                                               .build();
         return create(params, context);
     }
 
@@ -169,14 +175,20 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
         return create(params, ExecutionContext.ROOT);
     }
 
+    @SuppressWarnings("unchecked")
     private static <T> BeanTableSchema<T> create(BeanTableSchemaParams<T> params, ExecutionContext context) {
-        if (context == ExecutionContext.ROOT) {
-            return (BeanTableSchema<T>) BEAN_TABLE_SCHEMA_CACHE.computeIfAbsent(params.beanClass(),
-                                                                               clz -> create(params,
-                                                                                             new MetaTableSchemaCache(),
-                                                                                             context));
+        if (context != ExecutionContext.ROOT) {
+            return create(params, new MetaTableSchemaCache(), context);
         }
-        return create(params, new MetaTableSchemaCache(), context);
+        // Publish only after the root schema is finished. The key is the class and the strategy instance.
+        Class<T> beanClass = params.beanClass();
+        AttributeNamingStrategy strategy = params.attributeNamingStrategy();
+        BeanTableSchema<T> cached = (BeanTableSchema<T>) BEAN_TABLE_SCHEMA_CACHE.get(beanClass, strategy);
+        if (cached != null) {
+            return cached;
+        }
+        BeanTableSchema<T> created = create(params, new MetaTableSchemaCache(), context);
+        return (BeanTableSchema<T>) BEAN_TABLE_SCHEMA_CACHE.putIfAbsent(beanClass, strategy, created);
     }
 
     private static <T> BeanTableSchema<T> create(BeanTableSchemaParams<T> params, MetaTableSchemaCache metaTableSchemaCache,
@@ -187,7 +199,8 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
         MetaTableSchema<T> metaTableSchema = metaTableSchemaCache.getOrCreate(beanClass);
 
         BeanTableSchema<T> newTableSchema =
-            new BeanTableSchema<>(createStaticTableSchema(params.beanClass(), params.lookup(), metaTableSchemaCache, context));
+            new BeanTableSchema<>(createStaticTableSchema(params.beanClass(), params.lookup(),
+                                                          params.attributeNamingStrategy(), metaTableSchemaCache, context));
         metaTableSchema.initialize(newTableSchema);
         return newTableSchema;
     }
@@ -195,7 +208,8 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
     // Called when creating an immutable TableSchema recursively. Utilizes the MetaTableSchema cache to stop infinite
     // recursion
     static <T> TableSchema<T> recursiveCreate(Class<T> beanClass, MethodHandles.Lookup lookup,
-                                              MetaTableSchemaCache metaTableSchemaCache) {
+                                              MetaTableSchemaCache metaTableSchemaCache,
+                                              AttributeNamingStrategy attributeNamingStrategy) {
         Optional<MetaTableSchema<T>> metaTableSchema = metaTableSchemaCache.get(beanClass);
 
         // If we get a cache hit...
@@ -210,13 +224,19 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
             return metaTableSchema.get();
         }
 
-        // Otherwise: cache doesn't know about this class; create a new one from scratch
-        return create(BeanTableSchemaParams.builder(beanClass).lookup(lookup).build());
+        // Otherwise: cache doesn't know about this class. Keep the parent cache so a cycle can stop.
+        return create(BeanTableSchemaParams.builder(beanClass)
+                                           .lookup(lookup)
+                                           .attributeNamingStrategy(attributeNamingStrategy)
+                                           .build(),
+                      metaTableSchemaCache,
+                      ExecutionContext.ROOT);
 
     }
 
     private static <T> StaticTableSchema<T> createStaticTableSchema(Class<T> beanClass,
                                                                     MethodHandles.Lookup lookup,
+                                                                    AttributeNamingStrategy attributeNamingStrategy,
                                                                     MetaTableSchemaCache metaTableSchemaCache,
                                                                     ExecutionContext context) {
 
@@ -262,9 +282,11 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
                                     getterForProperty(propertyDescriptor, beanClass, lookup),
                                     setterForProperty(propertyDescriptor, beanClass, lookup));
                 } else {
-                    // Object flattening
+                    // Object flattening. The child is built with this strategy. Its resolved names are not
+                    // transformed again.
                     builder.flatten(TableSchemaFactory.fromClass(propertyDescriptor.getReadMethod().getReturnType(),
-                                                                 ExecutionContext.FLATTENED),
+                                                                 ExecutionContext.FLATTENED,
+                                                                 attributeNamingStrategy),
                                     getterForProperty(propertyDescriptor, beanClass, lookup),
                                     setterForProperty(propertyDescriptor, beanClass, lookup));
                 }
@@ -274,7 +296,7 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
 
                 StaticAttribute.Builder<T, ?> attributeBuilder =
                     staticAttributeBuilder(propertyDescriptor, beanClass, lookup, metaTableSchemaCache,
-                                           attributeConfiguration);
+                                           attributeConfiguration, attributeNamingStrategy);
 
                 Optional<AttributeConverter> attributeConverter =
                     createAttributeConverterFromAnnotation(propertyDescriptor, lookup);
@@ -386,13 +408,14 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
                                                                             Class<T> beanClass,
                                                                             MethodHandles.Lookup lookup,
                                                                             MetaTableSchemaCache metaTableSchemaCache,
-                                                                            AttributeConfiguration attributeConfiguration) {
+                                                                            AttributeConfiguration attributeConfiguration,
+                                                                            AttributeNamingStrategy attributeNamingStrategy) {
 
         Type propertyType = propertyDescriptor.getReadMethod().getGenericReturnType();
         EnhancedType<?> propertyTypeToken = convertTypeToEnhancedType(propertyType, lookup, metaTableSchemaCache,
-                                                                      attributeConfiguration);
+                                                                      attributeConfiguration, attributeNamingStrategy);
         return StaticAttribute.builder(beanClass, propertyTypeToken)
-                              .name(attributeNameForProperty(propertyDescriptor))
+                              .name(attributeNameForProperty(propertyDescriptor, attributeNamingStrategy))
                               .getter(getterForProperty(propertyDescriptor, beanClass, lookup))
                               .setter(setterForProperty(propertyDescriptor, beanClass, lookup));
     }
@@ -408,7 +431,8 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
     private static EnhancedType<?> convertTypeToEnhancedType(Type type,
                                                              MethodHandles.Lookup lookup,
                                                              MetaTableSchemaCache metaTableSchemaCache,
-                                                             AttributeConfiguration attributeConfiguration) {
+                                                             AttributeConfiguration attributeConfiguration,
+                                                             AttributeNamingStrategy attributeNamingStrategy) {
         Class<?> clazz = null;
 
         if (type instanceof ParameterizedType) {
@@ -417,13 +441,15 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
 
             if (List.class.equals(rawType)) {
                 EnhancedType<?> enhancedType = convertTypeToEnhancedType(parameterizedType.getActualTypeArguments()[0], lookup,
-                                                                         metaTableSchemaCache, attributeConfiguration);
+                                                                         metaTableSchemaCache, attributeConfiguration,
+                                                                         attributeNamingStrategy);
                 return EnhancedType.listOf(enhancedType);
             }
 
             if (Map.class.equals(rawType)) {
                 EnhancedType<?> enhancedType = convertTypeToEnhancedType(parameterizedType.getActualTypeArguments()[1], lookup,
-                                                                         metaTableSchemaCache, attributeConfiguration);
+                                                                         metaTableSchemaCache, attributeConfiguration,
+                                                                         attributeNamingStrategy);
                 return EnhancedType.mapOf(EnhancedType.of(parameterizedType.getActualTypeArguments()[0]),
                                           enhancedType);
             }
@@ -443,12 +469,14 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
             if (clazz.getAnnotation(DynamoDbImmutable.class) != null) {
                 return EnhancedType.documentOf(
                     (Class<Object>) clazz,
-                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache),
+                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache,
+                                                                               attributeNamingStrategy),
                     attrConfiguration);
             } else if (clazz.getAnnotation(DynamoDbBean.class) != null) {
                 return EnhancedType.documentOf(
                     (Class<Object>) clazz,
-                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache),
+                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache,
+                                                                          attributeNamingStrategy),
                     attrConfiguration);
             }
         }
@@ -541,13 +569,18 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
         return BeanAttributeSetter.create(beanClass, writeMethod, lookup);
     }
 
-    private static String attributeNameForProperty(PropertyDescriptor propertyDescriptor) {
+    private static String attributeNameForProperty(PropertyDescriptor propertyDescriptor,
+                                                   AttributeNamingStrategy attributeNamingStrategy) {
         DynamoDbAttribute dynamoDbAttribute = getPropertyAnnotation(propertyDescriptor, DynamoDbAttribute.class);
         if (dynamoDbAttribute != null) {
             return dynamoDbAttribute.value();
         }
 
-        return propertyDescriptor.getName();
+        String propertyName = propertyDescriptor.getName();
+        if (attributeNamingStrategy == null) {
+            return propertyName;
+        }
+        return attributeNamingStrategy.transform(propertyName);
     }
 
     private static boolean isMappableProperty(Class<?> beanClass, PropertyDescriptor propertyDescriptor) {
