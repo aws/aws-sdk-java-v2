@@ -210,8 +210,12 @@ public final class BeanTableSchema<T> extends WrappedTableSchema<T, StaticTableS
             return metaTableSchema.get();
         }
 
-        // Otherwise: cache doesn't know about this class; create a new one from scratch
-        return create(BeanTableSchemaParams.builder(beanClass).lookup(lookup).build());
+        // Otherwise: cache doesn't know about this class; create a new one from scratch, sharing the same
+        // MetaTableSchemaCache so that a cycle reachable through this class is still detected instead of recursing
+        // forever (this class may itself be referenced, directly or transitively, by a class already in progress
+        // further up the call stack).
+        return create(BeanTableSchemaParams.builder(beanClass).lookup(lookup).build(), metaTableSchemaCache,
+                      ExecutionContext.ROOT);
 
     }
 

@@ -77,6 +77,8 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.MixedOrderingBe
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.InlineFilterOnlyVectorBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.MultiVectorIndexBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.MultipleConverterProvidersBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.MutuallyRecursiveChildBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.MutuallyRecursiveParentBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.NestedBean;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.NestedBeanIgnoreNulls;
 import software.amazon.awssdk.enhanced.dynamodb.mapper.testbeans.NoConstructorConverterProvidersBean;
@@ -490,6 +492,52 @@ public class BeanTableSchemaTest {
         assertThat(itemMap).containsEntry("id", stringValue("id-value"));
         assertThat(itemMap).containsEntry("attribute1", stringValue("one"));
         assertThat(itemMap).containsEntry("abstractBeanMap", expectedMap);
+    }
+
+    @Test
+    public void create_withMutuallyRecursiveBeans_doesNotStackOverflow() {
+        BeanTableSchema<MutuallyRecursiveParentBean> beanTableSchema =
+            BeanTableSchema.create(MutuallyRecursiveParentBean.class);
+
+        MutuallyRecursiveChildBean child = new MutuallyRecursiveChildBean();
+        child.setName("child-value");
+
+        MutuallyRecursiveParentBean parent = new MutuallyRecursiveParentBean();
+        parent.setId("id-value");
+        parent.setChild(child);
+
+        AttributeValue expectedChild = AttributeValue.builder()
+                                                      .m(singletonMap("name", stringValue("child-value")))
+                                                      .build();
+
+        Map<String, AttributeValue> itemMap = beanTableSchema.itemToMap(parent, true);
+        assertThat(itemMap.size()).isEqualTo(2);
+        assertThat(itemMap).containsEntry("id", stringValue("id-value"));
+        assertThat(itemMap).containsEntry("child", expectedChild);
+    }
+
+    @Test
+    public void create_withMutuallyRecursiveBeans_roundTripsNestedParentReference() {
+        BeanTableSchema<MutuallyRecursiveParentBean> beanTableSchema =
+            BeanTableSchema.create(MutuallyRecursiveParentBean.class);
+
+        MutuallyRecursiveParentBean nestedParent = new MutuallyRecursiveParentBean();
+        nestedParent.setId("nested-id-value");
+
+        MutuallyRecursiveChildBean child = new MutuallyRecursiveChildBean();
+        child.setName("child-value");
+        child.setParent(nestedParent);
+
+        MutuallyRecursiveParentBean parent = new MutuallyRecursiveParentBean();
+        parent.setId("id-value");
+        parent.setChild(child);
+
+        Map<String, AttributeValue> itemMap = beanTableSchema.itemToMap(parent, true);
+        MutuallyRecursiveParentBean roundTripped = beanTableSchema.mapToItem(itemMap);
+
+        assertThat(roundTripped.getId()).isEqualTo("id-value");
+        assertThat(roundTripped.getChild().getName()).isEqualTo("child-value");
+        assertThat(roundTripped.getChild().getParent().getId()).isEqualTo("nested-id-value");
     }
 
     @Test
