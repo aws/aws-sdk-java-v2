@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Generated model builders created by toBuilder() now reuse the model's immutable list and map members instead of copying them, which reduces allocation for responses that carry list or map members."
+}
