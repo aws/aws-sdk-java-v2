@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +55,9 @@ import software.amazon.awssdk.utils.Validate;
  */
 @SdkInternalApi
 public class MetricEmfConverter {
+    public static final String AWS_METADATA_KEY = "_aws";
+
+
     /**
      * EMF allows up to 100 elements in an array
      * <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html">...</a>
@@ -64,10 +69,7 @@ public class MetricEmfConverter {
      */
     private static final int MAX_METRIC_NUM = 100;
 
-    private static final String AWS_METADATA_KEY = "_aws";
-
     private static final Logger logger = Logger.loggerFor(MetricEmfConverter.class);
-    private final List<String> dimensions = new ArrayList<>();
     private final EmfMetricConfiguration config;
     private final boolean metricCategoriesContainsAll;
     private final Clock clock;
@@ -114,6 +116,7 @@ public class MetricEmfConverter {
      */
     public List<String> convertMetricCollectionToEmf(MetricCollection metricCollection) {
         Map<SdkMetric<?>, List<MetricRecord<?>>> aggregatedMetrics = new HashMap<>();
+        Map<SdkMetric<?>, List<MetricRecord<?>>> dimensions = new LinkedHashMap<>();
 
         // Process metrics using level-order traversal
         Queue<MetricCollection> queue = new LinkedList<>();
@@ -126,12 +129,11 @@ public class MetricEmfConverter {
 
             current.stream().forEach(metricRecord -> {
                 SdkMetric<?> metric = metricRecord.metric();
-                String metricName = metric.name();
-                if (isDimension(metric) && !dimensions.contains(metricName)) {
-                    dimensions.add(metricName);
-                }
-
-                if (shouldReport(metricRecord) || isDimension(metric)) {
+                if (isDimension(metric)) {
+                    if (config.dimensionSets() == null || metricRecord.value() != null) {
+                        dimensions.computeIfAbsent(metric, k -> new ArrayList<>()).add(metricRecord);
+                    }
+                } else if (shouldReport(metricRecord)) {
                     aggregatedMetrics.computeIfAbsent(metric, k -> new ArrayList<>())
                                      .add(metricRecord);
                 }
@@ -144,7 +146,7 @@ public class MetricEmfConverter {
         }
 
         Map<String, String> properties = resolveProperties(metricCollection);
-        return createEmfStrings(aggregatedMetrics, properties);
+        return createEmfStrings(aggregatedMetrics, dimensions, properties);
     }
 
     private Map<String, String> resolveProperties(MetricCollection metricCollection) {
@@ -207,9 +209,17 @@ public class MetricEmfConverter {
     }
 
     private List<String> createEmfStrings(Map<SdkMetric<?>, List<MetricRecord<?>>> aggregatedMetrics,
+                                          Map<SdkMetric<?>, List<MetricRecord<?>>> dimensions,
                                           Map<String, String> properties) {
+        Set<Set<String>> dimensionSets = resolveDimensionSets(dimensions.keySet());
         List<String> emfStrings = new ArrayList<>();
         Map<SdkMetric<?>, List<MetricRecord<?>>> currentMetricBatch = new HashMap<>();
+
+        // The original API counts dimensions once towards the batch limit. Include them up front so
+        // a dimension cannot spill into a final batch without any metric definitions.
+        if (config.dimensionSets() == null && dimensions.size() < MAX_METRIC_NUM) {
+            currentMetricBatch.putAll(dimensions);
+        }
 
         for (Map.Entry<SdkMetric<?>, List<MetricRecord<?>>> entry : aggregatedMetrics.entrySet()) {
             SdkMetric<?> metric = entry.getKey();
@@ -223,26 +233,48 @@ public class MetricEmfConverter {
             }
 
             if (currentMetricBatch.size() == MAX_METRIC_NUM) {
-                emfStrings.add(createEmfString(currentMetricBatch, properties));
+                currentMetricBatch.putAll(dimensions);
+                emfStrings.add(createEmfString(currentMetricBatch, properties, dimensionSets));
                 currentMetricBatch = new HashMap<>();
             }
 
             currentMetricBatch.put(metric, records);
         }
 
-        emfStrings.add(createEmfString(currentMetricBatch, properties));
+        currentMetricBatch.putAll(dimensions);
+        emfStrings.add(createEmfString(currentMetricBatch, properties, dimensionSets));
 
         return emfStrings;
     }
 
 
-    private String createEmfString(Map<SdkMetric<?>, List<MetricRecord<?>>> metrics,
-                                    Map<String, String> properties) {
+    private Set<Set<String>> resolveDimensionSets(Set<SdkMetric<?>> available) {
+        Set<Set<String>> result = new LinkedHashSet<>();
+        if (config.dimensionSets() == null) {
+            // Preserve the encounter order of dimensions for the original single-set API.
+            Set<String> names = new LinkedHashSet<>();
+            available.forEach(metric -> names.add(metric.name()));
+            result.add(names);
+        } else {
+            for (Set<SdkMetric<String>> configured : config.dimensionSets()) {
+                Set<String> names = new LinkedHashSet<>();
+                for (SdkMetric<String> metric : configured) {
+                    if (available.contains(metric)) {
+                        names.add(metric.name());
+                    }
+                }
+                result.add(names);
+            }
+        }
+        return result;
+    }
 
+    private String createEmfString(Map<SdkMetric<?>, List<MetricRecord<?>>> metrics,
+                                   Map<String, String> properties, Set<Set<String>> dimensionSets) {
         JsonWriter jsonWriter = JsonWriter.create();
         jsonWriter.writeStartObject();
 
-        writeAwsObject(jsonWriter, metrics.keySet());
+        writeAwsObject(jsonWriter, metrics.keySet(), dimensionSets);
         writeMetricValues(jsonWriter, metrics);
         writeCustomProperties(jsonWriter, properties, metrics.keySet());
 
@@ -270,7 +302,8 @@ public class MetricEmfConverter {
         }
     }
 
-    private void writeAwsObject(JsonWriter jsonWriter, Set<SdkMetric<?>> metricNames) {
+    private void writeAwsObject(JsonWriter jsonWriter, Set<SdkMetric<?>> metricNames,
+                                Set<Set<String>> dimensionSets) {
         jsonWriter.writeFieldName(AWS_METADATA_KEY);
         jsonWriter.writeStartObject();
 
@@ -280,37 +313,41 @@ public class MetricEmfConverter {
         jsonWriter.writeFieldName("LogGroupName");
         jsonWriter.writeValue(config.logGroupName());
 
-        writeCloudWatchMetricsArray(jsonWriter, metricNames);
+        writeCloudWatchMetricsArray(jsonWriter, metricNames, dimensionSets);
         jsonWriter.writeEndObject();
     }
 
-    private void writeCloudWatchMetricsArray(JsonWriter jsonWriter, Set<SdkMetric<?>> metricNames) {
+    private void writeCloudWatchMetricsArray(JsonWriter jsonWriter, Set<SdkMetric<?>> metricNames,
+                                             Set<Set<String>> dimensionSets) {
         jsonWriter.writeFieldName("CloudWatchMetrics");
         jsonWriter.writeStartArray();
 
-        writeCloudWatchMetricsObjects(jsonWriter, metricNames);
+        writeCloudWatchMetricsObjects(jsonWriter, metricNames, dimensionSets);
         jsonWriter.writeEndArray();
     }
 
-    private void writeCloudWatchMetricsObjects(JsonWriter jsonWriter,  Set<SdkMetric<?>> metricNames) {
+    private void writeCloudWatchMetricsObjects(JsonWriter jsonWriter, Set<SdkMetric<?>> metricNames,
+                                               Set<Set<String>> dimensionSets) {
         jsonWriter.writeStartObject();
         jsonWriter.writeFieldName("Namespace");
         jsonWriter.writeValue(config.namespace());
 
-        writeDimensionSetArray(jsonWriter);
+        writeDimensionSetArray(jsonWriter, dimensionSets);
 
         writeMetricDefinitionArray(jsonWriter, metricNames);
         jsonWriter.writeEndObject();
     }
 
-    private void writeDimensionSetArray(JsonWriter jsonWriter) {
+    private void writeDimensionSetArray(JsonWriter jsonWriter, Set<Set<String>> dimensionSets) {
         jsonWriter.writeFieldName("Dimensions");
         jsonWriter.writeStartArray();
-        jsonWriter.writeStartArray();
-        for (String dimension : dimensions) {
-            jsonWriter.writeValue(dimension);
+        for (Set<String> dimensions : dimensionSets) {
+            jsonWriter.writeStartArray();
+            for (String dimension : dimensions) {
+                jsonWriter.writeValue(dimension);
+            }
+            jsonWriter.writeEndArray();
         }
-        jsonWriter.writeEndArray();
         jsonWriter.writeEndArray();
     }
 

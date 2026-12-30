@@ -18,17 +18,25 @@ package software.amazon.awssdk.metrics.publishers.emf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.http.HttpMetric;
 import software.amazon.awssdk.metrics.MetricCategory;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.MetricLevel;
+import software.amazon.awssdk.metrics.SdkMetric;
 import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.utils.internal.SystemSettingUtilsTestBackdoor;
 
@@ -41,6 +49,160 @@ public class EmfMetricLoggingPublisherTest extends LogCaptor.LogCaptorTestBase{
     @BeforeEach
     void setUp() {
         publisherBuilder = EmfMetricLoggingPublisher.builder();
+    }
+
+    @Test
+    void publish_overlappingDimensionSets_repeatsDimensionsInEveryBatch() throws Exception {
+        List<SdkMetric<String>> service = new ArrayList<>(Collections.singletonList(CoreMetric.SERVICE_ID));
+        EmfMetricLoggingPublisher publisher = publisherBuilder.logGroupName("test")
+            .dimensions(HttpMetric.HTTP_CLIENT_NAME)
+            .dimensionSets(Arrays.asList(service, Arrays.asList(CoreMetric.SERVICE_ID, CoreMetric.OPERATION_NAME)))
+            .metricCategories(MetricCategory.HTTP_CLIENT)
+            .propertiesFactory(mc -> Collections.singletonMap("ServiceId", "ignored"))
+            .build();
+        service.clear();
+
+        MetricCollector collector = MetricCollector.create("test");
+        collector.reportMetric(CoreMetric.SERVICE_ID, "DynamoDB");
+        collector.reportMetric(CoreMetric.OPERATION_NAME, "Query");
+        for (int i = 0; i < 101; i++) {
+            SdkMetric<Integer> count = SdkMetric.create("Count" + i, Integer.class, MetricLevel.INFO, MetricCategory.HTTP_CLIENT);
+            collector.reportMetric(count, i);
+        }
+        publisher.publish(collector.collect());
+
+        List<JsonNode> logs = emfLogs();
+        assertThat(logs).hasSize(2);
+        for (JsonNode log : logs) {
+            assertThat(log.at("/_aws/CloudWatchMetrics/0/Dimensions").toString())
+                .isEqualTo("[[\"ServiceId\"],[\"ServiceId\",\"OperationName\"]]");
+            assertThat(log.get("ServiceId").asText()).isEqualTo("DynamoDB");
+            assertThat(log.get("OperationName").asText()).isEqualTo("Query");
+        }
+        assertThat(logs.get(0).at("/_aws/CloudWatchMetrics/0/Metrics").size()).isEqualTo(100);
+        assertThat(logs.get(1).at("/_aws/CloudWatchMetrics/0/Metrics").size()).isEqualTo(1);
+    }
+
+    @Test
+    void publish_missingDimensions_deduplicatesSetsForEachCollection() throws Exception {
+        EmfMetricLoggingPublisher publisher = publisherBuilder.logGroupName("test")
+            .dimensionSets(Arrays.asList(Collections.singletonList(CoreMetric.SERVICE_ID),
+                                         Arrays.asList(CoreMetric.OPERATION_NAME, CoreMetric.SERVICE_ID)))
+            .build();
+        MetricCollector first = MetricCollector.create("first");
+        first.reportMetric(CoreMetric.OPERATION_NAME, "Query");
+        first.reportMetric(CoreMetric.SERVICE_ID, "DynamoDB");
+        publisher.publish(first.collect());
+        MetricCollector second = MetricCollector.create("second");
+        second.reportMetric(CoreMetric.SERVICE_ID, "S3");
+        publisher.publish(second.collect());
+
+        List<JsonNode> logs = emfLogs();
+        assertThat(logs).hasSize(2);
+        assertThat(logs.get(0).at("/_aws/CloudWatchMetrics/0/Dimensions").size()).isEqualTo(2);
+        assertThat(logs.get(1).at("/_aws/CloudWatchMetrics/0/Dimensions").toString()).isEqualTo("[[\"ServiceId\"]]");
+        assertThat(logs.get(1).has("OperationName")).isFalse();
+    }
+
+    @Test
+    void publish_dimensionsAfterDimensionSets_replacesAllSets() throws Exception {
+        EmfMetricLoggingPublisher publisher = publisherBuilder.logGroupName("test")
+            .dimensionSets(Arrays.asList(Collections.emptyList(), Collections.singletonList(CoreMetric.SERVICE_ID)))
+            .dimensions(CoreMetric.OPERATION_NAME)
+            .build();
+        MetricCollector collector = MetricCollector.create("test");
+        collector.reportMetric(CoreMetric.SERVICE_ID, "DynamoDB");
+        collector.reportMetric(CoreMetric.OPERATION_NAME, "Query");
+        publisher.publish(collector.collect());
+
+        assertThat(emfLogs().get(0).at("/_aws/CloudWatchMetrics/0/Dimensions").toString())
+            .isEqualTo("[[\"OperationName\"]]");
+    }
+
+    @Test
+    void dimensionSets_emptyCollection_rejected() {
+        assertThatThrownBy(() -> publisherBuilder.dimensionSets(Collections.emptyList()))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("dimensionSets");
+    }
+
+    @Test
+    void publish_emptySetAndRepeatedDimensions_includesOneAggregateAndOneServiceSet() throws Exception {
+        EmfMetricLoggingPublisher publisher = publisherBuilder.logGroupName("test")
+            .dimensionSets(Arrays.asList(Collections.emptyList(),
+                                         Arrays.asList(CoreMetric.SERVICE_ID, CoreMetric.SERVICE_ID),
+                                         Collections.singletonList(CoreMetric.SERVICE_ID)))
+            .build();
+        MetricCollector collector = MetricCollector.create("test");
+        collector.reportMetric(CoreMetric.SERVICE_ID, "S3");
+        publisher.publish(collector.collect());
+
+        assertThat(emfLogs().get(0).at("/_aws/CloudWatchMetrics/0/Dimensions").toString())
+            .isEqualTo("[[],[\"ServiceId\"]]");
+    }
+
+    @Test
+    void dimensionSets_moreThanThirtyDistinctKeysInOneSet_rejected() {
+        List<SdkMetric<String>> dimensions = new ArrayList<>();
+        for (int i = 0; i < 31; i++) {
+            dimensions.add(SdkMetric.create("Dimension" + i, String.class, MetricLevel.INFO, MetricCategory.CORE));
+        }
+        assertThatThrownBy(() -> publisherBuilder.dimensionSets(Collections.singletonList(dimensions)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("30");
+    }
+
+    @Test
+    void publish_nullDimension_omitsKeyAndValue() throws Exception {
+        EmfMetricLoggingPublisher publisher = publisherBuilder.logGroupName("test")
+            .dimensionSets(Arrays.asList(Collections.singletonList(CoreMetric.SERVICE_ID),
+                                         Arrays.asList(CoreMetric.SERVICE_ID, CoreMetric.OPERATION_NAME)))
+            .build();
+        MetricCollector collector = MetricCollector.create("test");
+        collector.reportMetric(CoreMetric.SERVICE_ID, "S3");
+        collector.reportMetric(CoreMetric.OPERATION_NAME, null);
+        collector.reportMetric(HttpMetric.AVAILABLE_CONCURRENCY, 5);
+        publisher.publish(collector.collect());
+
+        JsonNode log = emfLogs().get(0);
+        assertThat(log.at("/_aws/CloudWatchMetrics/0/Dimensions").toString()).isEqualTo("[[\"ServiceId\"]]");
+        assertThat(log.has("OperationName")).isFalse();
+    }
+
+    @Test
+    void publish_defaultDimensions_preservesExistingBatchBoundaries() throws Exception {
+        EmfMetricLoggingPublisher publisher = publisherBuilder.logGroupName("test").build();
+        MetricCollector collector = MetricCollector.create("test");
+        collector.reportMetric(CoreMetric.SERVICE_ID, "S3");
+        for (int i = 0; i < 100; i++) {
+            SdkMetric<Integer> count = SdkMetric.create("LegacyCount" + i, Integer.class, MetricLevel.INFO, MetricCategory.CORE);
+            collector.reportMetric(count, i);
+        }
+        publisher.publish(collector.collect());
+
+        List<JsonNode> logs = emfLogs();
+        assertThat(logs).hasSize(2);
+        for (JsonNode log : logs) {
+            assertThat(log.get("ServiceId").asText()).isEqualTo("S3");
+            assertThat(log.at("/_aws/CloudWatchMetrics/0/Metrics").size()).isPositive();
+        }
+    }
+
+    @Test
+    void dimensionSets_reservedMetadataName_rejected() {
+        SdkMetric<String> reserved = SdkMetric.create("_aws", String.class, MetricLevel.INFO, MetricCategory.CORE);
+        assertThatThrownBy(() -> publisherBuilder.dimensionSets(Collections.singletonList(Collections.singletonList(reserved))))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("_aws");
+    }
+
+    private List<JsonNode> emfLogs() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        List<JsonNode> logs = new ArrayList<>();
+        for (LogEvent event : loggedEvents()) {
+            String message = event.getMessage().getFormattedMessage();
+            if (event.getLevel() == Level.INFO && message.contains("\"_aws\":{")) {
+                logs.add(mapper.readTree(message));
+            }
+        }
+        return logs;
     }
 
     @Test

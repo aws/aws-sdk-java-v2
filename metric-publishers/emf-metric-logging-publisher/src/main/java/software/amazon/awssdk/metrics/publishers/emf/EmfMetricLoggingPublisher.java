@@ -19,7 +19,9 @@ package software.amazon.awssdk.metrics.publishers.emf;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import software.amazon.awssdk.annotations.Immutable;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
@@ -32,6 +34,7 @@ import software.amazon.awssdk.metrics.SdkMetric;
 import software.amazon.awssdk.metrics.publishers.emf.internal.EmfMetricConfiguration;
 import software.amazon.awssdk.metrics.publishers.emf.internal.MetricEmfConverter;
 import software.amazon.awssdk.utils.Logger;
+import software.amazon.awssdk.utils.Validate;
 
 /**
  * A metric publisher implementation that converts metrics into CloudWatch Embedded Metric Format (EMF).
@@ -80,6 +83,7 @@ public final class EmfMetricLoggingPublisher implements MetricPublisher {
             .namespace(builder.namespace)
             .logGroupName(builder.logGroupName)
             .dimensions(builder.dimensions)
+            .dimensionSets(builder.dimensionSets)
             .metricLevel(builder.metricLevel)
             .metricCategories(builder.metricCategories)
             .propertiesFactory(builder.propertiesFactory)
@@ -122,6 +126,7 @@ public final class EmfMetricLoggingPublisher implements MetricPublisher {
         private String namespace;
         private String logGroupName;
         private Collection<SdkMetric<String>> dimensions;
+        private List<Set<SdkMetric<String>>> dimensionSets;
         private Collection<MetricCategory> metricCategories;
         private MetricLevel metricLevel;
         private PropertiesFactory propertiesFactory;
@@ -140,14 +145,46 @@ public final class EmfMetricLoggingPublisher implements MetricPublisher {
         }
 
         /**
-         * Configure the {@link SdkMetric} that are used to define the Dimension Set Array that will be put into the emf log to
-         * this
-         * publisher.
+         * Configures a single dimension set, replacing any previous call to {@link #dimensionSets(Collection)}.
          *
-         * <p>If this is not specified,  {@link CoreMetric#SERVICE_ID} and {@link CoreMetric#OPERATION_NAME} will be used.
+         * <p>By default, the publisher uses {@link CoreMetric#SERVICE_ID} and {@link CoreMetric#OPERATION_NAME}.
          */
         public Builder dimensions(Collection<SdkMetric<String>> dimensions) {
             this.dimensions = new ArrayList<>(dimensions);
+            this.dimensionSets = null;
+            return this;
+        }
+
+        /**
+         * Configures multiple dimension sets for each metric in the same EMF log event.
+         * The following example groups metrics by service, then by operation within each service.
+         * <pre>{@code
+         * builder.dimensionSets(Arrays.asList(Collections.singletonList(CoreMetric.SERVICE_ID),
+         *                                    Arrays.asList(CoreMetric.SERVICE_ID, CoreMetric.OPERATION_NAME)));
+         * }</pre>
+         *
+         * <p>Each set can contain up to 30 distinct dimensions. An empty set publishes an aggregate without
+         * dimensions. Missing or null values are omitted and identical resulting sets are emitted once.
+         * Each distinct set can create additional CloudWatch metrics and incur additional charges.
+         *
+         * <p>This replaces any previous call to this method or {@link #dimensions(Collection)} and vice versa.
+         *
+         * @param dimensionSets One or more sets of string metrics to use as dimensions.
+         * @return This builder.
+         */
+        public Builder dimensionSets(Collection<? extends Collection<SdkMetric<String>>> dimensionSets) {
+            Validate.notEmpty(dimensionSets, "dimensionSets must contain at least one set.");
+            List<Set<SdkMetric<String>>> copy = new ArrayList<>();
+            for (Collection<SdkMetric<String>> set : dimensionSets) {
+                Validate.noNullElements(Validate.paramNotNull(set, "dimensionSet"), "Dimensions must not be null.");
+                Set<SdkMetric<String>> distinct = new LinkedHashSet<>(set);
+                Validate.isTrue(distinct.stream().noneMatch(m -> MetricEmfConverter.AWS_METADATA_KEY.equals(m.name())),
+                                "The dimension name _aws is reserved for EMF metadata.");
+                Validate.isTrue(distinct.size() <= 30, "Each dimension set must contain at most 30 distinct dimensions.");
+                copy.add(distinct);
+            }
+            this.dimensionSets = copy;
+            this.dimensions = null;
             return this;
         }
 
