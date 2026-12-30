@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "contributor": "MDRobiulhassan",
+    "description": "Avoid blocking event-loop threads when closing an HTTP/2 multiplexed channel pool by attaching a completion listener when invoked from an event loop in the associated group, while preserving the bounded wait for external callers. Ensures the underlying connection pool closes after parent-channel releases complete, including on failure paths."
+}

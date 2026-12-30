@@ -25,6 +25,9 @@ import static software.amazon.awssdk.http.SdkHttpConfigurationOption.TLS_KEY_MAN
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelPromise;
 import io.netty.channel.pool.ChannelPool;
 import io.netty.handler.ssl.SslProvider;
 import io.netty.util.concurrent.Future;
@@ -38,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javax.security.auth.login.AppConfigurationEntry;
 import javax.security.auth.login.Configuration;
@@ -184,6 +188,37 @@ public class AwaitCloseChannelPoolMapTest {
             assertThat(channelPool.underlyingSimpleChannelPool().closeFuture()).isDone();
             assertThat(channelPool.underlyingSimpleChannelPool().closeFuture().join()).isTrue();
         });
+    }
+
+    @Test
+    public void close_timesOutWhenUnderlyingConnectionCloseExceedsTimeout() throws Exception {
+        channelPoolMap = AwaitCloseChannelPoolMap.builder()
+                .sdkChannelOptions(new SdkChannelOptions())
+                .sdkEventLoopGroup(SdkEventLoopGroup.builder().build())
+                .configuration(new NettyConfiguration(GLOBAL_HTTP_DEFAULTS))
+                .protocol(Protocol.HTTP1_1)
+                .maxStreams(100)
+                .sslProvider(SslProvider.OPENSSL)
+                .build();
+
+        URI targetUri = URI.create("http://localhost:" + mockProxy.port());
+        SimpleChannelPoolAwareChannelPool channelPool = channelPoolMap.get(targetUri);
+        Channel channel = channelPool.acquire().awaitUninterruptibly().getNow();
+
+        channel.pipeline().addLast(new DelayedCloseHandler());
+        channelPool.release(channel).awaitUninterruptibly();
+
+        long start = System.nanoTime();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(channelPoolMap::close)
+                .isInstanceOf(RuntimeException.class)
+                .hasCauseInstanceOf(java.util.concurrent.TimeoutException.class);
+
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertThat(elapsedMillis).isBetween(4_500L, 6_000L);
+
+        assertThat(channelPool.underlyingSimpleChannelPool().closeFuture()).isNotDone();
+        assertThat(channelPool.underlyingSimpleChannelPool().closeFuture().get(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
@@ -412,5 +447,12 @@ public class AwaitCloseChannelPoolMapTest {
             Arguments.of(ProxyAuthScheme.NEGOTIATE, "user", "pass", "Negotiate YII")
 
         );
+    }
+
+    private static final class DelayedCloseHandler extends ChannelOutboundHandlerAdapter {
+        @Override
+        public void close(ChannelHandlerContext ctx, ChannelPromise promise) {
+            ctx.executor().schedule(() -> ctx.close(promise), 6, TimeUnit.SECONDS);
+        }
     }
 }

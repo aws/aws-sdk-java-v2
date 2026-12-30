@@ -36,6 +36,7 @@ import io.netty.handler.codec.http2.Http2LocalFlowController;
 import io.netty.handler.codec.http2.Http2Stream;
 import io.netty.handler.codec.http2.Http2StreamChannelBootstrap;
 import io.netty.util.AttributeKey;
+import io.netty.util.concurrent.EventExecutor;
 import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.Promise;
 import io.netty.util.concurrent.PromiseCombiner;
@@ -374,7 +375,17 @@ public class Http2MultiplexedChannelPool implements SdkChannelPool {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            Future<?> closeCompleteFuture = doClose();
+            EventLoop closeEventLoop = eventLoopGroup.next();
+            Future<?> closeCompleteFuture = doClose(closeEventLoop);
+
+            if (isInEventLoopGroup()) {
+                closeCompleteFuture.addListener(f -> {
+                    if (!f.isSuccess()) {
+                        log.error(null, () -> "Failed to close HTTP/2 channel pool.", f.cause());
+                    }
+                });
+                return;
+            }
 
             try {
                 if (!closeCompleteFuture.await(10, TimeUnit.SECONDS)) {
@@ -392,8 +403,7 @@ public class Http2MultiplexedChannelPool implements SdkChannelPool {
         }
     }
 
-    private Future<?> doClose() {
-        EventLoop closeEventLoop = eventLoopGroup.next();
+    private Future<?> doClose(EventLoop closeEventLoop) {
         Promise<?> closeFinishedPromise = closeEventLoop.newPromise();
 
         doInEventLoop(closeEventLoop, () -> {
@@ -408,8 +418,23 @@ public class Http2MultiplexedChannelPool implements SdkChannelPool {
             promiseCombiner.finish(releaseAllChannelsPromise);
 
             releaseAllChannelsPromise.addListener(f -> {
-                connectionPool.close();
-                closeFinishedPromise.setSuccess(null);
+                Throwable failure = f.cause();
+
+                try {
+                    connectionPool.close();
+                } catch (RuntimeException e) {
+                    if (failure == null) {
+                        failure = e;
+                    } else {
+                        failure.addSuppressed(e);
+                    }
+                }
+
+                if (failure == null) {
+                    closeFinishedPromise.setSuccess(null);
+                } else {
+                    closeFinishedPromise.setFailure(failure);
+                }
             });
         });
 
@@ -487,5 +512,14 @@ public class Http2MultiplexedChannelPool implements SdkChannelPool {
             Http2MultiplexedChannelPool pool = ctx.channel().attr(HTTP2_MULTIPLEXED_CHANNEL_POOL).get();
             pool.closeAndReleaseParent(ctx.channel(), cause);
         }
+    }
+
+    private boolean isInEventLoopGroup() {
+        for (EventExecutor executor : eventLoopGroup) {
+            if (executor.inEventLoop()) {
+                return true;
+            }
+        }
+        return false;
     }
 }
