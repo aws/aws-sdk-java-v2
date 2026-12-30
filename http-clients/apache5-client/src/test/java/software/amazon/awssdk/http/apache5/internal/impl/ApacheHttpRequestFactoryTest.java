@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
@@ -34,6 +35,8 @@ import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.http.io.entity.BufferedHttpEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
@@ -108,6 +111,30 @@ class ApacheHttpRequestFactoryTest {
         assertNotNull(hostHeaders);
         assertEquals(1, hostHeaders.length);
         assertEquals(hostOverride, hostHeaders[0].getValue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Content-Length", "content-length", "CONTENT-LENGTH",
+                            "Transfer-Encoding", "transfer-encoding", "TRANSFER-ENCODING"})
+    public void create_whenRequestHasIgnoredHeaderInAnyCase_doesNotCopyItAndKeepsOtherHeaders(String ignoredHeader) {
+        SdkHttpRequest sdkRequest = SdkHttpRequest.builder()
+                                                  .uri(URI.create("http://localhost:12345/"))
+                                                  .method(SdkHttpMethod.HEAD)
+                                                  .putHeader(ignoredHeader, "10")
+                                                  .putHeader("x-amz-custom", Arrays.asList("a", "b"))
+                                                  .putHeader("Content-Type", "application/x-amz-json-1.0")
+                                                  .build();
+        HttpExecuteRequest request = HttpExecuteRequest.builder()
+                                                       .request(sdkRequest)
+                                                       .build();
+
+        HttpUriRequestBase result = instance.create(request, requestConfig);
+
+        assertThat(result.getHeaders(ignoredHeader)).isEmpty();
+        assertThat(result.getHeaders("x-amz-custom")).extracting(Header::getValue).containsExactly("a", "b");
+        assertThat(result.getHeaders("Content-Type")).extracting(Header::getValue)
+                                                     .containsExactly("application/x-amz-json-1.0");
+        assertThat(result.getHeaders(HttpHeaders.HOST)).extracting(Header::getValue).containsExactly("localhost:12345");
     }
 
     @Test
