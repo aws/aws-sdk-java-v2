@@ -22,6 +22,7 @@ import static org.mockito.Mockito.when;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
+import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -33,7 +34,7 @@ class SdkTlsSocketFactoryTest {
 
     @BeforeEach
     public void before() throws Exception {
-        factory = new SdkTlsSocketFactory(SSLContext.getDefault(), null);
+        factory = new SdkTlsSocketFactory(SSLContext.getDefault(), NoopHostnameVerifier.INSTANCE);
         socket = Mockito.mock(SSLSocket.class);
     }
 
