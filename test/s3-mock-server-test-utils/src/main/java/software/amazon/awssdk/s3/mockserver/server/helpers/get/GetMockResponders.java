@@ -29,6 +29,7 @@ import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import software.amazon.awssdk.s3.mockserver.server.HeaderOctets;
 import software.amazon.awssdk.s3.mockserver.server.MockResponder;
 import software.amazon.awssdk.s3.mockserver.server.Request;
 import software.amazon.awssdk.s3.mockserver.server.Response;
@@ -36,14 +37,32 @@ import software.amazon.awssdk.s3.mockserver.server.S3Server;
 import software.amazon.awssdk.s3.mockserver.server.ServedVersion;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3Host;
 import software.amazon.awssdk.s3.mockserver.server.helpers.S3ServiceHeader;
+import software.amazon.awssdk.utils.ImmutableMap;
 
 public final class GetMockResponders {
 
+    private static final int MAX_PART_NUMBER = 10000;
+    private static final Pattern FIRST_BYTE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
     private static final Pattern CONTENT_RANGE_START = Pattern.compile("bytes\\s+(\\d+)-");
 
     private static final int MD5_LENGTH = 16;
 
+    private static final Map<String, String> RESPONSE_OVERRIDES = ImmutableMap.of(
+            "response-content-type", "Content-Type",
+            "response-content-language", "Content-Language",
+            "response-content-disposition", "Content-Disposition",
+            "response-content-encoding", "Content-Encoding",
+            "response-cache-control", "Cache-Control");
+
+    private static final Pattern ENCODED_WORD = Pattern.compile("=\\?[^?\\s]+\\?[BbQq]\\?[^?\\s]*\\?=");
+
+    private static final String RESPONSE_EXPIRES = "response-expires";
+
     private GetMockResponders() {
+    }
+
+    public static Map<String, String> responseOverrides() {
+        return Collections.unmodifiableMap(RESPONSE_OVERRIDES);
     }
 
     public static void register(S3Server server, String key, StoredObject object) {
@@ -132,7 +151,7 @@ public final class GetMockResponders {
                 request -> ("GET".equalsIgnoreCase(request.method())
                         || "HEAD".equalsIgnoreCase(request.method()))
                         && matchesKey(request, key),
-                (request, body) -> noSuchKey(request, key));
+                (request, body) -> withoutOverride(noSuchKey(request, key), overridesAskedFor(request), request));
     }
 
     public static boolean eTagMatches(String ifMatch, String eTag) {
@@ -162,6 +181,10 @@ public final class GetMockResponders {
     }
 
     private static Response notModified(StoredObject object, String versionId) {
+        if (!object.objectHeaders().isEmpty()) {
+            throw new IllegalArgumentException("S3's 304 for an object stored with " + object.objectHeaders().keySet()
+                    + " is not captured; only the validators of an object without stored headers are modelled");
+        }
         Response.ResponseBuilder builder =
                 S3ServiceHeader.applyWithLastModified(Response.builder())
                         .status(304)
@@ -173,8 +196,84 @@ public final class GetMockResponders {
         if (!object.tags().isEmpty()) {
             builder.header("x-amz-tagging-count", String.valueOf(object.tags().size()));
         }
-        object.userMetadata().forEach((key, value) ->
-                builder.header("x-amz-meta-" + key.toLowerCase(java.util.Locale.ROOT), value));
+        object.userMetadata().forEach((key, value) -> {
+            String name = "x-amz-meta-" + key.toLowerCase(java.util.Locale.ROOT);
+            builder.header(name, value.isEmpty() ? value : storedValue(name, value));
+        });
+        object.objectHeaders().forEach((name, value) -> builder.header(name, storedValue(name, value)));
+    }
+
+    private static String storedValue(String name, String value) {
+        if (!isModelledStoredValue(value)) {
+            throw new IllegalArgumentException("S3's rendering of a stored " + name + "=" + describe(value)
+                    + " on a read is not captured; only printable ASCII without edge spaces, and not an RFC 2047"
+                    + " encoded word (or empty user metadata), is modelled");
+        }
+        return value;
+    }
+
+    public static boolean isModelledStoredValue(String value) {
+        return isModelledOverrideValue(value) && !ENCODED_WORD.matcher(value).find();
+    }
+
+    private static Map<String, String> overridesAskedFor(Request request) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        String path = request.path();
+        int q = path.indexOf('?');
+        if (q < 0) {
+            return headers;
+        }
+        for (String pair : path.substring(q + 1).split("&")) {
+            int eq = pair.indexOf('=');
+            String name = eq < 0 ? pair : pair.substring(0, eq);
+            if (name.equals(RESPONSE_EXPIRES)) {
+                throw new IllegalArgumentException("S3's answer to " + RESPONSE_EXPIRES + " is not modelled: " + path);
+            }
+            String header = RESPONSE_OVERRIDES.get(name);
+            if (header == null) {
+                continue;
+            }
+            if (eq < 0 || headers.containsKey(header)) {
+                throw new IllegalArgumentException("S3's answer to " + name + " with no value or given twice is not captured: "
+                        + path);
+            }
+            String raw = pair.substring(eq + 1);
+            if (raw.indexOf('+') >= 0) {
+                throw new IllegalArgumentException("S3's reading of a raw '+' in " + name + " is not captured: " + path);
+            }
+            String value = urlDecodeUtf8(raw);
+            if (!isModelledOverrideValue(value)) {
+                throw new IllegalArgumentException("S3's rendering of " + name + "=" + describe(value)
+                        + " as a header is not captured; only printable ASCII without edge spaces is modelled");
+            }
+            headers.put(header, value);
+        }
+        return headers;
+    }
+
+    private static Response withoutOverride(Response response, Map<String, String> overrides, Request request) {
+        if (!overrides.isEmpty()) {
+            throw new IllegalArgumentException("S3's answer to a response-* override on a " + response.statusCode()
+                    + " is not captured: " + request.path());
+        }
+        return response;
+    }
+
+    public static boolean isModelledOverrideValue(String value) {
+        if (value.isEmpty() || value.charAt(0) == ' ' || value.charAt(value.length() - 1) == ' ') {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c > 0x7E) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String describe(String value) {
+        return HeaderOctets.escaped(value);
     }
 
     private static Response.ResponseBuilder withVersionId(Response.ResponseBuilder builder,
@@ -193,6 +292,49 @@ public final class GetMockResponders {
                         + "<Message>At least one of the pre-conditions you specified did not hold"
                         + "</Message>"
                         + "<Condition>If-Match</Condition>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
+                        + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
+                .build();
+    }
+
+    public static boolean unsatisfiable(String range, long size) {
+        Matcher m = FIRST_BYTE.matcher(range.trim());
+        if (!m.matches()) {
+            return false;
+        }
+        if (m.group(1).isEmpty()) {
+            return "0".equals(m.group(2));
+        }
+        return Long.parseLong(m.group(1)) >= size;
+    }
+
+    private static Response invalidRange(Request request, String range, long size) {
+        Response.ResponseBuilder builder = S3ServiceHeader.apply(Response.builder()).status(416);
+        if ("HEAD".equalsIgnoreCase(request.method())) {
+            return builder.build();
+        }
+        return builder
+                .header("Content-Type", "application/xml")
+                .body("<Error><Code>InvalidRange</Code>"
+                        + "<Message>The requested range is not satisfiable</Message>"
+                        + "<RangeRequested>" + range + "</RangeRequested>"
+                        + "<ActualObjectSize>" + size + "</ActualObjectSize>"
+                        + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
+                        + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
+                .build();
+    }
+
+    private static Response invalidPartNumber(Request request, int partNumber, int partCount) {
+        Response.ResponseBuilder builder = S3ServiceHeader.apply(Response.builder()).status(416);
+        if ("HEAD".equalsIgnoreCase(request.method())) {
+            return builder.build();
+        }
+        return builder
+                .header("Content-Type", "application/xml")
+                .body("<Error><Code>InvalidPartNumber</Code>"
+                        + "<Message>The requested partnumber is not satisfiable</Message>"
+                        + "<PartNumberRequested>" + partNumber + "</PartNumberRequested>"
+                        + "<ActualPartCount>" + partCount + "</ActualPartCount>"
                         + "<RequestId>MOCKSERVERMOCKREQID0</RequestId>"
                         + "<HostId>aGVpbWRhbGwtbW9jay1pZC0yLXBsYWNlaG9sZGVy</HostId></Error>")
                 .build();
@@ -280,7 +422,7 @@ public final class GetMockResponders {
         String requested = queryParam(request, "versionId");
         StoredObject selected = requested == null ? stack.current() : stack.version(requested);
         if (selected == null) {
-            return noSuchVersion(request, requested);
+            return withoutOverride(noSuchVersion(request, requested), overridesAskedFor(request), request);
         }
         return respond(request, selected, true);
     }
@@ -293,9 +435,10 @@ public final class GetMockResponders {
         boolean head = "HEAD".equalsIgnoreCase(request.method());
         String versionId = versioned ? object.versionId() : null;
 
+        Map<String, String> overrides = overridesAskedFor(request);
         Response conditional = evaluateConditionals(request, object, head, versionId);
         if (conditional != null) {
-            return conditional;
+            return withoutOverride(conditional, overrides, request);
         }
 
         boolean checksumMode = "ENABLED".equalsIgnoreCase(headerOrNull(request, "x-amz-checksum-mode"));
@@ -307,9 +450,14 @@ public final class GetMockResponders {
 
         int off;
         int len;
+        if (partNumber != null && partNumber <= MAX_PART_NUMBER && partNumber > object.partCount()) {
+            return withoutOverride(invalidPartNumber(request, partNumber, object.partCount()), overrides, request);
+        }
         if (partNumber != null) {
             off = object.partOffset(partNumber);
             len = object.partLength(partNumber);
+        } else if (rangeHeader != null && unsatisfiable(rangeHeader, object.size())) {
+            return withoutOverride(invalidRange(request, rangeHeader, object.size()), overrides, request);
         } else if (rangeHeader != null) {
             long[] window = object.windowForRange(rangeHeader);
             off = (int) window[0];
@@ -326,6 +474,7 @@ public final class GetMockResponders {
                 .header("Content-Type", object.contentType())
                 .header("ETag", object.eTag());
         withTagsAndMetadata(builder, object);
+        overrides.forEach(builder::header);
 
         if (appendMd5) {
             builder.status(200).header("x-amz-transfer-encoding", "append-md5");

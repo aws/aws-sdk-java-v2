@@ -99,6 +99,7 @@
         <module>test/s3-tests</module>
         <module>test/s3-mock-server-test-utils</module>
         <module>test/s3-download-wire-tests</module>
+        <module>test/s3-upload-wire-tests</module>
     </modules>
     <scm>
         <url>${scm.github.url}</url>

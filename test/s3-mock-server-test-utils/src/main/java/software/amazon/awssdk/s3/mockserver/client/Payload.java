@@ -322,7 +322,8 @@ public final class Payload {
 
     private final class GeneratorInputStream extends InputStream {
         private long pos;
-        private long mark;
+        private long mark = -1;
+        private int markLimit;
 
         @Override
         public int read() {
@@ -351,10 +352,14 @@ public final class Payload {
         @Override
         public void mark(int readLimit) {
             mark = pos;
+            markLimit = readLimit;
         }
 
         @Override
-        public void reset() {
+        public void reset() throws IOException {
+            if (mark < 0 || pos - mark > markLimit) {
+                throw new IOException("Resetting to invalid mark");
+            }
             pos = mark;
         }
     }

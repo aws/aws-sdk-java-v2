@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class ChunkedCapturingInputStream extends InputStream {
+
     static final int MAX_LINE_CHARS = 8192;
 
     static final int MAX_TRAILERS = 64;
@@ -50,6 +51,11 @@ public final class ChunkedCapturingInputStream extends InputStream {
     public ChunkedCapturingInputStream(InputStream in, int captureCap) {
         this.in = in;
         this.captureCap = captureCap;
+    }
+
+    public static boolean isAwsChunked(String contentEncoding, String contentSha256) {
+        return (contentEncoding != null && contentEncoding.toLowerCase(java.util.Locale.ROOT).contains("aws-chunked"))
+                || (contentSha256 != null && contentSha256.trim().startsWith("STREAMING-"));
     }
 
     public byte[] decodedBody() {
