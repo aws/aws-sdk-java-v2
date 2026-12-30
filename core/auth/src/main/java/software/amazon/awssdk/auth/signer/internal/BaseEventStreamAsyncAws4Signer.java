@@ -150,7 +150,7 @@ public abstract class BaseEventStreamAsyncAws4Signer extends BaseAsyncAws4Signer
                 /**
                  * Calculate rolling signature
                  */
-                byte[] payload = byteBuffer.array();
+                byte[] payload = BinaryUtils.copyRemainingBytesFrom(byteBuffer);
                 byte[] signatureBytes = signEventStream(priorSignature, signingKey, signingInstant, requestParams,
                                                         nonSignatureHeaders, payload);
                 priorSignature = BinaryUtils.toHex(signatureBytes);

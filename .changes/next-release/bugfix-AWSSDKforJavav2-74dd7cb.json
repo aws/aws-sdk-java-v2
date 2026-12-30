@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Fixed EventStreamAws4Signer to sign and send only the remaining bytes of each event ByteBuffer, and to support direct and read-only buffers."
+}
