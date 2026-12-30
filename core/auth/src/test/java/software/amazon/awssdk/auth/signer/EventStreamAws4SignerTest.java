@@ -77,6 +77,80 @@ public class EventStreamAws4SignerTest {
 
     }
 
+    @Test
+    public void signedFrame_heapBufferWithWindow_signsAndSendsOnlyRemainingBytes() {
+        byte[] exact = "foo".getBytes(UTF_8);
+        byte[] backing = "XXfooYYYYYY".getBytes(UTF_8);
+        ByteBuffer windowed = ByteBuffer.wrap(backing, 2, 3);
+
+        assertSameFrameAsExactArray(windowed, exact);
+        assertThat(windowed.position()).isEqualTo(2);
+        assertThat(windowed.limit()).isEqualTo(5);
+    }
+
+    @Test
+    public void signedFrame_slicedBuffer_signsAndSendsOnlyRemainingBytes() {
+        byte[] exact = "foo".getBytes(UTF_8);
+        ByteBuffer source = ByteBuffer.wrap("XXXXfooYYYYY".getBytes(UTF_8));
+        source.position(4);
+        ByteBuffer slice = source.slice();
+        slice.limit(3);
+        assertThat(slice.arrayOffset()).isEqualTo(4);
+
+        assertSameFrameAsExactArray(slice, exact);
+    }
+
+    @Test
+    public void signedFrame_directBuffer_signsAndSendsRemainingBytes() {
+        byte[] exact = "foo".getBytes(UTF_8);
+        ByteBuffer direct = ByteBuffer.allocateDirect(exact.length);
+        direct.put(exact);
+        direct.flip();
+
+        assertSameFrameAsExactArray(direct, exact);
+    }
+
+    @Test
+    public void signedFrame_readOnlyBuffer_signsAndSendsRemainingBytes() {
+        byte[] exact = "foo".getBytes(UTF_8);
+        ByteBuffer readOnly = ByteBuffer.wrap(exact.clone()).asReadOnlyBuffer();
+
+        assertSameFrameAsExactArray(readOnly, exact);
+    }
+
+    private void assertSameFrameAsExactArray(ByteBuffer event, byte[] exact) {
+        Message expected = signSingleEvent(ByteBuffer.wrap(exact));
+        Message actual = signSingleEvent(event);
+
+        assertThat(actual.getPayload()).isEqualTo(exact);
+        assertThat(actual.getHeaders().get(":chunk-signature").getByteArray())
+            .isEqualTo(expected.getHeaders().get(":chunk-signature").getByteArray());
+    }
+
+    private Message signSingleEvent(ByteBuffer event) {
+        EventStreamAws4Signer signer = EventStreamAws4Signer.create();
+        Region region = Region.US_WEST_2;
+        AwsCredentials credentials = AwsBasicCredentials.create("a", "s");
+        String signingName = "name";
+        AdjustableClock clock = new AdjustableClock();
+        clock.time = Instant.parse("2020-01-01T23:59:59Z");
+
+        SdkHttpFullRequest initialRequest = SdkHttpFullRequest.builder()
+                                                              .uri(URI.create("http://localhost:8080"))
+                                                              .method(SdkHttpMethod.GET)
+                                                              .build();
+        SdkHttpFullRequest signedRequest = SignerTestUtils.signRequest(signer, initialRequest, credentials, signingName, clock,
+                                                                       region.id());
+
+        AsyncRequestBody requestBody = AsyncRequestBody.fromPublisher(Flowable.just(event));
+        AsyncRequestBody signedBody = SignerTestUtils.signAsyncRequest(signer, signedRequest, requestBody, credentials,
+                                                                       signingName, clock, region.id());
+
+        List<Message> signedMessages = readMessages(signedBody);
+        assertThat(signedMessages.size()).isEqualTo(2);
+        return signedMessages.get(0);
+    }
+
     private List<Message> readMessages(AsyncRequestBody signedBody) {
         MessageDecoder decoder = new MessageDecoder();
         Flowable.fromPublisher(signedBody).blockingForEach(x -> decoder.feed(x.array()));
