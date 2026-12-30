@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS Signin",
+    "contributor": "",
+    "description": "Fix DPoP proof timestamps to use the SDK signing clock so clock-skew correction is applied to AWS Sign-In token refresh requests."
+}

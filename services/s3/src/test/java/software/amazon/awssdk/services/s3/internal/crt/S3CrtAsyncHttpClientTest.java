@@ -34,6 +34,7 @@ import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpE
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.CRT_CREDENTIALS_PROVIDER_ADAPTER;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.SIGNING_NAME;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.SIGNING_REGION;
+import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.SIGNING_REGION_SET;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.USE_S3_EXPRESS_AUTH;
 
 import java.net.URI;
@@ -527,6 +528,23 @@ public class S3CrtAsyncHttpClientTest {
         AwsSigningConfig signingConfig = actual.getSigningConfig();
         assertThat(signingConfig.getRegion()).isEqualTo("ap-south-1");
         assertThat(signingConfig.getAlgorithm()).isEqualTo(AwsSigningConfig.AwsSigningAlgorithm.SIGV4);
+        assertThat(signingConfig.getService()).isEqualTo("s3");
+    }
+
+    @Test
+    public void execute_whenSigV4aRegionSetPresent_shouldUseSigV4aSignerWithRegionSet() {
+        AsyncExecuteRequest asyncExecuteRequest = getExecuteRequestBuilder().putHttpExecutionAttribute(OPERATION_NAME,
+                                                                                                       "GetObject")
+                                                                            .putHttpExecutionAttribute(SIGNING_REGION,
+                                                                                                       Region.AP_SOUTH_1)
+                                                                            .putHttpExecutionAttribute(SIGNING_NAME, "s3")
+                                                                            .putHttpExecutionAttribute(USE_S3_EXPRESS_AUTH, false)
+                                                                            .putHttpExecutionAttribute(SIGNING_REGION_SET, "*")
+                                                                            .build();
+
+        AwsSigningConfig signingConfig = makeRequest(asyncExecuteRequest).getSigningConfig();
+        assertThat(signingConfig.getAlgorithm()).isEqualTo(AwsSigningConfig.AwsSigningAlgorithm.SIGV4_ASYMMETRIC);
+        assertThat(signingConfig.getRegion()).isEqualTo("*");
         assertThat(signingConfig.getService()).isEqualTo("s3");
     }
 

@@ -20,12 +20,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -33,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -278,6 +281,55 @@ class DefaultAsyncPresignedUrlExtensionTest {
                     .extracting(Throwable::getCause)
                     .isInstanceOf(SdkClientException.class)
         );
+    }
+
+    @Test
+    void getObject_whenCallSucceedsAndPublisherThrows_completesAndPublishesToLaterPublisher() throws Exception {
+        MetricPublisher laterPublisher = mock(MetricPublisher.class);
+        DefaultAsyncPresignedUrlExtension extension = new DefaultAsyncPresignedUrlExtension(
+            clientHandler, protocolFactory, configWithPublishers(new ThrowingMetricPublisher(), laterPublisher),
+            protocolMetadata);
+        mockHttpClient.stubNextResponse(createSuccessResponse());
+
+        ResponseBytes<GetObjectResponse> result = extension.getObject(testRequest, AsyncResponseTransformer.toBytes()).get();
+
+        assertThat(result.asUtf8String()).isEqualTo(TEST_CONTENT);
+        verify(laterPublisher, timeout(5_000)).publish(any(MetricCollection.class));
+    }
+
+    @Test
+    void getObject_whenExecutionThrowsAndPublisherThrows_failsWithExecutionExceptionAndPublishesToLaterPublisher() {
+        RuntimeException executionFailure = new RuntimeException("execution failed");
+        AsyncClientHandler throwingHandler = mock(AsyncClientHandler.class, invocation -> {
+            throw executionFailure;
+        });
+        MetricPublisher laterPublisher = mock(MetricPublisher.class);
+        DefaultAsyncPresignedUrlExtension extension = new DefaultAsyncPresignedUrlExtension(
+            throwingHandler, protocolFactory, configWithPublishers(new ThrowingMetricPublisher(), laterPublisher),
+            protocolMetadata);
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> future =
+            extension.getObject(testRequest, AsyncResponseTransformer.toBytes());
+
+        assertThatThrownBy(future::join).hasCause(executionFailure);
+        verify(laterPublisher).publish(any(MetricCollection.class));
+    }
+
+    private SdkClientConfiguration configWithPublishers(MetricPublisher... publishers) {
+        return getDefaultSdkConfigs().toBuilder()
+                                     .option(SdkClientOption.METRIC_PUBLISHERS, Arrays.asList(publishers))
+                                     .build();
+    }
+
+    private static final class ThrowingMetricPublisher implements MetricPublisher {
+        @Override
+        public void publish(MetricCollection metricCollection) {
+            throw new IllegalStateException("Duplicate key CredentialsFetchDuration");
+        }
+
+        @Override
+        public void close() {
+        }
     }
 
     private SdkClientConfiguration getDefaultSdkConfigs() {

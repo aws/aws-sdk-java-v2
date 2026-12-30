@@ -23,6 +23,7 @@ import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipelineBuilder;
 import software.amazon.awssdk.core.internal.retry.ClockSkewAdjuster;
+import software.amazon.awssdk.core.internal.useragent.UserAgentHeaderCache;
 import software.amazon.awssdk.utils.SdkAutoCloseable;
 
 /**
@@ -38,10 +39,19 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
     private final ClockSkewAdjuster clockSkewAdjuster;
     private final SdkClientConfiguration clientConfiguration;
 
+    /**
+     * Shared by every copy made through {@link #toBuilder()}, so the copies the client handlers make for each call use
+     * one cache per client.
+     */
+    private final UserAgentHeaderCache userAgentHeaderCache;
+
     private HttpClientDependencies(Builder builder) {
         this.sdkClientTime = builder.sdkClientTime != null ? builder.sdkClientTime : new SdkClientTime();
         this.clockSkewAdjuster = builder.clockSkewAdjuster != null ? builder.clockSkewAdjuster : new ClockSkewAdjuster();
         this.clientConfiguration = paramNotNull(builder.clientConfiguration, "ClientConfiguration");
+        this.userAgentHeaderCache = builder.userAgentHeaderCache != null
+                                    ? builder.userAgentHeaderCache
+                                    : new UserAgentHeaderCache();
     }
 
     public static Builder builder() {
@@ -50,6 +60,10 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
 
     public SdkClientConfiguration clientConfiguration() {
         return clientConfiguration;
+    }
+
+    public UserAgentHeaderCache userAgentHeaderCache() {
+        return userAgentHeaderCache;
     }
 
     /**
@@ -89,6 +103,7 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
         private SdkClientTime sdkClientTime;
         private ClockSkewAdjuster clockSkewAdjuster;
         private SdkClientConfiguration clientConfiguration;
+        private UserAgentHeaderCache userAgentHeaderCache;
 
         private Builder() {
         }
@@ -97,6 +112,7 @@ public final class HttpClientDependencies implements SdkAutoCloseable {
             this.sdkClientTime = from.sdkClientTime;
             this.clientConfiguration = from.clientConfiguration;
             this.clockSkewAdjuster = from.clockSkewAdjuster;
+            this.userAgentHeaderCache = from.userAgentHeaderCache;
         }
 
         public Builder clockSkewAdjuster(ClockSkewAdjuster clockSkewAdjuster) {

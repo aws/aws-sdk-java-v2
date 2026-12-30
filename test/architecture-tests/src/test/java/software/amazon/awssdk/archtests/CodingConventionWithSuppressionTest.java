@@ -78,6 +78,7 @@ public class CodingConventionWithSuppressionTest {
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.warmup.TargetedWarmUpInvoker"),
                       ArchUtils.classNameToPattern(CachedSupplier.class),
                       ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.retry.MaxAttemptsResolver"),
+                      ArchUtils.classNameToPattern("software.amazon.awssdk.core.internal.util.MetricUtils"),
                       Pattern.compile(".*/software/amazon/awssdk/core/retry/RetryMode\\$Resolver\\.class"),
                       ArchUtils.classNameToPattern("software.amazon.awssdk.retries.internal.BaseRetryStrategy"),
                       ArchUtils.classNameToPattern(CloudFrontUtilities.class)));

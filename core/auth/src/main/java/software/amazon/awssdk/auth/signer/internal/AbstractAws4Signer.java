@@ -48,6 +48,7 @@ import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.auth.aws.signer.SignerConstant;
 import software.amazon.awssdk.utils.BinaryUtils;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
@@ -111,8 +112,7 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
                                                                    signingParams.doubleUrlEncode(),
                                                                    signingParams.normalizePath());
 
-        String canonicalRequestString = canonicalRequest.string();
-        String stringToSign = createStringToSign(canonicalRequestString, requestParams);
+        String stringToSign = createStringToSign(canonicalRequest, requestParams);
 
         byte[] signingKey = deriveSigningKey(sanitizedCredentials, requestParams);
 
@@ -157,8 +157,7 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
         addPreSignInformationToRequest(mutableRequest, canonicalRequest, sanitizedCredentials,
                                        requestParams, expirationInSeconds);
 
-        String string = canonicalRequest.string();
-        String stringToSign = createStringToSign(string, requestParams);
+        String stringToSign = createStringToSign(canonicalRequest, requestParams);
 
         byte[] signingKey = deriveSigningKey(sanitizedCredentials, requestParams);
 
@@ -263,12 +262,14 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
      * http://docs.aws
      * .amazon.com/general/latest/gr/sigv4-create-string-to-sign.html.
      */
-    private String createStringToSign(String canonicalRequest,
+    private String createStringToSign(CanonicalRequest canonicalRequest,
                                       Aws4SignerRequestParams requestParams) {
 
-        LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequest);
+        String canonicalRequestString = canonicalRequest.string();
+        // Query and header values can hold credentials, so only allowlisted values are logged.
+        LOG.debug(() -> "AWS4 Canonical Request: " + canonicalRequest.stringForLogging());
 
-        String requestHash = BinaryUtils.toHex(hash(canonicalRequest));
+        String requestHash = BinaryUtils.toHex(hash(canonicalRequestString));
 
         String stringToSign = requestParams.getSigningAlgorithm() +
                               SignerConstant.LINE_SEPARATOR +
@@ -479,6 +480,14 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
     }
 
     static final class CanonicalRequest {
+        private static final String REDACTED = "*****";
+        private static final List<String> LOGGED_HEADERS_IN_LOWER_CASE =
+            Arrays.asList("host", "x-amz-date", SignerConstant.X_AMZ_CONTENT_SHA256, "content-type", "content-length",
+                          "content-encoding", SignerConstant.X_AMZ_DECODED_CONTENT_LENGTH);
+        private static final List<String> LOGGED_QUERY_PARAMETERS =
+            Arrays.asList(SignerConstant.X_AMZ_ALGORITHM, SignerConstant.X_AMZ_DATE, SignerConstant.X_AMZ_EXPIRES,
+                          SignerConstant.X_AMZ_SIGNED_HEADERS);
+
         private final SdkHttpFullRequest request;
         private final SdkHttpFullRequest.Builder requestBuilder;
         private final String contentSha256;
@@ -512,7 +521,7 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
                                              doubleUrlEncode,
                                              normalizePath);
                 canonicalRequest.append(SignerConstant.LINE_SEPARATOR);
-                addCanonicalizedQueryString(canonicalRequest, requestBuilder);
+                SdkHttpUtils.flattenQueryParameters(canonicalRequest, canonicalQueryParams());
                 canonicalRequest.append(SignerConstant.LINE_SEPARATOR);
                 addCanonicalizedHeaderString(canonicalRequest, canonicalHeaders());
                 canonicalRequest.append(SignerConstant.LINE_SEPARATOR)
@@ -522,6 +531,54 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
                 this.canonicalRequestString = canonicalRequest.toString();
             }
             return canonicalRequestString;
+        }
+
+        /**
+         * Returns the canonical request for logging. Header values outside {@link #LOGGED_HEADERS_IN_LOWER_CASE} and query
+         * parameter values outside {@link #LOGGED_QUERY_PARAMETERS} are replaced by a placeholder, and logged header values
+         * have their control characters escaped.
+         */
+        String stringForLogging() {
+            StringBuilder result = new StringBuilder(512);
+            result.append(requestBuilder.method().toString())
+                  .append(SignerConstant.LINE_SEPARATOR);
+            addCanonicalizedResourcePath(result,
+                                         request,
+                                         doubleUrlEncode,
+                                         normalizePath);
+            result.append(SignerConstant.LINE_SEPARATOR);
+            SortedMap<String, List<String>> loggedParams = new TreeMap<>();
+            canonicalQueryParams().forEach((name, values) -> {
+                loggedParams.put(name, LOGGED_QUERY_PARAMETERS.contains(name) ? values
+                                                                              : Collections.nCopies(values.size(), REDACTED));
+            });
+            SdkHttpUtils.flattenQueryParameters(result, loggedParams);
+            result.append(SignerConstant.LINE_SEPARATOR);
+            for (Pair<String, List<String>> header : canonicalHeaders()) {
+                result.append(header.left());
+                result.append(":");
+                List<String> values = header.right();
+                if (values.isEmpty()) {
+                    // Match the signed canonical request, which drops the separator of a header without values.
+                    result.setLength(result.length() - 1);
+                } else if (LOGGED_HEADERS_IN_LOWER_CASE.contains(header.left())) {
+                    StringBuilder value = new StringBuilder();
+                    for (String headerValue : values) {
+                        addAndTrim(value, headerValue);
+                        value.append(",");
+                    }
+                    value.setLength(value.length() - 1);
+                    result.append(LogSanitizer.escapeControlCharacters(value.toString()));
+                } else {
+                    result.append(REDACTED);
+                }
+                result.append("\n");
+            }
+            result.append(SignerConstant.LINE_SEPARATOR)
+                  .append(signedHeaderStringBuilder())
+                  .append(SignerConstant.LINE_SEPARATOR)
+                  .append(contentSha256);
+            return result.toString();
         }
 
         private void addCanonicalizedResourcePath(StringBuilder result,
@@ -558,16 +615,10 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
         }
 
         /**
-         * Examines the specified query string parameters and returns a
-         * canonicalized form.
-         * <p>
-         * The canonicalized query string is formed by first sorting all the query
-         * string parameters, then URI encoding both the key and value and then
-         * joining them, in order, separating key value pairs with an '&amp;'.
-         *
-         * @return A canonicalized form for the specified query string parameters.
+         * Returns the query parameters as they are signed: the names and values are URL encoded, then the names are
+         * sorted and the values of each name are sorted.
          */
-        private void addCanonicalizedQueryString(StringBuilder result, SdkHttpRequest.Builder httpRequest) {
+        private SortedMap<String, List<String>> canonicalQueryParams() {
 
             SortedMap<String, List<String>> sorted = new TreeMap<>();
 
@@ -575,7 +626,7 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
              * Signing protocol expects the param values also to be sorted after url
              * encoding in addition to sorted parameter names.
              */
-            httpRequest.forEachRawQueryParameter((key, values) -> {
+            requestBuilder.forEachRawQueryParameter((key, values) -> {
                 if (StringUtils.isEmpty(key)) {
                     // Do not sign empty keys.
                     return;
@@ -597,7 +648,7 @@ public abstract class AbstractAws4Signer<T extends Aws4SignerParams, U extends A
                 sorted.put(encodedParamName, encodedValues);
             });
 
-            SdkHttpUtils.flattenQueryParameters(result, sorted);
+            return sorted;
         }
 
         public StringBuilder signedHeaderStringBuilder() {

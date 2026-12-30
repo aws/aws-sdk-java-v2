@@ -1,0 +1,90 @@
+{
+    "version": "2.61.6",
+    "date": "2026-12-22",
+    "entries": [
+        {
+            "type": "feature",
+            "category": "AWS Account",
+            "contributor": "",
+            "description": "This release adds three new API operations (GetMpaConfiguration, PutMpaConfiguration, and DeleteMpaConfiguration) to manage multi-party approval for an AWS Organizations management account. It also makes AccountId optional in the primary email operations when multi-party approval is enabled."
+        },
+        {
+            "type": "bugfix",
+            "category": "Amazon CloudFront",
+            "contributor": "",
+            "description": "`CloudFrontUtilities` now logs a one-time warning when a signed URL or signed cookies with a custom policy are created from a `resourceUrl` that contains `*` and no `resourceUrlPattern` is set. CloudFront treats `*` in the policy resource as a wildcard."
+        },
+        {
+            "type": "feature",
+            "category": "Amazon Elastic Compute Cloud",
+            "contributor": "",
+            "description": "Add nlb to IpamPolicyResourceType."
+        },
+        {
+            "type": "feature",
+            "category": "Amazon Bedrock AgentCore",
+            "contributor": "",
+            "description": "Deprecates the legacy Amazon Bedrock AgentCore Registry SearchRegistryRecords operation, which reached end of support on 2026-10-30. Use AWS Agent Registry instead."
+        },
+        {
+            "type": "perf-improvement",
+            "category": "AWS SDK for Java v2",
+            "contributor": "",
+            "description": "Reduced the per-request CPU time and allocation of building the User-Agent header by reusing the header value across requests of a client."
+        },
+        {
+            "type": "feature",
+            "category": "Amazon Aurora DSQL",
+            "contributor": "",
+            "description": "Adds support for ephemeral clusters and early-access features in Amazon Aurora DSQL, including creating a cluster on a preview major version. Adds ephemeral, earlyAccess, and versions to CreateCluster requests and to CreateCluster and GetCluster responses."
+        },
+        {
+            "type": "feature",
+            "category": "Amazon Connect Service",
+            "contributor": "",
+            "description": "Amazon Connect Customer now offers 14 public APIs to create, manage, and search analytics dashboards and widgets. You can use these APIs to create dashboards and widgets in bulk, keep their definitions consistent across instances, and manage them in your existing CI-CD workflows."
+        },
+        {
+            "type": "feature",
+            "category": "AWS SDK for Java v2",
+            "contributor": "",
+            "description": "Upgrade Jackson to 2.21.10"
+        },
+        {
+            "type": "bugfix",
+            "category": "S3 Transfer Manager",
+            "contributor": "",
+            "description": "Improve how LoggingTransferListener logs transfer failures."
+        },
+        {
+            "type": "feature",
+            "category": "Amazon Bedrock AgentCore Control",
+            "contributor": "",
+            "description": "Deprecates the legacy Amazon Bedrock AgentCore Registry operations for registries and registry records, which reached end of support on 2026-10-30. Use AWS Agent Registry instead."
+        },
+        {
+            "type": "bugfix",
+            "category": "AWS Security Token Service",
+            "contributor": "",
+            "description": "Fixed `WebIdentityTokenFileCredentialsProvider` and profiles that use `web_identity_token_file` failing with `UnsupportedOperationException` when the retry mode is set to `adaptive`. In that case `DefaultCredentialsProvider` skipped web identity credentials and used a later provider in the chain, such as the instance profile."
+        },
+        {
+            "type": "feature",
+            "category": "AWS Multi-party Approval",
+            "contributor": "",
+            "description": "Multi-party approval now blocks deletion of an approval team while an integrated AWS service still depends on it, and reports which service blocked the request to end customers."
+        },
+        {
+            "type": "feature",
+            "category": "AWS Key Management Service",
+            "contributor": "",
+            "description": "This release adds support for ML-DSA (Module-Lattice-Based Digital Signature Algorithm) data key pairs with the GenerateDataKeyPair and GenerateDataKeyPairWithoutPlaintext APIs in AWS KMS. ML-DSA, as specified in NIST FIPS 204, is a post-quantum digital signature algorithm."
+        },
+        {
+            "type": "feature",
+            "category": "AWS SDK for Java v2",
+            "contributor": "",
+            "description": "Updated endpoint and partition metadata."
+        }
+    ]
+}

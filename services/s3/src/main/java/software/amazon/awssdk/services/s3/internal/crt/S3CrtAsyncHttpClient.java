@@ -29,6 +29,7 @@ import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpE
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.RESPONSE_FILE_PATH;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.SIGNING_NAME;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.SIGNING_REGION;
+import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.SIGNING_REGION_SET;
 import static software.amazon.awssdk.services.s3.internal.crt.S3InternalSdkHttpExecutionAttribute.USE_S3_EXPRESS_AUTH;
 import static software.amazon.awssdk.utils.FunctionalUtils.invokeSafely;
 
@@ -339,8 +340,12 @@ public final class S3CrtAsyncHttpClient implements SdkAsyncHttpClient {
 
         defaultS3SigningConfig.setService(httpExecutionAttributes.getAttribute(SIGNING_NAME));
 
+        String sigV4aRegionSet = httpExecutionAttributes.getAttribute(SIGNING_REGION_SET);
         if (Boolean.TRUE.equals(httpExecutionAttributes.getAttribute(USE_S3_EXPRESS_AUTH))) {
             defaultS3SigningConfig.setAlgorithm(AwsSigningConfig.AwsSigningAlgorithm.SIGV4_S3EXPRESS);
+        } else if (sigV4aRegionSet != null) {
+            defaultS3SigningConfig.setAlgorithm(AwsSigningConfig.AwsSigningAlgorithm.SIGV4_ASYMMETRIC);
+            defaultS3SigningConfig.setRegion(sigV4aRegionSet);
         }
         return defaultS3SigningConfig;
     }

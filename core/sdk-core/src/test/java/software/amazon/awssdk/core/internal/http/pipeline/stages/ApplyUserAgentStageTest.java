@@ -24,6 +24,7 @@ import static software.amazon.awssdk.core.internal.useragent.UserAgentConstant.I
 import static software.amazon.awssdk.core.internal.useragent.UserAgentConstant.RETRY_MODE;
 import static software.amazon.awssdk.core.internal.useragent.UserAgentConstant.SPACE;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +48,7 @@ import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.useragent.SdkClientUserAgentProperties;
 import software.amazon.awssdk.core.internal.useragent.SdkUserAgentBuilder;
 import software.amazon.awssdk.core.useragent.AdditionalMetadata;
+import software.amazon.awssdk.core.useragent.BusinessMetricCollection;
 import software.amazon.awssdk.core.util.SystemUserAgent;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
@@ -241,6 +243,174 @@ public class ApplyUserAgentStageTest {
         assertThat(userAgentHeaders).isNull();
     }
 
+
+    @Test
+    public void when_prefixSuffixAndApiNamePresent_userAgentIsAssembledInOrder() throws Exception {
+        String clientUserAgent = clientUserAgent();
+        ApplyUserAgentStage stage = new ApplyUserAgentStage(dependencies(clientUserAgent, "  my-prefix  ", " my-suffix "));
+
+        RequestExecutionContext ctx = requestExecutionContext(executionAttributes(IDENTITY_WITHOUT_SOURCE),
+                                                              requestWithApiName("myLib", "1.0"));
+        SdkHttpFullRequest.Builder request = stage.execute(SdkHttpFullRequest.builder(), ctx);
+
+        assertThat(request.headers().get(HEADER_USER_AGENT))
+            .containsExactly("my-prefix " + clientUserAgent + " myLib/1.0 my-suffix");
+    }
+
+    @Test
+    public void when_clientUserAgentMissing_headerIsPrefixAndSeparatorOnly() throws Exception {
+        ApplyUserAgentStage stage = new ApplyUserAgentStage(dependencies(null, "my-prefix", null));
+
+        RequestExecutionContext ctx = requestExecutionContext(executionAttributes(IDENTITY_WITHOUT_SOURCE), noOpRequest());
+        SdkHttpFullRequest.Builder request = stage.execute(SdkHttpFullRequest.builder(), ctx);
+
+        assertThat(request.headers().get(HEADER_USER_AGENT)).containsExactly("my-prefix ");
+    }
+
+    @Test
+    public void when_requestContainsSdkMetricsApiName_itIsReportedAsBusinessMetric() throws Exception {
+        String clientUserAgent = clientUserAgent();
+        ApplyUserAgentStage stage = new ApplyUserAgentStage(dependencies(clientUserAgent));
+
+        RequestExecutionContext ctx = requestExecutionContext(executionAttributes(IDENTITY_WITHOUT_SOURCE),
+                                                              requestWithApiName(ApplyUserAgentStage.SDK_METRICS, "A"));
+        SdkHttpFullRequest.Builder request = stage.execute(SdkHttpFullRequest.builder(), ctx);
+
+        assertThat(request.headers().get(HEADER_USER_AGENT)).containsExactly(clientUserAgent + " m/A");
+    }
+
+    @Test
+    public void when_callsCarryEqualMetricsAndMetadata_headerValueIsReused() throws Exception {
+        HttpClientDependencies dependencies = dependencies(clientUserAgent());
+
+        String first = userAgentOf(dependencies, executionAttributes(Arrays.asList("E", "N"), "rb", "f"), noOpRequest());
+        String second = userAgentOf(dependencies, executionAttributes(Arrays.asList("E", "N"), "rb", "f"), noOpRequest());
+
+        assertThat(first).isEqualTo(clientUserAgent() + " md/rb#f m/E,N,w");
+        assertThat(second).isSameAs(first);
+    }
+
+    /**
+     * The dependencies' configuration differs from the configuration passed on each call.
+     */
+    @Test
+    public void when_callsPassConfigurationOtherThanTheDependencies_headerValueIsStillReused() throws Exception {
+        HttpClientDependencies handlerDependencies = dependencies(clientUserAgent());
+        SdkClientConfiguration callConfiguration = handlerDependencies.clientConfiguration().toBuilder().build();
+
+        String first = userAgentOf(handlerDependencies.toBuilder().clientConfiguration(callConfiguration).build(),
+                                   executionAttributes(Arrays.asList("E", "N"), null, null), noOpRequest());
+        String second = userAgentOf(handlerDependencies.toBuilder().clientConfiguration(callConfiguration).build(),
+                                    executionAttributes(Arrays.asList("E", "N"), null, null), noOpRequest());
+
+        assertThat(first).isEqualTo(clientUserAgent() + " m/E,N,w");
+        assertThat(second).isSameAs(first);
+    }
+
+    @Test
+    public void when_callsCarryDifferentMetricsOrMetadata_eachGetsItsOwnHeader() throws Exception {
+        HttpClientDependencies dependencies = dependencies(clientUserAgent());
+        String clientUserAgent = clientUserAgent();
+
+        assertThat(userAgentOf(dependencies, executionAttributes(Arrays.asList("E", "N"), "rb", "f"), noOpRequest()))
+            .isEqualTo(clientUserAgent + " md/rb#f m/E,N,w");
+        assertThat(userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), "rb", "f"), noOpRequest()))
+            .isEqualTo(clientUserAgent + " md/rb#f m/E,w");
+        assertThat(userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), "rt", "b"), noOpRequest()))
+            .isEqualTo(clientUserAgent + " md/rt#b m/E,w");
+        assertThat(userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null), noOpRequest()))
+            .isEqualTo(clientUserAgent + " m/E,w");
+    }
+
+    @Test
+    public void when_callsCarryEqualApiNames_headerValueIsReused() throws Exception {
+        HttpClientDependencies dependencies = dependencies(clientUserAgent());
+
+        String first = userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null),
+                                   requestWithApiName("hll", "ddb-enh"));
+        String second = userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null),
+                                    requestWithApiName("hll", "ddb-enh"));
+
+        assertThat(first).isEqualTo(clientUserAgent() + " m/E,w hll/ddb-enh");
+        assertThat(second).isSameAs(first);
+    }
+
+    @Test
+    public void when_callsCarryDifferentApiNames_eachGetsItsOwnHeader() throws Exception {
+        HttpClientDependencies dependencies = dependencies(clientUserAgent());
+        String clientUserAgent = clientUserAgent();
+
+        String withApiName = userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null),
+                                         requestWithApiName("myLib", "1.0"));
+        String withOtherApiName = userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null),
+                                              requestWithApiName("myLib", "2.0"));
+        String withoutApiName = userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null),
+                                            noOpRequest());
+
+        assertThat(withApiName).isEqualTo(clientUserAgent + " m/E,w myLib/1.0");
+        assertThat(withOtherApiName).isEqualTo(clientUserAgent + " m/E,w myLib/2.0");
+        assertThat(withoutApiName).isEqualTo(clientUserAgent + " m/E,w");
+    }
+
+    @Test
+    public void when_requestCarriesApiNameAndSdkMetricsApiName_onlyTheCustomOneIsAppended() throws Exception {
+        HttpClientDependencies dependencies = dependencies(clientUserAgent());
+        SdkRequest request = requestWithOverrideConfig(
+            SdkRequestOverrideConfiguration.builder()
+                                           .addApiName(a -> a.name("hll").version("ddb-enh"))
+                                           .addApiName(a -> a.name(ApplyUserAgentStage.SDK_METRICS).version("A"))
+                                           .build());
+
+        String first = userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null), request);
+        String second = userAgentOf(dependencies, executionAttributes(Arrays.asList("E"), null, null), request);
+
+        assertThat(first).isEqualTo(clientUserAgent() + " m/E,A,w hll/ddb-enh");
+        assertThat(second).isSameAs(first);
+    }
+
+    @Test
+    public void when_requestConfigurationDiffersFromClients_itsSuffixIsUsed() throws Exception {
+        String clientUserAgent = clientUserAgent();
+        HttpClientDependencies clientDependencies = dependencies(clientUserAgent, null, "client-suffix");
+        HttpClientDependencies requestDependencies =
+            clientDependencies.toBuilder()
+                              .clientConfiguration(clientDependencies.clientConfiguration().toBuilder()
+                                                                     .option(USER_AGENT_SUFFIX, "request-suffix")
+                                                                     .build())
+                              .build();
+
+        assertThat(userAgentOf(clientDependencies, executionAttributes(Arrays.asList("E"), null, null), noOpRequest()))
+            .isEqualTo(clientUserAgent + " m/E,w client-suffix");
+        assertThat(userAgentOf(requestDependencies, executionAttributes(Arrays.asList("E"), null, null), noOpRequest()))
+            .isEqualTo(clientUserAgent + " m/E,w request-suffix");
+        assertThat(userAgentOf(clientDependencies, executionAttributes(Arrays.asList("E"), null, null), noOpRequest()))
+            .isEqualTo(clientUserAgent + " m/E,w client-suffix");
+    }
+
+    private String userAgentOf(HttpClientDependencies dependencies, ExecutionAttributes attributes, SdkRequest request)
+        throws Exception {
+        ApplyUserAgentStage stage = new ApplyUserAgentStage(dependencies);
+        SdkHttpFullRequest.Builder result = stage.execute(SdkHttpFullRequest.builder(),
+                                                          requestExecutionContext(attributes, request));
+        return result.headers().get(HEADER_USER_AGENT).get(0);
+    }
+
+    /**
+     * Execution attributes as a call carries them: a new metric collection, an identity with a provider name and, if
+     * {@code metadataName} is not null, one metadata entry.
+     */
+    private static ExecutionAttributes executionAttributes(List<String> metrics, String metadataName, String metadataValue) {
+        ExecutionAttributes executionAttributes = executionAttributes(IDENTITY_WITH_SOURCE);
+        BusinessMetricCollection businessMetrics = new BusinessMetricCollection();
+        metrics.forEach(businessMetrics::addMetric);
+        executionAttributes.putAttribute(SdkInternalExecutionAttribute.BUSINESS_METRICS, businessMetrics);
+        if (metadataName != null) {
+            List<AdditionalMetadata> metadata = new ArrayList<>();
+            metadata.add(AdditionalMetadata.builder().name(metadataName).value(metadataValue).build());
+            executionAttributes.putAttribute(SdkInternalExecutionAttribute.USER_AGENT_METADATA, metadata);
+        }
+        return executionAttributes;
+    }
 
     private static HttpClientDependencies dependencies(String clientUserAgent) {
         return dependencies(clientUserAgent, null, null);

@@ -54,6 +54,8 @@ public final class ApiCallDurationAssertions {
         assertEnclosedIfPresent(apiCallDuration, apiCall, CoreMetric.CREDENTIALS_FETCH_DURATION);
 
         for (MetricCollection attempt : apiCall.children()) {
+            // A retry attempt reports the duration of the credentials fetch made before it.
+            assertEnclosedIfPresent(apiCallDuration, attempt, CoreMetric.CREDENTIALS_FETCH_DURATION);
             assertEnclosedIfPresent(apiCallDuration, attempt, CoreMetric.SIGNING_DURATION);
             assertEnclosedIfPresent(apiCallDuration, attempt, CoreMetric.SERVICE_CALL_DURATION);
             assertEnclosedIfPresent(apiCallDuration, attempt, CoreMetric.UNMARSHALLING_DURATION);
@@ -80,7 +82,8 @@ public final class ApiCallDurationAssertions {
             .plus(sum(apiCall, CoreMetric.CREDENTIALS_FETCH_DURATION));
 
         for (MetricCollection attempt : apiCall.children()) {
-            componentSum = componentSum.plus(sum(attempt, CoreMetric.BACKOFF_DELAY_DURATION))
+            componentSum = componentSum.plus(sum(attempt, CoreMetric.CREDENTIALS_FETCH_DURATION))
+                                       .plus(sum(attempt, CoreMetric.BACKOFF_DELAY_DURATION))
                                        .plus(sum(attempt, CoreMetric.SIGNING_DURATION))
                                        .plus(sum(attempt, CoreMetric.SERVICE_CALL_DURATION))
                                        .plus(sum(attempt, CoreMetric.UNMARSHALLING_DURATION));

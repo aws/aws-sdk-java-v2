@@ -38,6 +38,7 @@ import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.util.MetricUtils;
 import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.endpoints.Endpoint;
@@ -203,9 +204,7 @@ final class DefaultBatchManagerTestAsyncClient implements BatchManagerTestAsyncC
      * Publishes the collected API call metrics to each configured publisher.
      */
     private static void publishMetrics(List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
-        for (MetricPublisher metricPublisher : metricPublishers) {
-            metricPublisher.publish(apiCallMetricCollector.collect());
-        }
+        MetricUtils.publishMetrics(metricPublishers, apiCallMetricCollector);
     }
 
     /**

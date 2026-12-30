@@ -1,4 +1,180 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.9__ __2026-12-29__
+## __AWS Elemental MediaPackage v2__
+  - ### Features
+    - This feature adds an option to MediaPackage v2 TS origin endpoints to write the SAMPLE-AES audio setup information and transport stream timestamp in a single ID3 tag in packed audio segments
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+    - Upgrade commons-codec to 1.23.0
+
+  - ### Performance Improvements
+    - Improved the performance of SigV4 request signing.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Adds support for major version upgrades in Amazon Aurora DSQL with UpdateCluster
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Adds a completionCode parameter to CompleteResourceTokenAuth. Pass back the single-use code that is appended to the authorization redirect, so that completing a session requires having received that redirect rather than only knowing the session URI.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Amazon Bedrock AgentCore Gateway Lambda targets now support an optional propagatedHeadersEncoding setting which now optionally passes propagated headers and query parameters as strings to strongly typed functions.
+
+## __Amazon Connect Service__
+  - ### Features
+    - Amazon Connect custom metrics can now read data from related event sources via RelatedEventSources and PrimaryEventSource in CreateMetric and UpdateMetricContent. DescribeMetric and SearchMetrics return them. GetMetricDataV2 adds SnapshotTimes to return select metrics at specific instants.
+
+## __Amazon DynamoDB Enhanced Client__
+  - ### Bugfixes
+    - Fixed an issue where updateItem could write a value to a nested attribute path when an attribute name contained the internal `_NESTED_ATTR_UPDATE_` marker. Such names now cause updateItem to throw an IllegalArgumentException.
+
+## __Amazon Neptune Graph__
+  - ### Features
+    - Adds support for updating replicaCount on provisioned graphs and updates validations for new fields introduced with Graph Sessions.
+
+## __Application Migration Service__
+  - ### Features
+    - AWS Transform for migrations now returns the Availability Zone ID of each subnet in network migration mapper segment constructs, so you can see the zone that a subnet is placed in.
+
+# __2.61.8__ __2026-12-28__
+## __AWS CRT-based S3 Client__
+  - ### Bugfixes
+    - Fixed an issue in the AWS CRT-based S3 client where requests to Multi-Region Access Points were signed with SigV4 instead of SigV4A, so S3 rejected them with `AuthorizationHeaderMalformed` unless the client region matched the region S3 routed the request to. Multi-Region Access Point requests also no longer require `software.amazon.awssdk:http-auth-aws-crt` on the classpath. Requests to S3 on Outposts are now signed with SigV4A instead of SigV4.
+
+## __AWS Elemental MediaConvert__
+  - ### Features
+    - This release adds final segment fill for HLS, DASH ISO, and CMAF outputs, border width for Dynamic Multiview, Duration and EndTime settings for motion image overlays, and support for the AS-10 MXF profile.
+
+## __AWS Elemental MediaLive__
+  - ### Features
+    - Adds support for switching set IDs for CMAF ingest Outputs and AC4 Encode.
+
+## __AWS SDK for Java v2__
+  - ### Bugfixes
+    - Improved redaction of sensitive data in SigV4 signer logging.
+
+## __Agent Registry Control__
+  - ### Features
+    - Update API parameter public documentation.
+
+## __Amazon Connect Service__
+  - ### Features
+    - This release makes AfterContactWorkTimeLimit optional and adds AfterContactWorkMode to AfterContactWorkConfig, letting agents enter after contact work always, never, or on demand per channel. Also adds AgentContactHandlingConfig to UpdateContact and DescribeContact .
+
+## __Amazon S3__
+  - ### Bugfixes
+    - Fixed an issue in multipart `putObject` uploads of the Amazon S3 async client where some request bodies of unknown content length were not uploaded in full.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - This release adds t3 instance types for SageMaker inference endpoints.
+
+## __Amazon WorkSpaces__
+  - ### Features
+    - This release adds support for IAM roles for WorkSpaces. Use the new ModifyWorkspaceIamProperties API to set the IAM role for a WorkSpace or the default role for a directory, and the new IamProperties member to set a role when you create a WorkSpace.
+
+## __Kiro Admin__
+  - ### Features
+    - Initial release of the Kiro Admin API, which lets administrators subscribe users and groups to Kiro subscription tiers, and manage credit pools and credit usage limits for their organization.
+
+# __2.61.7__ __2026-12-23__
+## __AWS Elemental MediaLive__
+  - ### Features
+    - This release adds the AribDynamicAudioTrack setting to AWS Elemental MediaLive audio descriptions, which updates input audio channel selection and AAC settings dynamically based on the audio mode signaled in ARIB STD-B39 VANC.
+
+## __AWS MediaTailor__
+  - ### Features
+    - Add DASH tag processor function
+
+## __AWS Resilience Hub V2__
+  - ### Features
+    - AWS Resilience Hub adds attributed resources to ListDependencies, the busiest resources whose DNS queries are attributed to each dependency, with the number of attributed resources per dependency and per data point.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+  - ### Bugfixes
+    - An exception thrown by a `MetricPublisher` no longer fails the API call or stops the remaining publishers from receiving the metrics. The SDK logs the first exception from each publisher class at WARN level and later ones at DEBUG level.
+    - Fixed an issue where a retried API call reported `CredentialsFetchDuration` or `TokenFetchDuration` more than once in its API call metrics, which caused some metric publishers to fail the call. Each retry attempt now reports its own value in its `ApiCallAttempt` metrics.
+
+## __Amazon Cognito Identity Provider__
+  - ### Features
+    - This release adds APIs that associate managed login branding and terms with multiple user pool clients and a MessageAction parameter on AdminResetUserPassword that lets administrators suppress the password-reset message so users receive a reset code only when they start password recovery themselves.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Adds new instance types to the InstanceType enum. T9g are burstable general-purpose instances. I9g and I9ge are storage-optimized and X9g and X9gd are memory-optimized. G7, Trn3, and P7 are accelerated computing instances. All are built on the AWS Nitro System.
+
+## __Amazon Lightsail__
+  - ### Features
+    - This release adds the fullSnapshotSizeInBytes field to the GetDiskSnapshot, GetDiskSnapshots, GetInstanceSnapshot, and GetInstanceSnapshots API responses, which reports the full stored size of a snapshot in bytes.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Amazon SageMaker Batch Transform now supports G7 instances, powered by NVIDIA RTX PRO 4500 Blackwell Server Edition GPUs. They deliver highly cost-effective and powerful performance for generative AI inference.
+
+## __AmazonConnectCampaignServiceV2__
+  - ### Features
+    - Amazon Connect Campaigns SDK update for task campaigns
+
+# __2.61.6__ __2026-12-22__
+## __AWS Account__
+  - ### Features
+    - This release adds three new API operations (GetMpaConfiguration, PutMpaConfiguration, and DeleteMpaConfiguration) to manage multi-party approval for an AWS Organizations management account. It also makes AccountId optional in the primary email operations when multi-party approval is enabled.
+
+## __AWS Key Management Service__
+  - ### Features
+    - This release adds support for ML-DSA (Module-Lattice-Based Digital Signature Algorithm) data key pairs with the GenerateDataKeyPair and GenerateDataKeyPairWithoutPlaintext APIs in AWS KMS. ML-DSA, as specified in NIST FIPS 204, is a post-quantum digital signature algorithm.
+
+## __AWS Multi-party Approval__
+  - ### Features
+    - Multi-party approval now blocks deletion of an approval team while an integrated AWS service still depends on it, and reports which service blocked the request to end customers.
+
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+    - Upgrade Jackson to 2.21.10
+
+  - ### Performance Improvements
+    - Reduced the per-request CPU time and allocation of building the User-Agent header by reusing the header value across requests of a client.
+
+## __AWS Security Token Service__
+  - ### Bugfixes
+    - Fixed `WebIdentityTokenFileCredentialsProvider` and profiles that use `web_identity_token_file` failing with `UnsupportedOperationException` when the retry mode is set to `adaptive`. In that case `DefaultCredentialsProvider` skipped web identity credentials and used a later provider in the chain, such as the instance profile.
+
+## __Amazon Aurora DSQL__
+  - ### Features
+    - Adds support for ephemeral clusters and early-access features in Amazon Aurora DSQL, including creating a cluster on a preview major version. Adds ephemeral, earlyAccess, and versions to CreateCluster requests and to CreateCluster and GetCluster responses.
+
+## __Amazon Bedrock AgentCore__
+  - ### Features
+    - Deprecates the legacy Amazon Bedrock AgentCore Registry SearchRegistryRecords operation, which reached end of support on 2026-10-30. Use AWS Agent Registry instead.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Deprecates the legacy Amazon Bedrock AgentCore Registry operations for registries and registry records, which reached end of support on 2026-10-30. Use AWS Agent Registry instead.
+
+## __Amazon CloudFront__
+  - ### Bugfixes
+    - `CloudFrontUtilities` now logs a one-time warning when a signed URL or signed cookies with a custom policy are created from a `resourceUrl` that contains `*` and no `resourceUrlPattern` is set. CloudFront treats `*` in the policy resource as a wildcard.
+
+## __Amazon Connect Service__
+  - ### Features
+    - Amazon Connect Customer now offers 14 public APIs to create, manage, and search analytics dashboards and widgets. You can use these APIs to create dashboards and widgets in bulk, keep their definitions consistent across instances, and manage them in your existing CI-CD workflows.
+
+## __Amazon Elastic Compute Cloud__
+  - ### Features
+    - Add nlb to IpamPolicyResourceType.
+
+## __S3 Transfer Manager__
+  - ### Bugfixes
+    - Improve how LoggingTransferListener logs transfer failures.
+
 # __2.61.5__ __2026-12-21__
 ## __AWS Continuum__
   - ### Features

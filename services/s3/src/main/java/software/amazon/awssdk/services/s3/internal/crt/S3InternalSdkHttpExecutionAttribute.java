@@ -54,6 +54,13 @@ public final class S3InternalSdkHttpExecutionAttribute<T> extends SdkHttpExecuti
     public static final S3InternalSdkHttpExecutionAttribute<Boolean> USE_S3_EXPRESS_AUTH =
         new S3InternalSdkHttpExecutionAttribute<>(Boolean.class);
 
+    /**
+     * The SigV4A region set when the selected auth scheme is SigV4A, such as for a Multi-Region Access Point; otherwise
+     * null.
+     */
+    public static final S3InternalSdkHttpExecutionAttribute<String> SIGNING_REGION_SET =
+        new S3InternalSdkHttpExecutionAttribute<>(String.class);
+
     public static final S3InternalSdkHttpExecutionAttribute<RequestChecksumCalculation> REQUEST_CHECKSUM_CALCULATION =
         new S3InternalSdkHttpExecutionAttribute<>(RequestChecksumCalculation.class);
 

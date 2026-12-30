@@ -66,12 +66,14 @@ public final class CoreMetric {
      * {@link java.util.concurrent.CompletableFuture} completes, which for a streaming operation is when the response
      * transformer completes.
      *
-     * <p>{@code API_CALL_DURATION ~= SUM_ALL(CREDENTIALS_FETCH_DURATION) + MARSHALLING_DURATION + ENDPOINT_RESOLVE_DURATION +
+     * <p>{@code API_CALL_DURATION ~= CREDENTIALS_FETCH_DURATION + MARSHALLING_DURATION + ENDPOINT_RESOLVE_DURATION +
      * SUM_ALL(BACKOFF_DELAY_DURATION) + SUM_ALL(SIGNING_DURATION) + SUM_ALL(SERVICE_CALL_DURATION) +
      * SUM_ALL(UNMARSHALLING_DURATION)}
      *
      * <p>The relation is approximate because several steps inside the window have no metric of their own including
-     * request compression and checksum computation.
+     * request compression and checksum computation. An API call that retries also fetches credentials again before each
+     * retry attempt. That time is inside the window and is reported as {@link #CREDENTIALS_FETCH_DURATION} on the retry
+     * attempt.
      *
      * <p>This is not bounded by a configured
      * {@link software.amazon.awssdk.core.client.config.ClientOverrideConfiguration.Builder#apiCallTimeout(Duration)
@@ -83,7 +85,8 @@ public final class CoreMetric {
     /**
      * The duration of time taken to fetch signing credentials for the API call.
      *
-     * <p>Credentials are fetched again for each retry attempt, so an API call that retries reports more than one value.
+     * <p>The API call reports one value, for the credentials used by its first attempt. Credentials are fetched again
+     * before each retry attempt, and that retry attempt reports the duration.
      */
     public static final SdkMetric<Duration> CREDENTIALS_FETCH_DURATION =
         metric("CredentialsFetchDuration", Duration.class, MetricLevel.INFO);
@@ -91,7 +94,8 @@ public final class CoreMetric {
     /**
      * The duration of time taken to fetch the signing token for the API call.
      *
-     * <p>The token is fetched again for each retry attempt, so an API call that retries reports more than one value.
+     * <p>The API call reports one value, for the token used by its first attempt. The token is fetched again before each
+     * retry attempt, and that retry attempt reports the duration.
      */
     public static final SdkMetric<Duration> TOKEN_FETCH_DURATION =
         metric("TokenFetchDuration", Duration.class, MetricLevel.INFO);

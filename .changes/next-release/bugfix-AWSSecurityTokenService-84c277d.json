@@ -1,6 +1,0 @@
-{
-    "type": "bugfix",
-    "category": "AWS Security Token Service",
-    "contributor": "",
-    "description": "Fixed `WebIdentityTokenFileCredentialsProvider` and profiles that use `web_identity_token_file` failing with `UnsupportedOperationException` when the retry mode is set to `adaptive`. In that case `DefaultCredentialsProvider` skipped web identity credentials and used a later provider in the chain, such as the instance profile."
-}

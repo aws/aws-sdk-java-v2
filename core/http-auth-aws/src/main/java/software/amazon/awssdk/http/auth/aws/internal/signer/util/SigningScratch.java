@@ -209,20 +209,44 @@ public final class SigningScratch {
 
     /**
      * Sorts the added headers by name. The sort is stable, so headers with equal names keep the order they were added in.
+     * It takes O(n log n) time for any input, and linear time without allocating for input that is already sorted.
      */
     public void sortHeaders() {
-        for (int i = 1; i < headerCount; i++) {
-            String name = headerNames[i];
-            List<?> values = headerValues[i];
-            int j = i - 1;
-            while (j >= 0 && headerNames[j].compareTo(name) > 0) {
-                headerNames[j + 1] = headerNames[j];
-                headerValues[j + 1] = headerValues[j];
-                j--;
-            }
-            headerNames[j + 1] = name;
-            headerValues[j + 1] = values;
+        // Headers arrive in String.CASE_INSENSITIVE_ORDER. For ASCII names that equals the compareTo order of the
+        // lowercased names, so they arrive sorted and this returns after one scan. Non-ASCII names can arrive in any
+        // order, so the sort must not assume nearly sorted input.
+        if (headersSorted()) {
+            return;
         }
+        sortHeadersByIndex();
+    }
+
+    private boolean headersSorted() {
+        for (int i = 1; i < headerCount; i++) {
+            if (headerNames[i - 1].compareTo(headerNames[i]) > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void sortHeadersByIndex() {
+        String[] names = headerNames;
+        List<?>[] values = headerValues;
+        Integer[] order = new Integer[headerCount];
+        for (int i = 0; i < headerCount; i++) {
+            order[i] = i;
+        }
+        // Arrays.sort on objects is a stable merge sort, so equal names keep the order they were added in.
+        Arrays.sort(order, (a, b) -> names[a].compareTo(names[b]));
+        String[] sortedNames = new String[names.length];
+        List<?>[] sortedValues = new List<?>[values.length];
+        for (int i = 0; i < headerCount; i++) {
+            sortedNames[i] = names[order[i]];
+            sortedValues[i] = values[order[i]];
+        }
+        headerNames = sortedNames;
+        headerValues = sortedValues;
     }
 
     public int headerCount() {

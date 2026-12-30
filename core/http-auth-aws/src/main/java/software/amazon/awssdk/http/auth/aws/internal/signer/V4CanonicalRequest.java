@@ -35,6 +35,7 @@ import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.auth.aws.internal.signer.util.SigningScratch;
 import software.amazon.awssdk.http.auth.aws.signer.SignerConstant;
+import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.Validate;
@@ -51,6 +52,13 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
 public final class V4CanonicalRequest {
     private static final List<String> HEADERS_TO_IGNORE_IN_LOWER_CASE =
         Arrays.asList("connection", "x-amzn-trace-id", "user-agent", "expect", "transfer-encoding", "x-forwarded-for");
+    private static final String REDACTED = "*****";
+    private static final List<String> LOGGED_HEADERS_IN_LOWER_CASE =
+        Arrays.asList("host", "x-amz-date", SignerConstant.X_AMZ_CONTENT_SHA256, "content-type", "content-length",
+                      "content-encoding", SignerConstant.X_AMZ_DECODED_CONTENT_LENGTH);
+    private static final List<String> LOGGED_QUERY_PARAMETERS =
+        Arrays.asList(SignerConstant.X_AMZ_ALGORITHM, SignerConstant.X_AMZ_DATE, SignerConstant.X_AMZ_EXPIRES,
+                      SignerConstant.X_AMZ_SIGNED_HEADERS);
 
     private final SdkHttpRequest request;
     private final SdkHttpRequest.Builder requestBuilder;
@@ -162,6 +170,50 @@ public final class V4CanonicalRequest {
         StringBuilder result = writeCanonicalRequest(scratch);
         canonicalRequestString = result.toString();
         return result;
+    }
+
+    /**
+     * Returns the canonical request for logging. Header values outside {@link #LOGGED_HEADERS_IN_LOWER_CASE} and query
+     * parameter values outside {@link #LOGGED_QUERY_PARAMETERS} are replaced by a placeholder, and logged header values have
+     * their control characters escaped.
+     */
+    String canonicalRequestForLogging() {
+        SortedMap<String, List<String>> loggedParams = new TreeMap<>();
+        canonicalQueryParams().forEach((name, values) -> {
+            loggedParams.put(name, LOGGED_QUERY_PARAMETERS.contains(name) ? values
+                                                                          : Collections.nCopies(values.size(), REDACTED));
+        });
+
+        StringBuilder result = new StringBuilder(256);
+        result.append(method().toString()).append(SignerConstant.LINE_SEPARATOR)
+              .append(canonicalUri()).append(SignerConstant.LINE_SEPARATOR);
+        SdkHttpUtils.flattenQueryParameters(result, loggedParams);
+        result.append(SignerConstant.LINE_SEPARATOR);
+        List<Pair<String, List<String>>> headers = canonicalHeaders();
+        for (int i = 0; i < headers.size(); i++) {
+            Pair<String, List<String>> header = headers.get(i);
+            result.append(header.left()).append(':');
+            List<String> values = header.right();
+            if (values.isEmpty()) {
+                // Match the signed canonical request, which drops the separator of a header without values.
+                result.setLength(result.length() - 1);
+            } else if (LOGGED_HEADERS_IN_LOWER_CASE.contains(header.left())) {
+                StringBuilder value = new StringBuilder();
+                for (int j = 0; j < values.size(); j++) {
+                    addAndTrim(value, values.get(j));
+                    value.append(',');
+                }
+                value.setLength(value.length() - 1);
+                result.append(LogSanitizer.escapeControlCharacters(value.toString()));
+            } else {
+                result.append(REDACTED);
+            }
+            result.append('\n');
+        }
+        result.append(SignerConstant.LINE_SEPARATOR)
+              .append(getSignedHeadersString()).append(SignerConstant.LINE_SEPARATOR)
+              .append(contentHash);
+        return result.toString();
     }
 
     private SdkHttpMethod method() {

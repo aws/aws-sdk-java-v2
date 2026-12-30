@@ -46,6 +46,7 @@ import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.trait.HttpChecksum;
 import software.amazon.awssdk.core.interceptor.trait.HttpChecksumRequired;
 import software.amazon.awssdk.core.internal.interceptor.trait.RequestCompression;
+import software.amazon.awssdk.core.internal.util.MetricUtils;
 import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.core.runtime.transform.AsyncStreamingRequestMarshaller;
@@ -1224,9 +1225,7 @@ final class DefaultQueryAsyncClient implements QueryAsyncClient {
      * Publishes the collected API call metrics to each configured publisher.
      */
     private static void publishMetrics(List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
-        for (MetricPublisher metricPublisher : metricPublishers) {
-            metricPublisher.publish(apiCallMetricCollector.collect());
-        }
+        MetricUtils.publishMetrics(metricPublishers, apiCallMetricCollector);
     }
 
     /**

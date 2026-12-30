@@ -19,12 +19,16 @@ import static software.amazon.awssdk.core.http.HttpResponseHandler.X_AMZN_REQUES
 import static software.amazon.awssdk.core.http.HttpResponseHandler.X_AMZ_ID_2_HEADER;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
+import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.metrics.CoreMetric;
@@ -32,8 +36,11 @@ import software.amazon.awssdk.http.HttpMetric;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.metrics.MetricCollector;
+import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
 import software.amazon.awssdk.metrics.SdkMetric;
+import software.amazon.awssdk.utils.LogSanitizer;
+import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
 import software.amazon.awssdk.utils.uri.SdkUri;
@@ -46,9 +53,52 @@ import software.amazon.awssdk.utils.uri.SdkUri;
  */
 @SdkProtectedApi
 public final class MetricUtils {
+    private static final Logger log = Logger.loggerFor(MetricUtils.class);
     private static final long ONE_SEC_IN_NS = 1_000_000_000L;
+    /**
+     * Names of the publisher classes whose publish failure has been logged at WARN. Class names, rather than classes, so
+     * that this static set doesn't keep an application's class loader alive.
+     */
+    private static final Set<String> PUBLISH_FAILURE_WARNED_CLASSES = ConcurrentHashMap.newKeySet();
 
     private MetricUtils() {
+    }
+
+    /**
+     * Publishes the metrics collected by the given API call metric collector to each of the given publishers.
+     *
+     * <p>An {@link Exception} thrown by a publisher is logged and does not fail the API call or stop the remaining
+     * publishers. The first such exception from each publisher class is logged at WARN and later ones at DEBUG.
+     *
+     * @param metricPublishers The publishers to publish to.
+     * @param apiCallMetricCollector The metric collector of the API call.
+     */
+    public static void publishMetrics(List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
+        for (MetricPublisher metricPublisher : metricPublishers) {
+            try {
+                metricPublisher.publish(apiCallMetricCollector.collect());
+            } catch (Exception e) {
+                logPublishFailure(metricPublisher, e);
+            }
+        }
+    }
+
+    private static void logPublishFailure(MetricPublisher metricPublisher, Exception e) {
+        String publisherClassName = metricPublisher.getClass().getName();
+        String message = "Metric publisher " + publisherClassName + " threw an exception while publishing API call "
+                         + "metrics. The metrics were not published by this publisher.";
+        // Warn once per publisher class so that a publisher that always throws doesn't log a warning for every API call.
+        if (log.logger().isWarnEnabled() && PUBLISH_FAILURE_WARNED_CLASSES.add(publisherClassName)) {
+            log.warn(() -> message + " Later exceptions from this publisher class are logged at debug level.",
+                     LogSanitizer.sanitize(e));
+        } else if (log.logger().isDebugEnabled()) {
+            log.debug(() -> message, LogSanitizer.sanitize(e));
+        }
+    }
+
+    @SdkTestInternalApi
+    static void resetPublishFailureWarning() {
+        PUBLISH_FAILURE_WARNED_CLASSES.clear();
     }
 
     /**

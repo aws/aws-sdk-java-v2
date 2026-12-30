@@ -141,10 +141,10 @@ public class KnownContentLengthAsyncRequestBodySubscriber implements Subscriber<
             return;
         }
         this.subscription = s;
-        s.request(maxInFlightParts);
+        request(maxInFlightParts);
         returnFuture.whenComplete((r, t) -> {
             if (t != null) {
-                s.cancel();
+                cancelSubscription();
                 // Abort if this failure claims a running upload, or if CompleteMultipartUpload is in flight. In the second case
                 // the state stays COMPLETING so that pause() returns no token, because S3 may already have completed the upload.
                 if (tryMarkFailing() || state.get() == State.COMPLETING) {
@@ -171,9 +171,7 @@ public class KnownContentLengthAsyncRequestBodySubscriber implements Subscriber<
             asyncRequestBody.contentLength().ifPresent(progressListener::subscriberOnNext);
             asyncRequestBody.close();
 
-            synchronized (subscriptionLock) {
-                subscription.request(1);
-            }
+            request(1);
             return;
         }
 
@@ -187,7 +185,7 @@ public class KnownContentLengthAsyncRequestBodySubscriber implements Subscriber<
                         putObjectRequest);
             }
             discard(asyncRequestBody);
-            subscription.cancel();
+            cancelSubscription();
             return;
         }
 
@@ -207,14 +205,12 @@ public class KnownContentLengthAsyncRequestBodySubscriber implements Subscriber<
                 if (tryMarkFailing()) {
                     multipartUploadHelper.failRequestsElegantly(futures, t, uploadId, returnFuture,
                                                                 putObjectRequest);
-                    subscription.cancel();
+                    cancelSubscription();
                 }
             } else {
                 int inFlight = asyncRequestBodyInFlight.decrementAndGet();
                 if (!isDone && inFlight < maxInFlightParts) {
-                    synchronized (subscriptionLock) {
-                        subscription.request(1);
-                    }
+                    request(1);
                 }
                 completeMultipartUploadIfFinished();
             }
@@ -223,6 +219,20 @@ public class KnownContentLengthAsyncRequestBodySubscriber implements Subscriber<
         // A pause or failure that ran before this part's future was registered could not cancel it.
         if (state.get() != State.RUNNING) {
             partFuture.cancel(true);
+        }
+    }
+
+    // Every call on the subscription takes subscriptionLock: Reactive Streams rule 2.7 requires them to be serial, and a
+    // publisher may deliver parts, and onComplete, from inside request() on whichever thread calls it.
+    private void request(long n) {
+        synchronized (subscriptionLock) {
+            subscription.request(n);
+        }
+    }
+
+    private void cancelSubscription() {
+        synchronized (subscriptionLock) {
+            subscription.cancel();
         }
     }
 
