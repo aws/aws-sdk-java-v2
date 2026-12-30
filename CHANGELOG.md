@@ -1,4 +1,33 @@
  #### 👋 _Looking for changelogs for older versions? You can find them in the [changelogs](./changelogs) directory._
+# __2.61.10__ __2026-12-30__
+## __AWS SDK for Java v2__
+  - ### Features
+    - Updated endpoint and partition metadata.
+
+## __AWS Signin__
+  - ### Bugfixes
+    - Fix DPoP proof timestamps to use the SDK signing clock so clock-skew correction is applied to AWS Sign-In token refresh requests.
+
+## __Amazon Bedrock AgentCore Control__
+  - ### Features
+    - Prompt Caching support for custom evaluators
+
+## __Amazon Connect Service__
+  - ### Features
+    - Amazon Connect now supports agent proficiency levels from 0 to 10. New SearchTaskTemplates API allows for users to search for task templates based on task template name, task template description, field names, and field descriptions. CreateTaskTemplate now supports tag-on-create capabilities.
+
+## __Amazon EMR Containers__
+  - ### Features
+    - This feature adds managedLogs and the S3 log encryptionKeyArn to job template monitoring configuration.
+
+## __Amazon SageMaker Service__
+  - ### Features
+    - Adds the SecurityConfig parameter to CreateHub and DescribeHub to encrypt hub content with a customer managed AWS KMS key. Adds the IncludedData parameter to DescribeHubContent. Set it to MetadataOnly to retrieve metadata without decrypt permission on the key (default AllData returns full content).
+
+## __Apache 5 HTTP Client__
+  - ### Performance Improvements
+    - Reduced per-request allocation when copying request headers to the Apache 5 request.
+
 # __2.61.9__ __2026-12-29__
 ## __AWS Elemental MediaPackage v2__
   - ### Features
