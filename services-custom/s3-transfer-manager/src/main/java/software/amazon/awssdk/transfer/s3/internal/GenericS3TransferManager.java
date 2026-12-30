@@ -22,6 +22,8 @@ import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionA
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.PAUSE_OBSERVABLE;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.REPORT_PROGRESS_IN_SINGLE_CHUNK;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.RESUME_TOKEN;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.completedDownloadResponse;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.isDownloadComplete;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toDownloadFileRequestAndTransformer;
 
 import java.nio.file.Path;
@@ -540,6 +542,11 @@ class GenericS3TransferManager implements S3TransferManager {
         CompletableFutureUtils.forwardExceptionTo(returnFuture, headFuture);
 
         headFuture.thenAccept(headObjectResponse -> {
+            if (isDownloadComplete(resumableFileDownload, headObjectResponse)) {
+                completeWithoutGetObject(resumableFileDownload, headObjectResponse, returnFuture, progressFuture);
+                return;
+            }
+
             Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
                 requestPair = toDownloadFileRequestAndTransformer(resumableFileDownload, headObjectResponse,
                                                                   originalDownloadRequest);
@@ -592,6 +599,21 @@ class GenericS3TransferManager implements S3TransferManager {
             downloadRequest.getObjectRequest(),
             b -> b.putExecutionAttribute(MULTIPART_DOWNLOAD_RESUME_CONTEXT, resumeContext));
         return downloadRequest.copy(b -> b.getObjectRequest(getObjectRequest));
+    }
+
+    static void completeWithoutGetObject(ResumableFileDownload resumableFileDownload,
+                                         HeadObjectResponse headObjectResponse,
+                                         CompletableFuture<CompletedFileDownload> returnFuture,
+                                         CompletableFuture<TransferProgress> progressFuture) {
+        log.debug(() -> "The download is already complete, nothing to resume");
+        GetObjectResponse response = completedDownloadResponse(resumableFileDownload, headObjectResponse);
+        TransferProgressUpdater progressUpdater = new TransferProgressUpdater(resumableFileDownload.downloadFileRequest(), null);
+        progressUpdater.transferInitiated();
+        progressUpdater.downloadResponseReceived(response);
+        progressUpdater.incrementBytesTransferred(response.contentLength());
+        progressUpdater.registerCompletionWithoutEndOfStream(returnFuture);
+        progressFuture.complete(progressUpdater.progress());
+        returnFuture.complete(CompletedFileDownload.builder().response(response).build());
     }
 
     private FileDownload completedDownload(ResumableFileDownload resumableFileDownload, MultipartDownloadResumeContext ctx) {

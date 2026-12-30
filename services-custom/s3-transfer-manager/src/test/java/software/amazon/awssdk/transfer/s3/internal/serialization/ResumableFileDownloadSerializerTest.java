@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
@@ -164,6 +165,51 @@ class ResumableFileDownloadSerializerTest {
 
     }
 
+    @ParameterizedTest(name = "bytesTransferred={0}, totalSizeInBytes={1}, range={2}")
+    @CsvSource({
+        "5000, 5000, ",
+        "5000, 3000, ",
+        "5000, , ",
+        // The total size can be the size of the object or of the response.
+        "3000, 5000, bytes=1000-3999",
+        "4000, 5000, bytes=1000-",
+        "3000, 5000, bytes=-3000",
+        "3000, 3000, bytes=100000-102999"
+    })
+    void deserialize_noFormatVersionAndFileCanBeComplete_shouldOmitLastModified(long bytesTransferred, Long totalSize,
+                                                                                String range) {
+        ResumableFileDownload download = downloadWithRange(bytesTransferred, totalSize, range);
+
+        assertThat(ResumableFileDownloadSerializer.fromJson(withoutFormatVersion(download)))
+            .isEqualTo(download.copy(d -> d.s3ObjectLastModified(null)));
+        assertThat(ResumableFileDownloadSerializer.fromJson(ResumableFileDownloadSerializer.toJson(download)))
+            .isEqualTo(download);
+    }
+
+    @ParameterizedTest(name = "bytesTransferred={0}, totalSizeInBytes={1}, range={2}")
+    @CsvSource({
+        "4999, 5000, ",
+        "2999, 5000, bytes=1000-3999",
+        "3999, 5000, bytes=1000-",
+        "2999, 5000, bytes=-3000",
+        "2999, 3000, bytes=100000-102999"
+    })
+    void deserialize_noFormatVersionAndBytesMissing_shouldKeepLastModified(long bytesTransferred, Long totalSize, String range) {
+        ResumableFileDownload download = downloadWithRange(bytesTransferred, totalSize, range);
+
+        assertThat(ResumableFileDownloadSerializer.fromJson(withoutFormatVersion(download))).isEqualTo(download);
+    }
+
+    private static ResumableFileDownload downloadWithRange(long bytesTransferred, Long totalSize, String range) {
+        GetObjectRequest request = GetObjectRequest.builder().bucket("BUCKET").key("KEY").range(range).build();
+        return resumableFileDownload(bytesTransferred, totalSize, DATE1, DATE2, ETAG, downloadRequest(PATH, request));
+    }
+
+    private static String withoutFormatVersion(ResumableFileDownload download) {
+        String json = new String(ResumableFileDownloadSerializer.toJson(download), StandardCharsets.UTF_8);
+        return json.replace("\"formatVersion\":1,", "");
+    }
+
     public static Collection<ResumableFileDownload> downloadObjects() {
         return Stream.of(differentDownloadSettings(),
                          differentGetObjects())
@@ -235,7 +281,8 @@ class ResumableFileDownloadSerializerTest {
                                   .build();
     }
 
-    private static final String SERIALIZED_DOWNLOAD_OBJECT = "{\"bytesTransferred\":1000,\"fileLastModified\":1646734530.000,"
+    private static final String SERIALIZED_DOWNLOAD_OBJECT = "{\"formatVersion\":1,"
+                                                             + "\"bytesTransferred\":1000,\"fileLastModified\":1646734530.000,"
                                                              + "\"totalSizeInBytes\":5000,\"s3ObjectLastModified\":1646900460"
                                                              + ".000,\"s3ObjectEtag\":\"acbd18db4cc2f85cedef654fccc4a4d8\","
                                                              + "\"downloadFileRequest\":{\"destination\":\"test/request\","
@@ -247,7 +294,7 @@ class ResumableFileDownloadSerializerTest {
 
 
     private static final String SERIALIZED_DOWNLOAD_OBJECT_WITH_COMPLETED_PARTS =
-        "{\"bytesTransferred\":1000,"
+        "{\"formatVersion\":1,\"bytesTransferred\":1000,"
         + "\"fileLastModified\":1646734530.000,"
         + "\"totalSizeInBytes\":5000,\"s3ObjectLastModified\":1646900460"
         + ".000,\"s3ObjectEtag\":\"acbd18db4cc2f85cedef654fccc4a4d8\","

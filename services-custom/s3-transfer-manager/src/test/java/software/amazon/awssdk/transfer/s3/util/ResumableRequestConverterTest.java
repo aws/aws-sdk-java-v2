@@ -18,7 +18,9 @@ package software.amazon.awssdk.transfer.s3.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.MULTIPART_DOWNLOAD_RESUME_CONTEXT;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.completedDownloadResponse;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.hasUnresumableRange;
+import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.isDownloadComplete;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toCrtDownloadFileRequest;
 import static software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter.toDownloadFileRequestAndTransformer;
 
@@ -49,14 +51,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import software.amazon.awssdk.awscore.DefaultAwsResponseMetadata;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.async.SdkPublisher;
+import software.amazon.awssdk.http.SdkHttpResponse;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadResumeContext;
 import software.amazon.awssdk.services.s3.internal.multipart.MultipartDownloadUtils;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3ResponseMetadata;
+import software.amazon.awssdk.services.s3.model.StorageClass;
 import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.testutils.RandomTempFile;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
@@ -234,6 +241,33 @@ class ResumableRequestConverterTest {
         assertThat(messages).allSatisfy(m -> assertThat(m).doesNotContain("\r", "\n"));
         assertThat(messages).anySatisfy(m -> assertThat(m).contains(
             "The requested object in bucket (bucket) with key (key\\r\\nFORGED level=ERROR) has been modified"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({", none", "bytes=0-999, bytes=0-999"})
+    void toDownloadFileAndTransformer_noByteRemains_shouldLogRestart(String range, String loggedRange) {
+        Instant s3ObjectLastModified = Instant.now();
+        DownloadFileRequest downloadFileRequest =
+            DownloadFileRequest.builder()
+                               .getObjectRequest(getObjectRequest().copy(g -> g.range(range)))
+                               .destination(file)
+                               .build();
+        ResumableFileDownload resumableFileDownload =
+            ResumableFileDownload.builder()
+                                 .bytesTransferred(file.length())
+                                 .s3ObjectLastModified(s3ObjectLastModified)
+                                 .fileLastModified(Instant.ofEpochMilli(file.lastModified()))
+                                 .downloadFileRequest(downloadFileRequest)
+                                 .build();
+        HeadObjectResponse shorterObject = headObjectResponse(s3ObjectLastModified).copy(r -> r.contentLength(file.length() - 1));
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            toDownloadFileRequestAndTransformer(resumableFileDownload, shorterObject, downloadFileRequest);
+
+            assertThat(logCaptor.loggedEvents()).anySatisfy(e -> assertThat(e.getMessage().getFormattedMessage()).isEqualTo(
+                "Could not compute a range for the remaining bytes [originalRange=" + loggedRange + ", bytesTransferred="
+                + file.length() + "]. The SDK will re-download the object from the beginning."));
+        }
     }
 
     @Test
@@ -423,21 +457,97 @@ class ResumableRequestConverterTest {
     }
 
     static Stream<Arguments> unresumableRangeCases() {
-        return Stream.of(Arguments.of(null, 1000L, 2000L, false),
+        return Stream.of(Arguments.of(null, 0L, 0L, true),
+                         Arguments.of(null, 1000L, 2000L, false),
+                         Arguments.of(null, 2000L, 2000L, true),
+                         Arguments.of(null, 2100L, 2000L, true),
                          Arguments.of("bytes=0-1999", 1000L, 2000L, false),
                          Arguments.of("bytes=0-999", 1000L, 2000L, true),
+                         Arguments.of("bytes=1000-9999", 1000L, 2000L, true),
                          Arguments.of("bytes=0-1,5-6", 0L, 2000L, true));
     }
 
     @ParameterizedTest(name = "range={0}, bytesTransferred={1}, contentLength={2}")
     @MethodSource("unresumableRangeCases")
-    void hasUnresumableRange_shouldBeTrueOnlyForUnparsableOrFullyDownloadedUserRange(String range,
-                                                                                    long bytesTransferred,
-                                                                                    long contentLength,
-                                                                                    boolean expected) {
+    void hasUnresumableRange_shouldBeTrueOnlyForUnparsableOrFullyDownloadedRange(String range,
+                                                                                long bytesTransferred,
+                                                                                long contentLength,
+                                                                                boolean expected) {
         DownloadFileRequest downloadFileRequest = downloadFileRequest(getObjectRequest().toBuilder().range(range).build());
 
         assertThat(hasUnresumableRange(downloadFileRequest, bytesTransferred, contentLength)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> fullLengthFileCases() {
+        return Stream.of(
+            Arguments.of("object unchanged", getObjectRequest(), S3_LAST_MODIFIED, true),
+            Arguments.of("object changed", getObjectRequest(), S3_LAST_MODIFIED.minusSeconds(5), false),
+            Arguments.of("partNumber set", getObjectRequest().copy(r -> r.partNumber(1)), S3_LAST_MODIFIED, false),
+            Arguments.of("multiple ranges", getObjectRequest().copy(r -> r.range("bytes=0-1,5-6")), S3_LAST_MODIFIED, false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("fullLengthFileCases")
+    void isDownloadComplete_fullLengthFile_shouldBeTrueOnlyForUnchangedObject(String description,
+                                                                             GetObjectRequest getObjectRequest,
+                                                                             Instant s3ObjectLastModified,
+                                                                             boolean expected) {
+        ResumableFileDownload token = resumableFileDownload(downloadFileRequest(getObjectRequest), s3ObjectLastModified,
+                                                            ETAG_BAR);
+        HeadObjectResponse headObjectResponse =
+            headObjectResponse(S3_LAST_MODIFIED).copy(r -> r.contentLength(file.length()));
+
+        assertThat(isDownloadComplete(token, headObjectResponse)).isEqualTo(expected);
+    }
+
+    @Test
+    void isDownloadComplete_emptyObjectWithoutDestinationFile_shouldBeFalse() {
+        file.delete();
+        ResumableFileDownload token = resumableFileDownload(downloadFileRequest(getObjectRequest()), S3_LAST_MODIFIED, ETAG_BAR);
+        HeadObjectResponse headObjectResponse = headObjectResponse(S3_LAST_MODIFIED).copy(r -> r.contentLength(0L));
+
+        assertThat(isDownloadComplete(token, headObjectResponse)).isFalse();
+    }
+
+    @Test
+    void isDownloadComplete_objectChanged_shouldNotLog() {
+        ResumableFileDownload token = resumableFileDownload(downloadFileRequest(getObjectRequest()),
+                                                            S3_LAST_MODIFIED.minusSeconds(5), ETAG_BAR);
+        HeadObjectResponse headObjectResponse = headObjectResponse(S3_LAST_MODIFIED).copy(r -> r.contentLength(file.length()));
+
+        try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
+            assertThat(isDownloadComplete(token, headObjectResponse)).isFalse();
+            assertThat(logCaptor.loggedEvents())
+                .noneMatch(e -> e.getMessage().getFormattedMessage().contains("from the beginning"));
+        }
+    }
+
+    @Test
+    void completedDownloadResponse_withoutRange_shouldCopyHeadObjectResponse() {
+        S3ResponseMetadata responseMetadata =
+            S3ResponseMetadata.create(DefaultAwsResponseMetadata.create(Collections.emptyMap()));
+        SdkHttpResponse httpResponse = SdkHttpResponse.builder().statusCode(200).build();
+        HeadObjectResponse.Builder headObjectResponse = HeadObjectResponse.builder()
+                                                                          .contentLength(file.length())
+                                                                          .lastModified(S3_LAST_MODIFIED)
+                                                                          .eTag(ETAG_BAR)
+                                                                          .partsCount(2)
+                                                                          .bucketKeyEnabled(true)
+                                                                          .storageClass(StorageClass.GLACIER)
+                                                                          .metadata(Collections.singletonMap("key", "value"));
+        headObjectResponse.responseMetadata(responseMetadata).sdkHttpResponse(httpResponse);
+        GetObjectResponse.Builder expected = GetObjectResponse.builder()
+                                                              .contentLength(file.length())
+                                                              .lastModified(S3_LAST_MODIFIED)
+                                                              .eTag(ETAG_BAR)
+                                                              .partsCount(2)
+                                                              .bucketKeyEnabled(true)
+                                                              .storageClass(StorageClass.GLACIER)
+                                                              .metadata(Collections.singletonMap("key", "value"));
+        expected.responseMetadata(responseMetadata).sdkHttpResponse(httpResponse);
+        ResumableFileDownload token = resumableFileDownload(downloadFileRequest(getObjectRequest()), S3_LAST_MODIFIED, ETAG_BAR);
+
+        assertThat(completedDownloadResponse(token, headObjectResponse.build())).isEqualTo(expected.build());
     }
 
     @Test

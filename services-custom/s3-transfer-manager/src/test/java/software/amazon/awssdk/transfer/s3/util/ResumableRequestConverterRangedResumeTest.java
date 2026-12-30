@@ -85,6 +85,9 @@ class ResumableRequestConverterRangedResumeTest {
             // open-ended range: bytes=(start+transferred)-(contentLength-1)
             Arguments.of("bytes=" + rangeStart + "-",
                          "bytes=" + (rangeStart + transferred) + "-" + (objectSize - 1)),
+            // range past the object end: bytes=(start+transferred)-(contentLength-1)
+            Arguments.of("bytes=" + rangeStart + "-" + (2 * objectSize),
+                         "bytes=" + (rangeStart + transferred) + "-" + (objectSize - 1)),
             // non-ranged: bytes=transferred-contentLength
             Arguments.of(null,
                          "bytes=" + transferred + "-" + objectSize)

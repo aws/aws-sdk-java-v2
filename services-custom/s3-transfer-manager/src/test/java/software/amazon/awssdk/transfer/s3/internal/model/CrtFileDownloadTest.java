@@ -185,6 +185,30 @@ class CrtFileDownloadTest {
     }
 
     @Test
+    void pause_downloadResumeTokenForAllBytes_omitsLastModified() {
+        ResumeToken token = downloadResumeToken(0, OBJECT_SIZE);
+        when(observable.pauseAsync()).thenReturn(CompletableFuture.completedFuture(token));
+
+        ResumableFileDownload resumable =
+            new CrtFileDownload(completionFuture, progressWithAllBytes(), observable, () -> request, null).pause();
+
+        assertThat(resumable.s3ObjectLastModified()).isEmpty();
+    }
+
+    @Test
+    void pause_resumeFailedAfterReceivingAllBytes_omitsLastModified() throws IOException {
+        when(observable.pauseAsync()).thenReturn(CompletableFuture.completedFuture(null));
+        CrtFileDownload fileDownload = new CrtFileDownload(completionFuture, progressWithAllBytes(), observable, () -> request,
+                                                           resumedDownload());
+        Files.write(file.toPath(), new byte[(int) OBJECT_SIZE]);
+        completionFuture.completeExceptionally(new IOException());
+
+        ResumableFileDownload resumable = fileDownload.pause();
+
+        assertThat(resumable.s3ObjectLastModified()).isEmpty();
+    }
+
+    @Test
     void pause_pauseReturnsNoTokenAndNoResumedDownload_returnsNoObjectMetadata() {
         when(observable.pauseAsync()).thenReturn(CompletableFuture.completedFuture(null));
 
@@ -347,6 +371,11 @@ class CrtFileDownloadTest {
                                     .s3ObjectLastModified(S3_OBJECT_LAST_MODIFIED)
                                     .totalSizeInBytes(OBJECT_SIZE)
                                     .build();
+    }
+
+    private static TransferProgress progressWithAllBytes() {
+        return new DefaultTransferProgress(
+            DefaultTransferProgressSnapshot.builder().transferredBytes(OBJECT_SIZE).totalBytes(OBJECT_SIZE).build());
     }
 
     private static ResumeToken downloadResumeToken(long objectRangeStart, long continuesDownloadedBytes) {

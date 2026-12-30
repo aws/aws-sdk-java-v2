@@ -178,11 +178,15 @@ public final class CrtFileDownload implements FileDownload {
                    .s3ObjectEtag(s3ObjectEtag(token))
                    .s3ObjectLastModified(s3ObjectLastModified(token))
                    .totalSizeInBytes(positiveOrNull(token.getObjectSize()));
-            return builder.build();
+        } else {
+            builder.bytesTransferred(destination.length());
+            populateFromResponseOrResumedDownload(builder);
         }
 
-        builder.bytesTransferred(destination.length());
-        populateFromResponseOrResumedDownload(builder);
+        if (completionFuture.isCompletedExceptionally() && progress.snapshot().remainingBytes().orElse(-1) == 0) {
+            // The file may be corrupt, so a resume has to restart.
+            builder.s3ObjectLastModified(null);
+        }
         return builder.build();
     }
 

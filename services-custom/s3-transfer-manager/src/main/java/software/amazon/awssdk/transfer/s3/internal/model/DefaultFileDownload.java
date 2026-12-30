@@ -20,6 +20,8 @@ import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.fileNo
 import java.io.File;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import software.amazon.awssdk.annotations.SdkInternalApi;
@@ -31,6 +33,7 @@ import software.amazon.awssdk.transfer.s3.model.FileDownload;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileDownload;
 import software.amazon.awssdk.transfer.s3.progress.TransferProgress;
 import software.amazon.awssdk.transfer.s3.progress.TransferProgressSnapshot;
+import software.amazon.awssdk.utils.ContentRangeParser;
 import software.amazon.awssdk.utils.Lazy;
 import software.amazon.awssdk.utils.ToString;
 import software.amazon.awssdk.utils.Validate;
@@ -103,6 +106,11 @@ public final class DefaultFileDownload implements FileDownload {
         long length = destination.length();
         Instant fileLastModified = Instant.ofEpochMilli(destination.lastModified());
         List<Integer> completedParts = MultipartDownloadUtils.completedParts(request.getObjectRequest());
+        // Must run after reading the file length, because bytes can still arrive during the pause.
+        if (completionFuture.isCompletedExceptionally() && completedParts.isEmpty() && hasUnresumableFile(length)) {
+            // Without a last-modified time, a resume downloads the object from the beginning.
+            s3objectLastModified = null;
+        }
         return ResumableFileDownload.builder()
                                     .downloadFileRequest(request)
                                     .s3ObjectLastModified(s3objectLastModified)
@@ -112,6 +120,37 @@ public final class DefaultFileDownload implements FileDownload {
                                     .totalSizeInBytes(totalSizeInBytes)
                                     .completedParts(completedParts)
                                     .build();
+    }
+
+    /**
+     * Returns true if the destination file can contain old data, or data that failed checksum validation.
+     * <p>
+     * If the first part of a multipart download is retried, for example after a dropped connection or a failed file open, the
+     * retry writes to the file without clearing it. Until the retry catches up, the rest of the file can be old data, so a resume
+     * has to restart.
+     */
+    private boolean hasUnresumableFile(long fileLength) {
+        TransferProgressSnapshot snapshot = progress.snapshot();
+        long transferredBytes = snapshot.transferredBytes();
+        Optional<GetObjectResponse> response = snapshot.sdkResponse()
+                                                       .filter(GetObjectResponse.class::isInstance)
+                                                       .map(GetObjectResponse.class::cast);
+        boolean startsAtFirstByte = response.flatMap(r -> ContentRangeParser.range(r.contentRange()))
+                                            .map(range -> range.left() == 0)
+                                            .orElse(true);
+        long bytesBeforeResume = resumedDownload == null ? 0 : resumedDownload.bytesTransferred();
+        if (response.filter(r -> Objects.equals(r.contentLength(), fileLength - bytesBeforeResume)).isPresent()) {
+            // The download failed after writing the response (for example, a checksum mismatch), so the file is not reusable.
+            return true;
+        }
+        if (transferredBytes == 0) {
+            // A retry resets the count, but a ranged resume still has the bytes downloaded before the pause.
+            return resumedDownload == null || startsAtFirstByte;
+        }
+        // The first part of a multipart download can fail checksum validation before the rest of the object is requested.
+        boolean receivedWholeResponse = response.filter(r -> Objects.equals(r.contentLength(), transferredBytes)).isPresent();
+        // A ranged resume adds to the bytes downloaded before the pause, so a longer file is expected.
+        return receivedWholeResponse || (startsAtFirstByte && fileLength > transferredBytes);
     }
 
     @Override

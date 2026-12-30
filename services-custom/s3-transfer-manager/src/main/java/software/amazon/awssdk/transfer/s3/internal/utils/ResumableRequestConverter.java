@@ -20,7 +20,6 @@ import static software.amazon.awssdk.core.FileTransformerConfiguration.FileWrite
 import static software.amazon.awssdk.services.s3.multipart.S3MultipartExecutionAttribute.MULTIPART_DOWNLOAD_RESUME_CONTEXT;
 import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.fileNotModified;
 
-import java.time.Instant;
 import java.util.Optional;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
@@ -93,7 +92,7 @@ public final class ResumableRequestConverter {
      * written to the destination file at offset {@code bytesTransferred}. That is only correct when the paused download wrote
      * the file in order: a single GET (a non-multipart client, or a user range), or a multipart download paused before its
      * first part completed. Tokens with completed parts are handled before this is called. If a user-specified range cannot
-     * be parsed or has already been fully downloaded, the download restarts from the beginning instead.
+     * be parsed or no requested byte remains, the download restarts from the beginning instead.
      */
     private static Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
         resumeWithRangeGetIfPossible(ResumableFileDownload resumableFileDownload,
@@ -107,9 +106,10 @@ public final class ResumableRequestConverter {
                                                                                 headObjectResponse);
         if (newDownloadFileRequest == null) {
             log.debug(() -> LogSanitizer.escapeControlCharacters(
-                "Could not compute resumed range for the original range '"
-                + getObjectRequest.range()
-                + "'. The SDK will re-download the object from the beginning."));
+                "Could not compute a range for the remaining bytes [originalRange="
+                + Optional.ofNullable(getObjectRequest.range()).orElse("none")
+                + ", bytesTransferred=" + resumableFileDownload.bytesTransferred()
+                + "]. The SDK will re-download the object from the beginning."));
             newDownloadFileRequest = newDownloadFileRequest(originalDownloadRequest, getObjectRequest, headObjectResponse);
             AsyncResponseTransformer<GetObjectResponse, GetObjectResponse> responseTransformer =
                 fileAsyncResponseTransformer(newDownloadFileRequest);
@@ -154,6 +154,64 @@ public final class ResumableRequestConverter {
                || completedPartsMissingFromResumeContext(resumableFileDownload, getObjectRequest);
     }
 
+    /** Returns {@code true} only if the destination file is complete. */
+    public static boolean isDownloadComplete(ResumableFileDownload resumableFileDownload,
+                                             HeadObjectResponse headObjectResponse) {
+        GetObjectRequest getObjectRequest = resumableFileDownload.downloadFileRequest().getObjectRequest();
+        String range = Optional.ofNullable(getObjectRequest.range()).orElse("bytes=0-");
+        long[] requestedRange = parseRange(range, headObjectResponse.contentLength());
+        long bytesTransferred = resumableFileDownload.bytesTransferred();
+        return requestedRange != null
+               && bytesTransferred > 0
+               && bytesTransferred == requestedRange[1] - requestedRange[0] + 1
+               && getObjectRequest.partNumber() == null
+               && resumableFileDownload.completedParts().isEmpty()
+               && !isFileModified(resumableFileDownload)
+               && !isS3ObjectModified(resumableFileDownload, headObjectResponse)
+               && !isEtagModified(resumableFileDownload, headObjectResponse);
+    }
+
+    /**
+     * Returns {@code true} unless the token shows that bytes are missing from the destination file. The total size in the token
+     * can be the size of the object or of the last response.
+     */
+    public static boolean canBeComplete(ResumableFileDownload resumableFileDownload) {
+        long bytesTransferred = resumableFileDownload.bytesTransferred();
+        long totalSize = resumableFileDownload.totalSizeInBytes().orElse(0);
+        if (bytesTransferred >= totalSize) {
+            return true;
+        }
+        long[] requestedRange = parseRange(resumableFileDownload.downloadFileRequest().getObjectRequest().range(), totalSize);
+        return requestedRange != null
+               && requestedRange[0] <= requestedRange[1]
+               && bytesTransferred >= requestedRange[1] - requestedRange[0] + 1;
+    }
+
+    /** Returns the response for a resumed download that had already finished. */
+    public static GetObjectResponse completedDownloadResponse(ResumableFileDownload resumableFileDownload,
+                                                              HeadObjectResponse headObjectResponse) {
+        // No GetObject was sent, so the object's details come from HeadObject.
+        GetObjectResponse fullObjectResponse = toGetObjectResponse(headObjectResponse);
+        String range = resumableFileDownload.downloadFileRequest().getObjectRequest().range();
+        if (range == null) {
+            return fullObjectResponse;
+        }
+        long objectSize = headObjectResponse.contentLength();
+        long[] requestedRange = parseRange(range, objectSize);
+        String contentRange = "bytes " + requestedRange[0] + "-" + requestedRange[1] + "/" + objectSize;
+        return fullObjectResponse.copy(r -> r.contentLength(resumableFileDownload.bytesTransferred())
+                                             .contentRange(contentRange));
+    }
+
+    private static GetObjectResponse toGetObjectResponse(HeadObjectResponse headObjectResponse) {
+        GetObjectResponse.Builder builder = GetObjectResponse.builder();
+        builder.sdkFields().forEach(field -> headObjectResponse.getValueForField(field.memberName(), Object.class)
+                                                               .ifPresent(value -> field.set(builder, value)));
+        builder.responseMetadata(headObjectResponse.responseMetadata());
+        builder.sdkHttpResponse(headObjectResponse.sdkHttpResponse());
+        return builder.build();
+    }
+
     /**
      * Determines whether the S3 object or the local file was modified while the download was paused, in which case the
      * download has to be restarted from the beginning. Logs the reason at debug level.
@@ -162,24 +220,32 @@ public final class ResumableRequestConverter {
      */
     public static boolean isObjectOrFileModified(ResumableFileDownload resumableFileDownload,
                                                  HeadObjectResponse headObjectResponse) {
-        DownloadFileRequest downloadRequest = resumableFileDownload.downloadFileRequest();
-        Instant lastModified = resumableFileDownload.s3ObjectLastModified().orElse(null);
-        String resumableFileDownloadEtag = resumableFileDownload.s3ObjectEtag().orElse(null);
-
-        String s3ObjectEtag = headObjectResponse.eTag();
-        boolean etagModified = resumableFileDownloadEtag != null &&
-                               !resumableFileDownloadEtag.equals(s3ObjectEtag);
-
-        boolean s3ObjectModified = !headObjectResponse.lastModified().equals(lastModified);
-        boolean fileModified = !fileNotModified(resumableFileDownload.bytesTransferred(),
-                                                resumableFileDownload.fileLastModified(),
-                                                downloadRequest.destination());
-
+        boolean fileModified = isFileModified(resumableFileDownload);
+        boolean s3ObjectModified = isS3ObjectModified(resumableFileDownload, headObjectResponse);
+        boolean etagModified = isEtagModified(resumableFileDownload, headObjectResponse);
         if (fileModified || s3ObjectModified || etagModified) {
+            DownloadFileRequest downloadRequest = resumableFileDownload.downloadFileRequest();
             logIfNeeded(downloadRequest, downloadRequest.getObjectRequest(), fileModified, s3ObjectModified, etagModified);
             return true;
         }
         return false;
+    }
+
+    private static boolean isFileModified(ResumableFileDownload resumableFileDownload) {
+        return !fileNotModified(resumableFileDownload.bytesTransferred(),
+                                resumableFileDownload.fileLastModified(),
+                                resumableFileDownload.downloadFileRequest().destination());
+    }
+
+    private static boolean isS3ObjectModified(ResumableFileDownload resumableFileDownload,
+                                              HeadObjectResponse headObjectResponse) {
+        return !headObjectResponse.lastModified().equals(resumableFileDownload.s3ObjectLastModified().orElse(null));
+    }
+
+    private static boolean isEtagModified(ResumableFileDownload resumableFileDownload, HeadObjectResponse headObjectResponse) {
+        return resumableFileDownload.s3ObjectEtag()
+                                    .map(etag -> !etag.equals(headObjectResponse.eTag()))
+                                    .orElse(false);
     }
 
     /**
@@ -333,8 +399,7 @@ public final class ResumableRequestConverter {
     }
 
     /**
-     * Returns {@code true} if the original request has a range that cannot be safely resumed, because it cannot be parsed or
-     * has already been fully downloaded, so the download has to restart from the beginning.
+     * Returns {@code true} if the original range cannot be parsed or no requested byte remains.
      */
     public static boolean hasUnresumableRange(DownloadFileRequest downloadRequest, long bytesTransferred,
                                               long contentLength) {
@@ -343,7 +408,7 @@ public final class ResumableRequestConverter {
 
     /**
      * Computes the Range header for a resumed download. Returns {@code null} if the original range
-     * cannot be parsed and the download should restart from the beginning.
+     * cannot be parsed or no requested byte remains.
      */
     private static String computeResumedRange(String originalRange, long bytesTransferred, long contentLength) {
         if (originalRange != null) {
@@ -361,12 +426,15 @@ public final class ResumableRequestConverter {
             // We cannot safely compute the resumed offset, so signal the caller to restart from the beginning.
             return null;
         }
+        if (bytesTransferred >= contentLength) {
+            return null;
+        }
         return "bytes=" + bytesTransferred + "-" + contentLength;
     }
 
     /**
      * Parses a "bytes=start-end", "bytes=start-", or "bytes=-suffix" range header into [start, end].
-     * Open-ended ranges use contentLength - 1 as the end.
+     * Open-ended ranges and ranges that end past the object use contentLength - 1 as the end.
      * Suffix ranges are resolved to absolute offsets using contentLength.
      * Returns null for multi-range values or malformed input.
      */
@@ -394,7 +462,7 @@ public final class ResumableRequestConverter {
         try {
             long start = Long.parseLong(rangeValue.substring(0, dashIndex));
             String endPart = rangeValue.substring(dashIndex + 1);
-            long end = endPart.isEmpty() ? contentLength - 1 : Long.parseLong(endPart);
+            long end = endPart.isEmpty() ? contentLength - 1 : Math.min(Long.parseLong(endPart), contentLength - 1);
             return new long[]{start, end};
         } catch (NumberFormatException e) {
             return null;
