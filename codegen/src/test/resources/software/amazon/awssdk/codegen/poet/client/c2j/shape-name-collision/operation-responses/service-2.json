@@ -1,0 +1,55 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2010-05-08",
+    "endpointPrefix": "shape-name-collision",
+    "protocol": "rest-json",
+    "serviceFullName": "Shape Name Collision Service",
+    "serviceId": "ShapeNameCollisionService",
+    "signatureVersion": "v4",
+    "uid": "shape-name-collision-2010-05-08"
+  },
+  "operations": {
+    "GetFoo": {
+      "name": "GetFoo",
+      "http": {
+        "method": "POST",
+        "requestUri": "/getfoo"
+      },
+      "output": {
+        "shape": "GetFooOutputA"
+      }
+    },
+    "GetFOO": {
+      "name": "GetFOO",
+      "http": {
+        "method": "POST",
+        "requestUri": "/getfoo"
+      },
+      "output": {
+        "shape": "GetFooOutputB"
+      }
+    }
+  },
+  "shapes": {
+    "GetFooOutputA": {
+      "type": "structure",
+      "members": {
+        "A": {
+          "shape": "String"
+        }
+      }
+    },
+    "GetFooOutputB": {
+      "type": "structure",
+      "members": {
+        "B": {
+          "shape": "String"
+        }
+      }
+    },
+    "String": {
+      "type": "string"
+    }
+  }
+}

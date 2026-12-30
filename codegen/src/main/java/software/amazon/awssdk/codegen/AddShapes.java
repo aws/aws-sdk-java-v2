@@ -76,6 +76,10 @@ abstract class AddShapes {
         return builder.getCustomConfig();
     }
 
+    protected final ShapeNameCollisionChecker getShapeNameCollisionChecker() {
+        return builder.getShapeNameCollisionChecker();
+    }
+
     protected final ShapeModel generateShapeModel(String javaClassName, String shapeName) {
         ShapeModel shapeModel = new ShapeModel(shapeName);
         shapeModel.setShapeName(javaClassName);

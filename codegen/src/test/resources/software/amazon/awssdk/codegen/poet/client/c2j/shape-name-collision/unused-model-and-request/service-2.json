@@ -1,0 +1,64 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2010-05-08",
+    "endpointPrefix": "shape-name-collision",
+    "protocol": "rest-json",
+    "serviceFullName": "Shape Name Collision Service",
+    "serviceId": "ShapeNameCollisionService",
+    "signatureVersion": "v4",
+    "uid": "shape-name-collision-2010-05-08"
+  },
+  "operations": {
+    "Ping": {
+      "name": "Ping",
+      "http": {
+        "method": "POST",
+        "requestUri": "/ping"
+      },
+      "input": {
+        "shape": "PingInput"
+      },
+      "output": {
+        "shape": "PingOutput"
+      }
+    }
+  },
+  "shapes": {
+    "PingInput": {
+      "type": "structure",
+      "members": {
+        "Input": {
+          "shape": "String"
+        }
+      }
+    },
+    "PingOutput": {
+      "type": "structure",
+      "members": {
+        "Output": {
+          "shape": "String"
+        }
+      }
+    },
+    "PingRequest": {
+      "type": "structure",
+      "members": {
+        "Unused": {
+          "shape": "String"
+        }
+      }
+    },
+    "PingResponse": {
+      "type": "structure",
+      "members": {
+        "Unused": {
+          "shape": "String"
+        }
+      }
+    },
+    "String": {
+      "type": "string"
+    }
+  }
+}

@@ -63,7 +63,10 @@ final class AddExceptionShapes extends AddShapes implements IntermediateModelSha
                     exceptionShapeModel.setDocumentation(shape.getDocumentation());
                 }
 
-                javaShapes.put(javaClassName, exceptionShapeModel);
+                if (getShapeNameCollisionChecker().claim(javaClassName,
+                                                         ShapeNameCollisionChecker.Source.exception(errorShapeName))) {
+                    javaShapes.put(javaClassName, exceptionShapeModel);
+                }
             }
         }
 
