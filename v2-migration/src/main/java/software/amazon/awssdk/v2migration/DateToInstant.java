@@ -15,6 +15,8 @@
 
 package software.amazon.awssdk.v2migration;
 
+import static software.amazon.awssdk.v2migration.internal.utils.SdkTypeUtils.isAssignableTo;
+
 import java.util.Date;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -81,7 +83,7 @@ public class DateToInstant extends Recipe {
                 return false;
             }
 
-            boolean isDateParam = javaType.isAssignableFrom(DATE_PATTERN);
+            boolean isDateParam = isAssignableTo(DATE_PATTERN, javaType);
             boolean isV2Model = SdkTypeUtils.isV2ModelBuilder(declaringType) || SdkTypeUtils.isV2ModelClass(declaringType);
             return isDateParam && isV2Model;
         }
