@@ -424,17 +424,21 @@ class ResumableRequestConverterTest {
 
     static Stream<Arguments> unresumableRangeCases() {
         return Stream.of(Arguments.of(null, 1000L, 2000L, false),
+                         Arguments.of(null, 2000L, 2000L, true),
+                         Arguments.of(null, 0L, 0L, true),
                          Arguments.of("bytes=0-1999", 1000L, 2000L, false),
                          Arguments.of("bytes=0-999", 1000L, 2000L, true),
+                         Arguments.of("bytes=1000-9999", 500L, 2000L, false),
+                         Arguments.of("bytes=1000-9999", 1000L, 2000L, true),
                          Arguments.of("bytes=0-1,5-6", 0L, 2000L, true));
     }
 
     @ParameterizedTest(name = "range={0}, bytesTransferred={1}, contentLength={2}")
     @MethodSource("unresumableRangeCases")
-    void hasUnresumableRange_shouldBeTrueOnlyForUnparsableOrFullyDownloadedUserRange(String range,
-                                                                                    long bytesTransferred,
-                                                                                    long contentLength,
-                                                                                    boolean expected) {
+    void hasUnresumableRange_shouldBeTrueOnlyForUnparsableRangeOrNoRemainingBytes(String range,
+                                                                                 long bytesTransferred,
+                                                                                 long contentLength,
+                                                                                 boolean expected) {
         DownloadFileRequest downloadFileRequest = downloadFileRequest(getObjectRequest().toBuilder().range(range).build());
 
         assertThat(hasUnresumableRange(downloadFileRequest, bytesTransferred, contentLength)).isEqualTo(expected);

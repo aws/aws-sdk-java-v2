@@ -22,6 +22,7 @@ import static software.amazon.awssdk.transfer.s3.internal.utils.FileUtils.fileNo
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalLong;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.FileTransformerConfiguration;
@@ -34,6 +35,7 @@ import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
 import software.amazon.awssdk.transfer.s3.model.ResumableFileDownload;
+import software.amazon.awssdk.utils.ContentRangeParser;
 import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Pair;
@@ -93,7 +95,7 @@ public final class ResumableRequestConverter {
      * written to the destination file at offset {@code bytesTransferred}. That is only correct when the paused download wrote
      * the file in order: a single GET (a non-multipart client, or a user range), or a multipart download paused before its
      * first part completed. Tokens with completed parts are handled before this is called. If a user-specified range cannot
-     * be parsed or has already been fully downloaded, the download restarts from the beginning instead.
+     * be parsed, or no bytes remain to be downloaded, the download restarts from the beginning instead.
      */
     private static Pair<DownloadFileRequest, AsyncResponseTransformer<GetObjectResponse, GetObjectResponse>>
         resumeWithRangeGetIfPossible(ResumableFileDownload resumableFileDownload,
@@ -333,8 +335,8 @@ public final class ResumableRequestConverter {
     }
 
     /**
-     * Returns {@code true} if the original request has a range that cannot be safely resumed, because it cannot be parsed or
-     * has already been fully downloaded, so the download has to restart from the beginning.
+     * Returns {@code true} if the download has to restart from the beginning, because the range of the original request cannot
+     * be parsed or no bytes remain to be downloaded.
      */
     public static boolean hasUnresumableRange(DownloadFileRequest downloadRequest, long bytesTransferred,
                                               long contentLength) {
@@ -342,8 +344,8 @@ public final class ResumableRequestConverter {
     }
 
     /**
-     * Computes the Range header for a resumed download. Returns {@code null} if the original range
-     * cannot be parsed and the download should restart from the beginning.
+     * Computes the Range header for a resumed download. Returns {@code null} if the original range cannot be parsed or no
+     * bytes remain to be downloaded, and the download should restart from the beginning.
      */
     private static String computeResumedRange(String originalRange, long bytesTransferred, long contentLength) {
         if (originalRange != null) {
@@ -352,7 +354,7 @@ public final class ResumableRequestConverter {
                 long originalStart = parsedRange[0];
                 long originalEnd = parsedRange[1];
                 long resumedStart = originalStart + bytesTransferred;
-                if (resumedStart > originalEnd) {
+                if (resumedStart > originalEnd || resumedStart >= contentLength) {
                     return null;
                 }
                 return "bytes=" + resumedStart + "-" + originalEnd;
@@ -361,7 +363,24 @@ public final class ResumableRequestConverter {
             // We cannot safely compute the resumed offset, so signal the caller to restart from the beginning.
             return null;
         }
+        if (bytesTransferred >= contentLength) {
+            // S3 returns 416 for a range that starts at or past the end of the object.
+            return null;
+        }
         return "bytes=" + bytesTransferred + "-" + contentLength;
+    }
+
+    /** Length of the finished file: the range clipped to the object, or the object size; null for an unusable range. */
+    private static Long fileLength(String range, long objectSize) {
+        if (range == null) {
+            return objectSize;
+        }
+        long[] parsedRange = parseRange(range, objectSize);
+        if (parsedRange == null) {
+            return null;
+        }
+        long end = Math.min(parsedRange[1], objectSize - 1);
+        return end < parsedRange[0] ? null : end - parsedRange[0] + 1;
     }
 
     /**
@@ -421,5 +440,27 @@ public final class ResumableRequestConverter {
                                                           .overrideConfiguration(overrideConfiguration)
                                                           .build())
                                       .build();
+    }
+
+    /** Length of the finished file, from the request and the headers of {@code response}. Null if unknown or zero. */
+    public static Long totalSizeInBytes(GetObjectRequest getObjectRequest, GetObjectResponse response) {
+        if (getObjectRequest.partNumber() != null) {
+            return positiveOrNull(response.contentLength());
+        }
+        OptionalLong objectSize = ContentRangeParser.totalBytes(response.contentRange());
+        if (objectSize.isPresent()) {
+            return totalSizeInBytes(getObjectRequest, objectSize.getAsLong());
+        }
+        // Without a Content-Range the response is the whole object, because no range was sent or the server ignored the range.
+        return positiveOrNull(response.contentLength());
+    }
+
+    /** Null if unknown or zero, because ResumableFileDownload rejects a non-positive total size. */
+    public static Long totalSizeInBytes(GetObjectRequest getObjectRequest, long objectSize) {
+        return positiveOrNull(fileLength(getObjectRequest.range(), objectSize));
+    }
+
+    private static Long positiveOrNull(Long value) {
+        return value == null || value <= 0 ? null : value;
     }
 }

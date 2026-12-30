@@ -31,7 +31,9 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.crt.s3.ResumeToken;
 import software.amazon.awssdk.crt.s3.S3MetaRequestOptions;
 import software.amazon.awssdk.services.s3.internal.crt.S3MetaRequestPauseObservable;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.transfer.s3.internal.utils.ResumableRequestConverter;
 import software.amazon.awssdk.transfer.s3.model.CompletedFileDownload;
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
 import software.amazon.awssdk.transfer.s3.model.FileDownload;
@@ -177,12 +179,13 @@ public final class CrtFileDownload implements FileDownload {
             builder.bytesTransferred(token.getObjectRangeStart() + token.getContinuesDownloadedBytes() - userStart)
                    .s3ObjectEtag(s3ObjectEtag(token))
                    .s3ObjectLastModified(s3ObjectLastModified(token))
-                   .totalSizeInBytes(positiveOrNull(token.getObjectSize()));
+                   .totalSizeInBytes(ResumableRequestConverter.totalSizeInBytes(request.getObjectRequest(),
+                                                                                token.getObjectSize()));
             return builder.build();
         }
 
         builder.bytesTransferred(destination.length());
-        populateFromResponseOrResumedDownload(builder);
+        populateFromResponseOrResumedDownload(builder, request.getObjectRequest());
         return builder.build();
     }
 
@@ -192,14 +195,14 @@ public final class CrtFileDownload implements FileDownload {
      * the progress snapshot, or it never really started, in which case anything we knew came from the
      * {@link ResumableFileDownload} being resumed.
      */
-    private void populateFromResponseOrResumedDownload(ResumableFileDownload.Builder builder) {
+    private void populateFromResponseOrResumedDownload(ResumableFileDownload.Builder builder,
+                                                       GetObjectRequest getObjectRequest) {
         TransferProgressSnapshot snapshot = progress.snapshot();
         if (snapshot.sdkResponse().isPresent() && snapshot.sdkResponse().get() instanceof GetObjectResponse) {
             GetObjectResponse response = (GetObjectResponse) snapshot.sdkResponse().get();
-            Long contentLength = response.contentLength();
             builder.s3ObjectEtag(response.eTag())
                    .s3ObjectLastModified(response.lastModified())
-                   .totalSizeInBytes(contentLength == null ? null : positiveOrNull(contentLength));
+                   .totalSizeInBytes(ResumableRequestConverter.totalSizeInBytes(getObjectRequest, response));
         } else if (resumedDownload != null) {
             builder.s3ObjectEtag(resumedDownload.s3ObjectEtag().orElse(null))
                    .s3ObjectLastModified(resumedDownload.s3ObjectLastModified().orElse(null))
@@ -271,10 +274,6 @@ public final class CrtFileDownload implements FileDownload {
         } catch (NumberFormatException e) {
             return 0;
         }
-    }
-
-    private static Long positiveOrNull(long value) {
-        return value > 0 ? value : null;
     }
 
     @Override

@@ -440,7 +440,7 @@ class CrtTransferManagerPauseAndResumeTest {
         GetObjectResponse response = GetObjectResponse.builder().build();
         Instant s3ObjectLastModified = Instant.now();
         Instant fileLastModified = Instant.ofEpochMilli(file.lastModified());
-        HeadObjectResponse headObjectResponse = headObjectResponse(s3ObjectLastModified);
+        HeadObjectResponse headObjectResponse = headObjectResponse(s3ObjectLastModified).copy(h -> h.contentLength(8192L));
 
         DownloadFileRequest downloadFileRequest = DownloadFileRequest.builder()
                                                                      .getObjectRequest(getObjectRequest)
@@ -488,8 +488,9 @@ class CrtTransferManagerPauseAndResumeTest {
             .thenReturn(getFuture);
 
         Instant s3LastModified = Instant.now();
+        HeadObjectResponse headObjectResponse = headObjectResponse(s3LastModified).copy(h -> h.contentLength(8192L));
         when(mockS3Crt.headObject(any(Consumer.class)))
-            .thenReturn(CompletableFuture.completedFuture(headObjectResponse(s3LastModified)));
+            .thenReturn(CompletableFuture.completedFuture(headObjectResponse));
 
         ResumableFileDownload firstToken = ResumableFileDownload.builder()
                                                                 .bytesTransferred(file.length())
@@ -508,7 +509,7 @@ class CrtTransferManagerPauseAndResumeTest {
         when(mockS3Crt.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
             .thenReturn(CompletableFuture.completedFuture(response));
         when(mockS3Crt.headObject(any(Consumer.class)))
-            .thenReturn(CompletableFuture.completedFuture(headObjectResponse(s3LastModified)));
+            .thenReturn(CompletableFuture.completedFuture(headObjectResponse));
 
         tm.resumeDownloadFile(pauseToken).completionFuture().join();
 
