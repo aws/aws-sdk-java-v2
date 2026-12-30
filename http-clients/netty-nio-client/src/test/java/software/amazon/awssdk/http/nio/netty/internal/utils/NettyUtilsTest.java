@@ -81,7 +81,7 @@ public class NettyUtilsTest {
 
     @Test
     public void newSslHandler_sslEngineShouldBeConfigured() throws Exception {
-        SslContext sslContext = SslContextBuilder.forClient().build();
+        SslContext sslContext = SslContextBuilder.forClient().endpointIdentificationAlgorithm(null).build();
         Channel channel = null;
         try {
             channel = new MockChannel();
