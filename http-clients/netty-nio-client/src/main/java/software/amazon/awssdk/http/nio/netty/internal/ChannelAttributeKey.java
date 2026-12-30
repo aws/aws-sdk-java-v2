@@ -20,6 +20,7 @@ import io.netty.handler.codec.http.LastHttpContent;
 import io.netty.handler.codec.http2.Http2Connection;
 import io.netty.handler.codec.http2.Http2FrameStream;
 import io.netty.util.AttributeKey;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.concurrent.CompletableFuture;
 import org.reactivestreams.Subscriber;
@@ -79,6 +80,13 @@ public final class ChannelAttributeKey {
      */
     public static final AttributeKey<Boolean> STREAMING_COMPLETE_KEY = NettyUtils.getOrCreateAttributeKey(
         "aws.http.nio.netty.async.streamingComplete");
+
+    /**
+     * {@link AttributeKey} to keep track of the error to report when the server reset the HTTP/2 stream before it ended the
+     * response.
+     */
+    public static final AttributeKey<IOException> HTTP2_STREAM_RESET_KEY = NettyUtils.getOrCreateAttributeKey(
+        "aws.http.nio.netty.async.http2StreamReset");
 
     /**
      * {@link AttributeKey} to keep track of whether we should close the connection after this request
