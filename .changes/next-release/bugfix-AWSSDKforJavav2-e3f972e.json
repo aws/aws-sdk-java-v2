@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Fix Smithy RPC v2 CBOR event streams: send `Accept: application/vnd.amazon.eventstream` for operations with event stream output, and send events with no payload members without a payload."
+}

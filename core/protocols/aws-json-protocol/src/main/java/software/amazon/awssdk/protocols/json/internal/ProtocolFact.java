@@ -57,13 +57,13 @@ public interface ProtocolFact {
                                                                                                  "Accept",
                                                                                                  "application/cbor"));
         /**
-         * Smithy RPCv2 only skips body generation for operation without input defined. These operations mark themselves using
-         * the {@link BaseAwsJsonProtocolFactory#GENERATES_BODY} metadata attribute. Otherwise, the protocol default is to
-         * generate a body for the operation.
+         * Smithy RPCv2 only skips body generation for operation without input defined, and for events with no payload
+         * members. Operations without input mark themselves using the {@link BaseAwsJsonProtocolFactory#GENERATES_BODY}
+         * metadata attribute. Otherwise, the protocol default is to generate a body for the operation.
          */
         @Override
         public boolean generatesBody(OperationInfo info) {
-            return true;
+            return !info.hasEvent() || info.hasExplicitPayloadMember() || info.hasImplicitPayloadMembers();
         }
 
         /**

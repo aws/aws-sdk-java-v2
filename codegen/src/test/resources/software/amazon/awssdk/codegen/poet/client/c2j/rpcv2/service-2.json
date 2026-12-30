@@ -13,6 +13,11 @@
     "uid":"smithy-rpcv2protocol-2023-03-10"
   },
   "operations":{
+    "DuplexEventStream":{
+      "name":"DuplexEventStream",
+      "input":{"shape":"DuplexEventStreamRequest"},
+      "output":{"shape":"DuplexEventStreamResponse"}
+    },
     "EmptyInputOutput":{
       "name":"EmptyInputOutput",
       "input":{"shape":"EmptyStructure"},
@@ -50,6 +55,10 @@
       "name":"OptionalInputOutput",
       "input":{"shape":"SimpleStructure"},
       "output":{"shape":"SimpleStructure"}
+    },
+    "OutputStreamNoInput":{
+      "name":"OutputStreamNoInput",
+      "output":{"shape":"OutputStreamNoInputResponse"}
     },
     "RecursiveShapes":{
       "name":"RecursiveShapes",
@@ -488,6 +497,61 @@
     "ValidationExceptionFieldList":{
       "type":"list",
       "member":{"shape":"ValidationExceptionField"}
+    },
+    "DuplexEventStreamRequest":{
+      "type":"structure",
+      "required":["events"],
+      "members":{
+        "events":{"shape":"InputEventStream"}
+      }
+    },
+    "DuplexEventStreamResponse":{
+      "type":"structure",
+      "required":["events"],
+      "members":{
+        "events":{"shape":"OutputEventStream"}
+      }
+    },
+    "OutputStreamNoInputResponse":{
+      "type":"structure",
+      "required":["events"],
+      "members":{
+        "events":{"shape":"OutputEventStream"}
+      }
+    },
+    "InputEventStream":{
+      "type":"structure",
+      "members":{
+        "MessageEvent":{"shape":"MessageEvent"},
+        "EmptyEvent":{"shape":"EmptyEvent"}
+      },
+      "eventstream":true
+    },
+    "OutputEventStream":{
+      "type":"structure",
+      "members":{
+        "OutputEvent":{"shape":"OutputEvent"}
+      },
+      "eventstream":true
+    },
+    "MessageEvent":{
+      "type":"structure",
+      "members":{
+        "message":{"shape":"String"}
+      },
+      "event":true
+    },
+    "EmptyEvent":{
+      "type":"structure",
+      "members":{},
+      "event":true
+    },
+    "OutputEvent":{
+      "type":"structure",
+      "members":{
+        "message":{"shape":"String"}
+      },
+      "event":true
     }
   }
 }

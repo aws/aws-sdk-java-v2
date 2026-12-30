@@ -16,6 +16,7 @@
 package software.amazon.awssdk.codegen;
 
 import static software.amazon.awssdk.codegen.internal.Utils.createSyntheticInputShapeMarshaller;
+import static software.amazon.awssdk.codegen.internal.Utils.hasEventStreamOutput;
 import static software.amazon.awssdk.codegen.internal.Utils.unCapitalize;
 
 import java.util.HashMap;
@@ -76,6 +77,7 @@ final class AddEmptyInputShape implements IntermediateModelShapeProcessor {
 
                 shape.setMarshaller(
                         createSyntheticInputShapeMarshaller(serviceModel.getMetadata(), operation));
+                shape.getMarshaller().setHasEventStreamOutput(hasEventStreamOutput(serviceModel, operation));
 
                 emptyInputShapes.put(inputShape, shape);
 

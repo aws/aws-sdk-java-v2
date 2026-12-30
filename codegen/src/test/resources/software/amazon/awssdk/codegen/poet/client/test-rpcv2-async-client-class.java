@@ -2,35 +2,48 @@ package software.amazon.awssdk.services.smithyrpcv2protocol;
 
 import static software.amazon.awssdk.utils.FunctionalUtils.runAndLogError;
 
+import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.awscore.AwsExecutionAttribute;
 import software.amazon.awssdk.awscore.client.handler.AwsAsyncClientHandler;
+import software.amazon.awssdk.awscore.client.handler.AwsClientHandlerUtils;
 import software.amazon.awssdk.awscore.endpoints.AwsEndpointAttribute;
 import software.amazon.awssdk.awscore.endpoints.AwsEndpointProviderUtils;
 import software.amazon.awssdk.awscore.endpoints.authscheme.EndpointAuthScheme;
+import software.amazon.awssdk.awscore.eventstream.EventStreamAsyncResponseTransformer;
+import software.amazon.awssdk.awscore.eventstream.EventStreamTaggedUnionJsonMarshaller;
+import software.amazon.awssdk.awscore.eventstream.EventStreamTaggedUnionPojoSupplier;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.awscore.internal.AwsProtocolMetadata;
 import software.amazon.awssdk.awscore.internal.AwsServiceProtocol;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.RequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkPlugin;
+import software.amazon.awssdk.core.SdkPojoBuilder;
 import software.amazon.awssdk.core.SdkRequest;
+import software.amazon.awssdk.core.SdkResponse;
 import software.amazon.awssdk.core.SelectedAuthScheme;
+import software.amazon.awssdk.core.async.AsyncRequestBody;
+import software.amazon.awssdk.core.async.SdkPublisher;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.client.handler.AsyncClientHandler;
+import software.amazon.awssdk.core.client.handler.AttachHttpMetadataResponseHandler;
 import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
@@ -39,6 +52,7 @@ import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.util.MetricUtils;
 import software.amazon.awssdk.core.metrics.CoreMetric;
+import software.amazon.awssdk.core.protocol.VoidSdkResponse;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.endpoints.Endpoint;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
@@ -60,6 +74,9 @@ import software.amazon.awssdk.services.smithyrpcv2protocol.endpoints.internal.Sm
 import software.amazon.awssdk.services.smithyrpcv2protocol.internal.ServiceVersionInfo;
 import software.amazon.awssdk.services.smithyrpcv2protocol.internal.SmithyRpcV2ProtocolServiceClientConfigurationBuilder;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.ComplexErrorException;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.DuplexEventStreamRequest;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.DuplexEventStreamResponse;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.DuplexEventStreamResponseHandler;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.EmptyInputOutputRequest;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.EmptyInputOutputResponse;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.Float16Request;
@@ -68,6 +85,7 @@ import software.amazon.awssdk.services.smithyrpcv2protocol.model.FractionalSecon
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.FractionalSecondsResponse;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.GreetingWithErrorsRequest;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.GreetingWithErrorsResponse;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.InputEventStream;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.InvalidGreetingException;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.NoInputOutputRequest;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.NoInputOutputResponse;
@@ -75,6 +93,10 @@ import software.amazon.awssdk.services.smithyrpcv2protocol.model.OperationWithDe
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.OperationWithDefaultsResponse;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.OptionalInputOutputRequest;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.OptionalInputOutputResponse;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.OutputEventStream;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.OutputStreamNoInputRequest;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.OutputStreamNoInputResponse;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.OutputStreamNoInputResponseHandler;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.RecursiveShapesRequest;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.RecursiveShapesResponse;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.RpcV2CborDenseMapsRequest;
@@ -89,13 +111,19 @@ import software.amazon.awssdk.services.smithyrpcv2protocol.model.SmithyRpcV2Prot
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.SparseNullsOperationRequest;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.SparseNullsOperationResponse;
 import software.amazon.awssdk.services.smithyrpcv2protocol.model.ValidationException;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.inputeventstream.DefaultEmptyEvent;
+import software.amazon.awssdk.services.smithyrpcv2protocol.model.inputeventstream.DefaultMessageEvent;
+import software.amazon.awssdk.services.smithyrpcv2protocol.transform.DuplexEventStreamRequestMarshaller;
+import software.amazon.awssdk.services.smithyrpcv2protocol.transform.EmptyEventMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.EmptyInputOutputRequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.Float16RequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.FractionalSecondsRequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.GreetingWithErrorsRequestMarshaller;
+import software.amazon.awssdk.services.smithyrpcv2protocol.transform.MessageEventMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.NoInputOutputRequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.OperationWithDefaultsRequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.OptionalInputOutputRequestMarshaller;
+import software.amazon.awssdk.services.smithyrpcv2protocol.transform.OutputStreamNoInputRequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.RecursiveShapesRequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.RpcV2CborDenseMapsRequestMarshaller;
 import software.amazon.awssdk.services.smithyrpcv2protocol.transform.RpcV2CborListsRequestMarshaller;
@@ -145,11 +173,117 @@ final class DefaultSmithyRpcV2ProtocolAsyncClient implements SmithyRpcV2Protocol
 
     private final ConcurrentHashMap<String, List<AuthSchemeOption>> authSchemeCache = new ConcurrentHashMap<>();
 
+    private final Executor executor;
+
     protected DefaultSmithyRpcV2ProtocolAsyncClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsAsyncClientHandler(clientConfiguration);
         this.clientConfiguration = clientConfiguration.toBuilder().option(SdkClientOption.SDK_CLIENT, this)
                                                       .option(SdkClientOption.API_METADATA, "SmithyRpcV2Protocol" + "#" + ServiceVersionInfo.VERSION).build();
         this.protocolFactory = init(SmithyRpcV2CborProtocolFactory.builder()).build();
+        this.executor = clientConfiguration.option(SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR);
+    }
+
+    /**
+     * Invokes the DuplexEventStream operation asynchronously.
+     *
+     * @param duplexEventStreamRequest
+     * @return A Java Future containing the result of the DuplexEventStream operation returned by the service.<br/>
+     *         The CompletableFuture returned by this method can be completed exceptionally with the following
+     *         exceptions. The exception returned is wrapped with CompletionException, so you need to invoke
+     *         {@link Throwable#getCause} to retrieve the underlying exception.
+     *         <ul>
+     *         <li>SdkException Base class for all exceptions that can be thrown by the SDK (both service and client).
+     *         Can be used for catch all scenarios.</li>
+     *         <li>SdkClientException If any client side error occurs such as an IO related failure, failure to get
+     *         credentials, etc.</li>
+     *         <li>SmithyRpcV2ProtocolException Base class for all service exceptions. Unknown exceptions will be thrown
+     *         as an instance of this type.</li>
+     *         </ul>
+     * @sample SmithyRpcV2ProtocolAsyncClient.DuplexEventStream
+     * @see <a href="https://docs.aws.amazon.com/goto/WebAPI/smithy-rpcv2protocol-2023-03-10/DuplexEventStream"
+     *      target="_top">AWS API Documentation</a>
+     */
+    @Override
+    public CompletableFuture<Void> duplexEventStream(DuplexEventStreamRequest duplexEventStreamRequest,
+            Publisher<InputEventStream> requestStream, DuplexEventStreamResponseHandler asyncResponseHandler) {
+        SdkClientConfiguration clientConfiguration = updateSdkClientConfiguration(duplexEventStreamRequest,
+                this.clientConfiguration);
+        List<MetricPublisher> metricPublishers = resolveMetricPublishers(clientConfiguration, duplexEventStreamRequest
+                .overrideConfiguration().orElse(null));
+        MetricCollector apiCallMetricCollector = metricPublishers.isEmpty() ? NoOpMetricCollector.create() : MetricCollector
+                .create("ApiCall");
+        try {
+            apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "SmithyRpcV2Protocol");
+            apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "DuplexEventStream");
+            JsonOperationMetadata operationMetadata = JsonOperationMetadata.builder().hasStreamingSuccessResponse(false)
+                    .isPayloadJson(true).build();
+
+            HttpResponseHandler<DuplexEventStreamResponse> responseHandler = new AttachHttpMetadataResponseHandler(
+                    protocolFactory.createResponseHandler(operationMetadata, DuplexEventStreamResponse::builder));
+
+            HttpResponseHandler<SdkResponse> voidResponseHandler = protocolFactory.createResponseHandler(JsonOperationMetadata
+                    .builder().isPayloadJson(false).hasStreamingSuccessResponse(true).build(), VoidSdkResponse::builder);
+
+            HttpResponseHandler<? extends OutputEventStream> eventResponseHandler = protocolFactory.createResponseHandler(
+                    JsonOperationMetadata.builder().isPayloadJson(true).hasStreamingSuccessResponse(false).build(),
+                    EventStreamTaggedUnionPojoSupplier.builder()
+                            .putSdkPojoSupplier("OutputEvent", OutputEventStream::outputEventBuilder)
+                            .defaultSdkPojoSupplier(() -> new SdkPojoBuilder(OutputEventStream.UNKNOWN)).build());
+
+            Function<String, Optional<ExceptionMetadata>> eventstreamExceptionMetadataMapper = errorCode -> {
+                switch (errorCode) {
+                default:
+                    return Optional.empty();
+                }
+            };
+
+            HttpResponseHandler<AwsServiceException> errorEventResponseHandler = createErrorResponseHandler(protocolFactory,
+                    operationMetadata, eventstreamExceptionMetadataMapper);
+
+            HttpResponseHandler<AwsServiceException> errorResponseHandler = createErrorResponseHandler(protocolFactory,
+                    operationMetadata, exceptionMetadataMapper);
+            EventStreamTaggedUnionJsonMarshaller eventMarshaller = EventStreamTaggedUnionJsonMarshaller.builder()
+                    .putMarshaller(DefaultMessageEvent.class, new MessageEventMarshaller(protocolFactory))
+                    .putMarshaller(DefaultEmptyEvent.class, new EmptyEventMarshaller(protocolFactory)).build();
+            SdkPublisher<InputEventStream> eventPublisher = SdkPublisher.adapt(requestStream);
+            Publisher<ByteBuffer> adapted = eventPublisher.map(event -> eventMarshaller.marshall(event)).map(
+                    AwsClientHandlerUtils::encodeEventStreamRequestToByteBuffer);
+            CompletableFuture<Void> future = new CompletableFuture<>();
+            EventStreamAsyncResponseTransformer<DuplexEventStreamResponse, OutputEventStream> asyncResponseTransformer = EventStreamAsyncResponseTransformer
+                    .<DuplexEventStreamResponse, OutputEventStream> builder().eventStreamResponseHandler(asyncResponseHandler)
+                    .eventResponseHandler(eventResponseHandler).initialResponseHandler(responseHandler)
+                    .exceptionResponseHandler(errorEventResponseHandler).future(future).executor(executor)
+                    .serviceName(serviceName()).build();
+
+            CompletableFuture<Void> executeFuture = clientHandler.execute(
+                    new ClientExecutionParams<DuplexEventStreamRequest, SdkResponse>().withOperationName("DuplexEventStream")
+                            .withProtocolMetadata(protocolMetadata)
+                            .withMarshaller(new DuplexEventStreamRequestMarshaller(protocolFactory))
+                            .withAsyncRequestBody(AsyncRequestBody.fromPublisher(adapted)).withFullDuplex(true)
+                            .withInitialRequestEvent(true).withResponseHandler(voidResponseHandler)
+                            .withErrorResponseHandler(errorResponseHandler).withRequestConfiguration(clientConfiguration)
+                            .withMetricCollector(apiCallMetricCollector)
+                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
+                            .withEndpointResolver(this::resolveEndpoint).withInput(duplexEventStreamRequest),
+                    asyncResponseTransformer);
+            CompletableFuture<Void> whenCompleted = executeFuture.whenComplete((r, e) -> {
+                if (e != null) {
+                    try {
+                        asyncResponseHandler.exceptionOccurred(e);
+                    } finally {
+                        future.completeExceptionally(e);
+                    }
+                }
+                publishMetrics(metricPublishers, apiCallMetricCollector);
+            });
+            executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
+            return CompletableFutureUtils.forwardExceptionTo(future, executeFuture);
+        } catch (Throwable t) {
+            runAndLogError(log, "Exception thrown in exceptionOccurred callback, ignoring",
+                    () -> asyncResponseHandler.exceptionOccurred(t));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
+            return CompletableFutureUtils.failedFuture(t);
+        }
     }
 
     /**
@@ -548,6 +682,101 @@ final class DefaultSmithyRpcV2ProtocolAsyncClient implements SmithyRpcV2Protocol
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return executeFuture;
         } catch (Throwable t) {
+            publishMetrics(metricPublishers, apiCallMetricCollector);
+            return CompletableFutureUtils.failedFuture(t);
+        }
+    }
+
+    /**
+     * Invokes the OutputStreamNoInput operation asynchronously.
+     *
+     * @param outputStreamNoInputRequest
+     * @return A Java Future containing the result of the OutputStreamNoInput operation returned by the service.<br/>
+     *         The CompletableFuture returned by this method can be completed exceptionally with the following
+     *         exceptions. The exception returned is wrapped with CompletionException, so you need to invoke
+     *         {@link Throwable#getCause} to retrieve the underlying exception.
+     *         <ul>
+     *         <li>SdkException Base class for all exceptions that can be thrown by the SDK (both service and client).
+     *         Can be used for catch all scenarios.</li>
+     *         <li>SdkClientException If any client side error occurs such as an IO related failure, failure to get
+     *         credentials, etc.</li>
+     *         <li>SmithyRpcV2ProtocolException Base class for all service exceptions. Unknown exceptions will be thrown
+     *         as an instance of this type.</li>
+     *         </ul>
+     * @sample SmithyRpcV2ProtocolAsyncClient.OutputStreamNoInput
+     * @see <a href="https://docs.aws.amazon.com/goto/WebAPI/smithy-rpcv2protocol-2023-03-10/OutputStreamNoInput"
+     *      target="_top">AWS API Documentation</a>
+     */
+    @Override
+    public CompletableFuture<Void> outputStreamNoInput(OutputStreamNoInputRequest outputStreamNoInputRequest,
+            OutputStreamNoInputResponseHandler asyncResponseHandler) {
+        SdkClientConfiguration clientConfiguration = updateSdkClientConfiguration(outputStreamNoInputRequest,
+                this.clientConfiguration);
+        List<MetricPublisher> metricPublishers = resolveMetricPublishers(clientConfiguration, outputStreamNoInputRequest
+                .overrideConfiguration().orElse(null));
+        MetricCollector apiCallMetricCollector = metricPublishers.isEmpty() ? NoOpMetricCollector.create() : MetricCollector
+                .create("ApiCall");
+        try {
+            apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "SmithyRpcV2Protocol");
+            apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "OutputStreamNoInput");
+            JsonOperationMetadata operationMetadata = JsonOperationMetadata.builder().hasStreamingSuccessResponse(false)
+                    .isPayloadJson(true).build();
+
+            HttpResponseHandler<OutputStreamNoInputResponse> responseHandler = new AttachHttpMetadataResponseHandler(
+                    protocolFactory.createResponseHandler(operationMetadata, OutputStreamNoInputResponse::builder));
+
+            HttpResponseHandler<SdkResponse> voidResponseHandler = protocolFactory.createResponseHandler(JsonOperationMetadata
+                    .builder().isPayloadJson(false).hasStreamingSuccessResponse(true).build(), VoidSdkResponse::builder);
+
+            HttpResponseHandler<? extends OutputEventStream> eventResponseHandler = protocolFactory.createResponseHandler(
+                    JsonOperationMetadata.builder().isPayloadJson(true).hasStreamingSuccessResponse(false).build(),
+                    EventStreamTaggedUnionPojoSupplier.builder()
+                            .putSdkPojoSupplier("OutputEvent", OutputEventStream::outputEventBuilder)
+                            .defaultSdkPojoSupplier(() -> new SdkPojoBuilder(OutputEventStream.UNKNOWN)).build());
+
+            Function<String, Optional<ExceptionMetadata>> eventstreamExceptionMetadataMapper = errorCode -> {
+                switch (errorCode) {
+                default:
+                    return Optional.empty();
+                }
+            };
+
+            HttpResponseHandler<AwsServiceException> errorEventResponseHandler = createErrorResponseHandler(protocolFactory,
+                    operationMetadata, eventstreamExceptionMetadataMapper);
+
+            HttpResponseHandler<AwsServiceException> errorResponseHandler = createErrorResponseHandler(protocolFactory,
+                    operationMetadata, exceptionMetadataMapper);
+            CompletableFuture<Void> future = new CompletableFuture<>();
+            EventStreamAsyncResponseTransformer<OutputStreamNoInputResponse, OutputEventStream> asyncResponseTransformer = EventStreamAsyncResponseTransformer
+                    .<OutputStreamNoInputResponse, OutputEventStream> builder().eventStreamResponseHandler(asyncResponseHandler)
+                    .eventResponseHandler(eventResponseHandler).initialResponseHandler(responseHandler)
+                    .exceptionResponseHandler(errorEventResponseHandler).future(future).executor(executor)
+                    .serviceName(serviceName()).build();
+
+            CompletableFuture<Void> executeFuture = clientHandler.execute(
+                    new ClientExecutionParams<OutputStreamNoInputRequest, SdkResponse>().withOperationName("OutputStreamNoInput")
+                            .withProtocolMetadata(protocolMetadata)
+                            .withMarshaller(new OutputStreamNoInputRequestMarshaller(protocolFactory))
+                            .withResponseHandler(voidResponseHandler).withErrorResponseHandler(errorResponseHandler)
+                            .withRequestConfiguration(clientConfiguration).withMetricCollector(apiCallMetricCollector)
+                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
+                            .withEndpointResolver(this::resolveEndpoint).withInput(outputStreamNoInputRequest),
+                    asyncResponseTransformer);
+            CompletableFuture<Void> whenCompleted = executeFuture.whenComplete((r, e) -> {
+                if (e != null) {
+                    try {
+                        asyncResponseHandler.exceptionOccurred(e);
+                    } finally {
+                        future.completeExceptionally(e);
+                    }
+                }
+                publishMetrics(metricPublishers, apiCallMetricCollector);
+            });
+            executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
+            return CompletableFutureUtils.forwardExceptionTo(future, executeFuture);
+        } catch (Throwable t) {
+            runAndLogError(log, "Exception thrown in exceptionOccurred callback, ignoring",
+                    () -> asyncResponseHandler.exceptionOccurred(t));
             publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
@@ -1014,7 +1243,9 @@ final class DefaultSmithyRpcV2ProtocolAsyncClient implements SmithyRpcV2Protocol
         ClientOverrideConfiguration.Builder builder = configuration.asOverrideConfigurationBuilder();
         RetryMode retryMode = builder.retryMode();
         if (retryMode != null) {
-            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode, configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER), configuration.option(SdkClientOption.PROFILE_NAME)));
+            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode,
+                    configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                    configuration.option(SdkClientOption.PROFILE_NAME)));
         } else {
             Consumer<RetryStrategy.Builder<?, ?>> configurator = builder.retryStrategyConfigurator();
             if (configurator != null) {
@@ -1023,7 +1254,8 @@ final class DefaultSmithyRpcV2ProtocolAsyncClient implements SmithyRpcV2Protocol
                         .profileName(configuration.option(SdkClientOption.PROFILE_NAME))
                         .defaultRetryMode(configuration.option(SdkClientOption.DEFAULT_RETRY_MODE)).resolve();
                 RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.forRetryMode(defaultRetryMode,
-                        configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER), configuration.option(SdkClientOption.PROFILE_NAME)).toBuilder();
+                        configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                        configuration.option(SdkClientOption.PROFILE_NAME)).toBuilder();
                 configurator.accept(defaultBuilder);
                 configuration.option(SdkClientOption.RETRY_STRATEGY, defaultBuilder.build());
             } else {
