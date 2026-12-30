@@ -38,7 +38,8 @@ public class MultipartDownloadResumeContext {
     private final SortedSet<Integer> completedParts;
 
     /**
-     * Keep track of the byte index to the last byte of the last completed part
+     * Keeps track of the size of the download. A serial download adds the size of each completed part, and a parallel download
+     * sets the object size when part 1 completes. Both give the object size once all parts are completed.
      */
     private final AtomicLong bytesToLastCompletedParts;
 
@@ -77,6 +78,10 @@ public class MultipartDownloadResumeContext {
 
     public void addToBytesToLastCompletedParts(long bytes) {
         bytesToLastCompletedParts.addAndGet(bytes);
+    }
+
+    public void bytesToLastCompletedParts(long bytes) {
+        bytesToLastCompletedParts.set(bytes);
     }
 
     public void totalParts(int totalParts) {
