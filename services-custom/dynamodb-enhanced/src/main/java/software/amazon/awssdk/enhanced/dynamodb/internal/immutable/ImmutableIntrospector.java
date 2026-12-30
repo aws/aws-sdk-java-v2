@@ -80,16 +80,7 @@ public class ImmutableIntrospector {
             getters.stream()
                    .map(getter -> {
                        validateGetter(getter);
-                       String propertyName = normalizeGetterName(getter);
-
-                       Method setter = extractSetterMethod(propertyName, indexedBuilderMethods, getter, builderClass)
-                           .orElseThrow(
-                               () -> generateExceptionForMethod(
-                                   getter,
-                                   "A method was found on the immutable class that does not appear to have a " +
-                                       "matching setter on the builder class."));
-
-                       return ImmutablePropertyDescriptor.create(propertyName, getter, setter);
+                       return resolvePropertyDescriptor(getter, indexedBuilderMethods, builderClass);
                    }).collect(Collectors.toList());
 
         if (!indexedBuilderMethods.isEmpty()) {
@@ -195,13 +186,80 @@ public class ImmutableIntrospector {
         }
 
         if (getterName.length() > 3
-            && Character.isUpperCase(getterName.charAt(3))
-            && getterName.startsWith(GET_PREFIX)) {
+            && getterName.startsWith(GET_PREFIX)
+            && isGetPrefixRemainderStart(getterName.charAt(3))) {
 
             return Character.toLowerCase(getterName.charAt(3)) + getterName.substring(4);
         }
 
         return getterName;
+    }
+
+    /**
+     * Returns true when the character immediately after a {@code get} prefix should trigger prefix stripping.
+     * Uppercase letters preserve existing stripping (for example {@code getId} to {@code id}).
+     * Underscore and dollar are also accepted so getters such as {@code get__encryption_keyId} and
+     * {@code get$encryptionKey} normalize to fluent builder names like {@code __encryption_keyId} /
+     * {@code $encryptionKey}.
+     */
+    private static boolean isGetPrefixRemainderStart(char remainderStart) {
+        return Character.isUpperCase(remainderStart) || remainderStart == '_' || remainderStart == '$';
+    }
+
+    /**
+     * Resolves the immutable property name and matching builder method for a getter.
+     *
+     * <p>For {@code get_}/{@code get$} getters, tries the getter's original method name first so models that already
+     * build on master with a builder also named {@code get__encryption_keyId(...)} (or colliding pairs such as
+     * {@code get_a()}/{@code _a()}) keep the same attribute names regardless of {@code Class#getMethods()} order.
+     * If no valid raw-name builder exists, falls back to the normalized fluent name (for example
+     * {@code __encryption_keyId}) so Lombok-style fluent builder pairings work. Ordinary {@code getX}/{@code isX}
+     * normalization is unchanged and does not use the raw-name preference. A builder method that only matches by
+     * name but has an invalid signature is not treated as a match.
+     */
+    private ImmutablePropertyDescriptor resolvePropertyDescriptor(Method getter,
+                                                                  Map<String, Method> indexedBuilderMethods,
+                                                                  Class<?> builderClass) {
+        String normalizedName = normalizeGetterName(getter);
+        Optional<Method> setter;
+        String propertyName;
+
+        if (isGetUnderscoreOrDollarPrefixedGetter(getter)) {
+            Optional<Method> rawSetter =
+                extractSetterMethod(getter.getName(), indexedBuilderMethods, getter, builderClass);
+            if (rawSetter.isPresent()) {
+                setter = rawSetter;
+                propertyName = getter.getName();
+            } else {
+                setter = extractSetterMethod(normalizedName, indexedBuilderMethods, getter, builderClass);
+                propertyName = normalizedName;
+            }
+        } else {
+            setter = extractSetterMethod(normalizedName, indexedBuilderMethods, getter, builderClass);
+            propertyName = normalizedName;
+        }
+
+        Method resolvedSetter = setter.orElseThrow(
+            () -> generateExceptionForMethod(
+                getter,
+                "A method was found on the immutable class that does not appear to have a " +
+                    "matching setter on the builder class."));
+
+        return ImmutablePropertyDescriptor.create(propertyName, getter, resolvedSetter);
+    }
+
+    /**
+     * Returns true for getters whose name starts with {@code get_} or {@code get$}. Those getters use raw-name
+     * builder matching before normalized fluent matching. Ordinary {@code getId}/{@code isX} getters are excluded.
+     */
+    private static boolean isGetUnderscoreOrDollarPrefixedGetter(Method getter) {
+        String getterName = getter.getName();
+        if (getterName.length() <= 3 || !getterName.startsWith(GET_PREFIX)) {
+            return false;
+        }
+
+        char remainderStart = getterName.charAt(3);
+        return remainderStart == '_' || remainderStart == '$';
     }
 
     private boolean isMethodBoolean(Method method) {
