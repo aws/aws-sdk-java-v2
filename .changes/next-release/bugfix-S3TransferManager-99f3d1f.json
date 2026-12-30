@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed the HeadObject request that `S3TransferManager#resumeDownloadFile` sends so that it uses the version ID, SSE-C key, request payer, expected bucket owner and override configuration of the original GetObject request, instead of only its bucket and key."
+}
