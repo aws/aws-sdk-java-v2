@@ -27,7 +27,9 @@ import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
@@ -214,13 +216,13 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
         Signer signer = context.signer();
         MetricCollector metricCollector = context.attemptMetricCollector();
 
-        seedAttemptTimeOffset(context.executionAttributes());
+        ExecutionAttributes signingAttributes = executionAttributesForSigning(context.executionAttributes());
 
         AsyncSigner asyncSigner = asAsyncSigner(signer, context);
 
         long signingStart = System.nanoTime();
         CompletableFuture<SdkHttpFullRequest> signedRequestFuture =  asyncSigner.sign(request, context.requestProvider(),
-                context.executionAttributes());
+                signingAttributes);
         signedRequestFuture.whenComplete((r, t) ->
                     metricCollector.reportMetric(CoreMetric.SIGNING_DURATION,
                             Duration.ofNanos(System.nanoTime() - signingStart)));
@@ -242,12 +244,27 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
      * Returns the {@link Clock} used for signing that already accounts for clock skew when detected by the retryable stage.
      */
     private Clock signingClock(ExecutionAttributes executionAttributes) {
+        if (!dependencies.clockSkewCorrectionEnabled()) {
+            return dependencies.clock();
+        }
+
         Duration timeOffset = seedAttemptTimeOffset(executionAttributes);
         return Clock.offset(dependencies.clock(), timeOffset.negated());
     }
 
     private Duration seedAttemptTimeOffset(ExecutionAttributes executionAttributes) {
         return dependencies.seedAttemptTimeOffset(executionAttributes);
+    }
+
+    private ExecutionAttributes executionAttributesForSigning(ExecutionAttributes executionAttributes) {
+        if (!dependencies.clockSkewCorrectionEnabled()) {
+            return executionAttributes.copy()
+                                      .putAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET, Duration.ZERO)
+                                      .putAttribute(SdkExecutionAttribute.TIME_OFFSET, 0);
+        }
+
+        seedAttemptTimeOffset(executionAttributes);
+        return executionAttributes;
     }
 
     /**

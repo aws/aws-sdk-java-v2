@@ -47,6 +47,7 @@ import org.mockito.junit.MockitoJUnitRunner;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
+import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.InterceptorContext;
@@ -224,6 +225,33 @@ public class SigningStageTest {
     }
 
     @Test
+    public void execute_selectedAuthScheme_clockSkewCorrectionDisabled_usesRawClock() throws Exception {
+        Instant rawTime = Instant.parse("2026-01-01T00:00:00Z");
+        HttpClientDependencies dependencies =
+            dependenciesWithClockAndCorrection(Clock.fixed(rawTime, ZoneId.of("UTC")), false);
+        SigningStage signingStage = new SigningStage(dependencies);
+        SelectedAuthScheme<Identity> selectedAuthScheme = new SelectedAuthScheme<>(
+            CompletableFuture.completedFuture(identity),
+            httpSigner,
+            AuthSchemeOption.builder().schemeId("my.auth#myAuth").build());
+        RequestExecutionContext context = createContext(selectedAuthScheme, null);
+        context.executionAttributes().putAttribute(ATTEMPT_TIME_OFFSET, Duration.ofMinutes(1));
+        context.executionAttributes().putAttribute(TIME_OFFSET, 60);
+
+        when(httpSigner.sign(ArgumentMatchers.<SignRequest<? extends Identity>>any()))
+            .thenReturn(SignedRequest.builder()
+                                     .request(ValidSdkObjects.sdkHttpFullRequest().build())
+                                     .build());
+
+        signingStage.execute(ValidSdkObjects.sdkHttpFullRequest().build(), context);
+
+        verify(httpSigner).sign(signRequestCaptor.capture());
+        assertThat(signRequestCaptor.getValue().property(HttpSigner.SIGNING_CLOCK).instant()).isEqualTo(rawTime);
+        assertThat(context.executionAttributes().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ofMinutes(1));
+        assertThat(context.executionAttributes().getAttribute(TIME_OFFSET)).isEqualTo(60);
+    }
+
+    @Test
     public void execute_selectedAuthScheme_nullSigner_doesSraSignAndDoesNotOverrideAuthSchemeOptionClock() throws Exception {
         // Set up a scheme with a signer property and the signing clock set
         Clock clock = testClock();
@@ -388,6 +416,29 @@ public class SigningStageTest {
     }
 
     @Test
+    public void execute_legacySigner_clockSkewCorrectionDisabled_usesZeroWithoutMutatingContext() throws Exception {
+        HttpClientDependencies dependencies =
+            dependenciesWithClockAndCorrection(Clock.fixed(Instant.EPOCH, ZoneId.of("UTC")), false);
+        SigningStage signingStage = new SigningStage(dependencies);
+        RequestExecutionContext context = createContext(null, oldSigner);
+        context.executionAttributes().putAttribute(ATTEMPT_TIME_OFFSET, Duration.ofMinutes(1));
+        context.executionAttributes().putAttribute(TIME_OFFSET, 60);
+        SdkHttpFullRequest request = ValidSdkObjects.sdkHttpFullRequest().build();
+        SdkHttpFullRequest signedRequest = ValidSdkObjects.sdkHttpFullRequest().build();
+        when(oldSigner.sign(eq(request), any(ExecutionAttributes.class))).thenReturn(signedRequest);
+
+        SdkHttpFullRequest result = signingStage.execute(request, context);
+
+        assertThat(result).isSameAs(signedRequest);
+        ArgumentCaptor<ExecutionAttributes> attributesCaptor = ArgumentCaptor.forClass(ExecutionAttributes.class);
+        verify(oldSigner).sign(eq(request), attributesCaptor.capture());
+        assertThat(attributesCaptor.getValue().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ZERO);
+        assertThat(attributesCaptor.getValue().getAttribute(TIME_OFFSET)).isZero();
+        assertThat(context.executionAttributes().getAttribute(ATTEMPT_TIME_OFFSET)).isEqualTo(Duration.ofMinutes(1));
+        assertThat(context.executionAttributes().getAttribute(TIME_OFFSET)).isEqualTo(60);
+    }
+
+    @Test
     public void execute_selectedAuthScheme_signer_doesPreSraSign() throws Exception {
         // Set up a scheme
         SelectedAuthScheme<Identity> selectedAuthScheme = new SelectedAuthScheme<>(
@@ -480,9 +531,14 @@ public class SigningStageTest {
     }
 
     private HttpClientDependencies dependenciesWithClock(Clock clock) {
+        return dependenciesWithClockAndCorrection(clock, null);
+    }
+
+    private HttpClientDependencies dependenciesWithClockAndCorrection(Clock clock, Boolean clockSkewCorrectionEnabled) {
         SdkClientConfiguration configuration =
             SdkClientConfiguration.builder()
                                   .option(SdkInternalTestAdvancedClientOption.CLIENT_CLOCK, clock)
+                                  .option(SdkClientOption.CLOCK_SKEW_CORRECTION_ENABLED, clockSkewCorrectionEnabled)
                                   .build();
         return HttpClientDependencies.builder().clientConfiguration(configuration).build();
     }
