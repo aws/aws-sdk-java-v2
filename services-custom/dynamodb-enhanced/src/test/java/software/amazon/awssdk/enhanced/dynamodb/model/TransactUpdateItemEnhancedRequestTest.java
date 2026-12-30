@@ -22,19 +22,24 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.FakeItem.createUniqueFakeItem;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.stringValue;
+import static software.amazon.awssdk.enhanced.dynamodb.model.UpdateExpressionMergeStrategy.LEGACY;
+import static software.amazon.awssdk.enhanced.dynamodb.model.UpdateExpressionMergeStrategy.PRIORITIZE_HIGHER_SOURCE;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.junit.MockitoJUnitRunner;
 import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.FakeItem;
+import software.amazon.awssdk.enhanced.dynamodb.update.SetAction;
+import software.amazon.awssdk.enhanced.dynamodb.update.UpdateExpression;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ReturnValuesOnConditionCheckFailure;
 
 @RunWith(MockitoJUnitRunner.class)
 public class TransactUpdateItemEnhancedRequestTest {
 
     @Test
-    public void builder_minimal() {
+    public void emptyBuilder_optionalFieldsAreNull_mergeStrategyIsLegacy() {
         TransactUpdateItemEnhancedRequest<FakeItem> builtObject =
             TransactUpdateItemEnhancedRequest.builder(FakeItem.class).build();
 
@@ -42,6 +47,7 @@ public class TransactUpdateItemEnhancedRequestTest {
         assertThat(builtObject.ignoreNulls(), is(nullValue()));
         assertThat(builtObject.conditionExpression(), is(nullValue()));
         assertThat(builtObject.returnValuesOnConditionCheckFailure(), is(nullValue()));
+        assertThat(builtObject.updateExpressionMergeStrategy(), is(LEGACY));
     }
 
     @Test
@@ -284,4 +290,77 @@ public class TransactUpdateItemEnhancedRequestTest {
                                                                                                    .build();
         assertThat(builtObject.returnValuesOnConditionCheckFailureAsString(), is(returnValues));
     }
+
+    @Test
+    public void toBuilder_preservesPrioritizeHigherSourceMergeStrategy() {
+        TransactUpdateItemEnhancedRequest<FakeItem> request =
+            TransactUpdateItemEnhancedRequest.builder(FakeItem.class)
+                                             .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                             .build();
+
+        assertThat(request.toBuilder().build().updateExpressionMergeStrategy(), is(PRIORITIZE_HIGHER_SOURCE));
+    }
+
+    @Test
+    public void toBuilder_preservesUpdateExpression() {
+        UpdateExpression updateExpression =
+            UpdateExpression.builder()
+                            .addAction(SetAction.builder()
+                                                .path("attr")
+                                                .value(":v")
+                                                .putExpressionValue(":v", AttributeValue.builder().s("updated").build())
+                                                .build())
+                            .build();
+
+        TransactUpdateItemEnhancedRequest<FakeItem> request =
+            TransactUpdateItemEnhancedRequest.builder(FakeItem.class)
+                                             .item(createUniqueFakeItem())
+                                             .updateExpression(updateExpression)
+                                             .build();
+
+        TransactUpdateItemEnhancedRequest<FakeItem> copied = request.toBuilder().build();
+
+        assertThat(copied.updateExpression(), is(updateExpression));
+        assertThat(copied, equalTo(request));
+    }
+
+    @Test
+    public void equals_whenMergeStrategyUnsetVersusExplicitLegacy_areEqual() {
+        TransactUpdateItemEnhancedRequest<FakeItem> unset =
+            TransactUpdateItemEnhancedRequest.builder(FakeItem.class).build();
+        TransactUpdateItemEnhancedRequest<FakeItem> explicitLegacy =
+            TransactUpdateItemEnhancedRequest.builder(FakeItem.class)
+                                             .updateExpressionMergeStrategy(LEGACY)
+                                             .build();
+
+        assertThat(unset, equalTo(explicitLegacy));
+        assertThat(unset.hashCode(), equalTo(explicitLegacy.hashCode()));
+    }
+
+    @Test
+    public void builder_updateExpressionMergeStrategyNull_storesLegacy() {
+        TransactUpdateItemEnhancedRequest<FakeItem> request =
+            TransactUpdateItemEnhancedRequest.builder(FakeItem.class)
+                                             .updateExpressionMergeStrategy(null)
+                                             .build();
+
+        assertThat(request.updateExpressionMergeStrategy(), is(LEGACY));
+        assertThat(request, equalTo(TransactUpdateItemEnhancedRequest.builder(FakeItem.class).build()));
+    }
+
+    @Test
+    public void equals_whenMergeStrategyDiffers_areNotEqual() {
+        TransactUpdateItemEnhancedRequest<FakeItem> legacy =
+            TransactUpdateItemEnhancedRequest.builder(FakeItem.class)
+                                             .updateExpressionMergeStrategy(LEGACY)
+                                             .build();
+        TransactUpdateItemEnhancedRequest<FakeItem> prioritize =
+            TransactUpdateItemEnhancedRequest.builder(FakeItem.class)
+                                             .updateExpressionMergeStrategy(PRIORITIZE_HIGHER_SOURCE)
+                                             .build();
+
+        assertThat(legacy, not(equalTo(prioritize)));
+        assertThat(legacy.hashCode(), not(equalTo(prioritize.hashCode())));
+    }
+
 }
