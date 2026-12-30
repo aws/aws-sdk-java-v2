@@ -49,7 +49,6 @@ import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GenericFutureListener;
 import io.netty.util.concurrent.Promise;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Optional;
@@ -62,6 +61,7 @@ import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.http.Protocol;
+import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.nio.netty.internal.http2.FlushOnReadHandler;
 import software.amazon.awssdk.http.nio.netty.internal.http2.Http2StreamExceptionHandler;
 import software.amazon.awssdk.http.nio.netty.internal.http2.Http2ToHttpInboundAdapter;
@@ -72,6 +72,8 @@ import software.amazon.awssdk.http.nio.netty.internal.utils.ChannelUtils;
 import software.amazon.awssdk.http.nio.netty.internal.utils.NettyClientLogger;
 import software.amazon.awssdk.http.nio.netty.internal.utils.NettyUtils;
 import software.amazon.awssdk.metrics.MetricCollector;
+import software.amazon.awssdk.utils.LogSanitizer;
+import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 @SdkInternalApi
 public final class NettyRequestExecutor {
@@ -184,7 +186,7 @@ public final class NettyRequestExecutor {
                     makeRequest();
                 } catch (Throwable t) {
                     closeAndRelease(channel);
-                    handleFailure(channel, () -> "Failed to initiate request to " + endpoint(), t);
+                    handleFailure(channel, () -> "Failed to initiate request to " + endpointForLogging(), t);
                 }
             });
         } else {
@@ -262,7 +264,8 @@ public final class NettyRequestExecutor {
                    } else {
                        // TODO: Are there cases where we can keep the channel open?
                        closeAndRelease(channel);
-                       handleFailure(channel, () -> "Failed to make request to " + endpoint(), wireCall.cause());
+                       handleFailure(channel, () -> "Failed to make request to " + endpointForLogging(),
+                                     wireCall.cause());
                    }
                });
 
@@ -320,12 +323,26 @@ public final class NettyRequestExecutor {
                       .isPresent();
     }
 
-    private URI endpoint() {
-        return context.executeRequest().request().getUri();
+    /**
+     * The request endpoint, without the query string, for use in log messages only.
+     */
+    private String endpointForLogging() {
+        return endpointWithoutQuery(context.executeRequest().request());
+    }
+
+    /**
+     * Formats the request endpoint like {@link SdkHttpRequest#getUri()}, but without the query string, which can hold
+     * credentials such as presigned URL signatures and must not be logged. Control characters are escaped so the result
+     * stays on one log line.
+     */
+    static String endpointWithoutQuery(SdkHttpRequest request) {
+        String port = SdkHttpUtils.isUsingStandardPort(request.protocol(), request.port()) ? "" : ":" + request.port();
+        return LogSanitizer.escapeControlCharacters(request.protocol() + "://" + request.host() + port
+                                                    + request.encodedPath());
     }
 
     private void handleAcquireFailure(Throwable cause) {
-        log.debug(channel, () -> "Failed to create connection to " + endpoint(), cause);
+        log.debug(channel, () -> "Failed to create connection to " + endpointForLogging(), cause);
         reportFailure(NettyUtils.decorateAcquireFailure(cause));
     }
 
