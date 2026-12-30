@@ -86,7 +86,8 @@ final class MockExchange {
         this.onSettled = onSettled;
         this.requestHasBody = header("Content-Length") != null || headerContains("Transfer-Encoding", "chunked");
         this.requestDigest = requestHasBody ? newSha256() : null;
-        boolean awsChunked = headerContains("Content-Encoding", "aws-chunked");
+        boolean awsChunked = ChunkedCapturingInputStream.isAwsChunked(header("Content-Encoding"),
+                header("x-amz-content-sha256"));
         boolean httpChunked = headerContains("Transfer-Encoding", "chunked");
         if (awsChunked) {
             this.feed = new Feed();

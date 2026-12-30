@@ -35,6 +35,7 @@ import software.amazon.awssdk.s3.mockserver.client.feature.Feature;
 import software.amazon.awssdk.s3.mockserver.client.feature.advanced.DisableHostPrefixInjectionFeature;
 import software.amazon.awssdk.s3.mockserver.client.feature.builder.AccelerateFeature;
 import software.amazon.awssdk.s3.mockserver.client.feature.builder.ChecksumCalculationFeature;
+import software.amazon.awssdk.s3.mockserver.client.feature.builder.ClientRegionFeature;
 import software.amazon.awssdk.s3.mockserver.client.feature.builder.CrossRegionAccessFeature;
 import software.amazon.awssdk.s3.mockserver.client.feature.builder.DefaultsModeFeature;
 import software.amazon.awssdk.s3.mockserver.client.feature.builder.DualstackFeature;
@@ -101,7 +102,8 @@ public final class Sweep {
             new DeprecatedDualstackFeature(),
             new DeprecatedUseArnRegionFeature(),
             new DeprecatedMultiRegionFeature(),
-            new DeprecatedChecksumValidationFeature()));
+            new DeprecatedChecksumValidationFeature(),
+            new ClientRegionFeature()));
 
     private final boolean collapseKindMismatches;
 

@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import software.amazon.awssdk.s3.mockserver.helpers.CaseInsensitiveMap;
 import software.amazon.awssdk.s3.mockserver.helpers.CaseInsensitiveTreeMap;
@@ -136,16 +135,13 @@ public final class S3ResponderTransformer extends ResponseDefinitionTransformer 
     }
 
     private static boolean awsChunked(Request request) {
-        HttpHeader encoding = request.getHeaders().getHeader("Content-Encoding");
-        if (!encoding.isPresent()) {
-            return false;
-        }
-        for (String v : encoding.values()) {
-            if (v.toLowerCase(Locale.ROOT).contains("aws-chunked")) {
-                return true;
-            }
-        }
-        return false;
+        return ChunkedCapturingInputStream.isAwsChunked(joined(request, "Content-Encoding"),
+                joined(request, "x-amz-content-sha256"));
+    }
+
+    private static String joined(Request request, String name) {
+        HttpHeader header = request.getHeaders().getHeader(name);
+        return header.isPresent() ? String.join(",", header.values()) : null;
     }
 
     private static ResponseDefinition answer(software.amazon.awssdk.s3.mockserver.server.Response response) {

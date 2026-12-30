@@ -51,6 +51,7 @@ public class ClientBuilder {
     private Region regionOverride;
     private SdkAsyncHttpClient.Builder<?> mockTransportClient;
     private Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport;
+    private Integer nettyEventLoopThreads;
     private Consumer<SdkAutoCloseable> built = client -> { };
 
     public ClientBuilder(int proxyPort) {
@@ -124,6 +125,14 @@ public class ClientBuilder {
 
     public Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport() {
         return syncTransport;
+    }
+
+    public Integer nettyEventLoopThreads() {
+        return nettyEventLoopThreads;
+    }
+
+    public void setNettyEventLoopThreads(Integer nettyEventLoopThreads) {
+        this.nettyEventLoopThreads = nettyEventLoopThreads;
     }
 
     public void setSyncTransport(Function<HttpClient.Type, SdkHttpClient.Builder<?>> syncTransport) {
