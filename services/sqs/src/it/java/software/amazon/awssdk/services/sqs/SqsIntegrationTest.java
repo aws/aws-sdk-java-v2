@@ -15,12 +15,13 @@
 
 package software.amazon.awssdk.services.sqs;
 
-import static org.hamcrest.Matchers.lessThan;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
 
+import java.time.Clock;
+import java.time.Duration;
 import org.junit.Test;
 import software.amazon.awssdk.core.SdkGlobalTime;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.services.sqs.model.ListQueuesRequest;
 
 /**
@@ -28,31 +29,24 @@ import software.amazon.awssdk.services.sqs.model.ListQueuesRequest;
  */
 public class SqsIntegrationTest extends IntegrationTestBase {
 
-    /**
-     * In the following test, we purposely setting the time offset to trigger a clock skew error.
-     * The time offset must be fixed and then we validate the global value for time offset has been
-     * update.
-     */
     @Test
-    public void clockSkewFailure_CorrectsGlobalTimeOffset() throws Exception {
-        final int originalOffset = SdkGlobalTime.getGlobalTimeOffset();
-        final int skew = 3600;
-
-        SdkGlobalTime.setGlobalTimeOffset(skew);
-        assertEquals(skew, SdkGlobalTime.getGlobalTimeOffset());
-        SqsAsyncClient sqsClient = createSqsAyncClient();
-
-        sqsClient.listQueues(ListQueuesRequest.builder().build()).thenCompose( __ -> {
-            assertThat("Clockskew is fixed!", SdkGlobalTime.getGlobalTimeOffset(), lessThan(skew));
-            // subsequent changes to the global time offset won't affect existing client
-            SdkGlobalTime.setGlobalTimeOffset(skew);
-            return sqsClient.listQueues(ListQueuesRequest.builder().build());
-        }).thenAccept( __ ->  {
-            assertEquals(skew, SdkGlobalTime.getGlobalTimeOffset());
-        }).join();
-
-        sqsClient.close();
-
-        SdkGlobalTime.setGlobalTimeOffset(originalOffset);
+    @SuppressWarnings("deprecation")
+    public void clockSkewFailure_correctsClientTimeOffset() throws Exception {
+        int globalTimeOffset = SdkGlobalTime.getGlobalTimeOffset();
+        Clock skewedClock = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
+        try (SqsAsyncClient sqsClient = SqsAsyncClient.builder()
+                                                      .credentialsProvider(getCredentialsProvider())
+                                                      .overrideConfiguration(c -> c.putAdvancedOption(
+                                                          SdkInternalTestAdvancedClientOption.CLIENT_CLOCK,
+                                                          skewedClock))
+                                                      .build()) {
+            sqsClient.listQueues(ListQueuesRequest.builder().build())
+                     .thenCompose(ignored -> {
+                         assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+                         return sqsClient.listQueues(ListQueuesRequest.builder().build());
+                     })
+                     .thenRun(() -> assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset()))
+                     .join();
+        }
     }
 }

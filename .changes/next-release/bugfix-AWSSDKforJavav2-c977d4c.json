@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "description": "Improve clock-skew correction by keeping learned offsets on each client, measuring skew when response headers arrive, and retrying only recognized clock-skew errors. Add a per-client setting to disable correction and deprecate SdkGlobalTime.",
+    "contributor": "jencyjos"
+}

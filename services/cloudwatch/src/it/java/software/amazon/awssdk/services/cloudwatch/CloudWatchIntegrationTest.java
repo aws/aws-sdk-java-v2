@@ -29,6 +29,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,6 +43,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.CompressionConfiguration;
 import software.amazon.awssdk.core.SdkGlobalTime;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.core.internal.interceptor.trait.RequestCompression;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.cloudwatch.model.Datapoint;
@@ -388,23 +390,24 @@ public class CloudWatchIntegrationTest extends AwsIntegrationTestBase {
         }
     }
 
-    /**
-     * In the following test, we purposely setting the time offset to trigger a clock skew error.
-     * The time offset must be fixed and then we validate the global value for time offset has been
-     * update.
-     */
     @Test
+    @SuppressWarnings("deprecation")
     public void testClockSkew() {
-        SdkGlobalTime.setGlobalTimeOffset(3600);
+        int globalTimeOffset = SdkGlobalTime.getGlobalTimeOffset();
+        Clock skewedClock = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
+        try (CloudWatchClient clockSkewClient = CloudWatchClient.builder()
+                                                                 .credentialsProvider(
+                                                                     StaticCredentialsProvider.create(getCredentials()))
+                                                                 .region(Region.US_WEST_2)
+                                                                 .overrideConfiguration(c -> c.putAdvancedOption(
+                                                                     SdkInternalTestAdvancedClientOption.CLIENT_CLOCK,
+                                                                     skewedClock))
+                                                                 .build()) {
+            clockSkewClient.listMetrics(ListMetricsRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
 
-        CloudWatchClient cloudwatch = CloudWatchClient.builder()
-                .credentialsProvider(StaticCredentialsProvider.create(getCredentials()))
-                .build();
-        cloudwatch.listMetrics(ListMetricsRequest.builder().build());
-        assertTrue(SdkGlobalTime.getGlobalTimeOffset() < 3600);
-        // subsequent changes to the global time offset won't affect existing client
-        SdkGlobalTime.setGlobalTimeOffset(3600);
-        cloudwatch.listMetrics(ListMetricsRequest.builder().build());
-        assertTrue(SdkGlobalTime.getGlobalTimeOffset() == 3600);
+            clockSkewClient.listMetrics(ListMetricsRequest.builder().build());
+            assertEquals(globalTimeOffset, SdkGlobalTime.getGlobalTimeOffset());
+        }
     }
 }
