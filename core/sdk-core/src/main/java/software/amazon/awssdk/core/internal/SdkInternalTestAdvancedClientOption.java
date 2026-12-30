@@ -41,7 +41,7 @@ public class SdkInternalTestAdvancedClientOption<T> extends SdkAdvancedClientOpt
         new SdkInternalTestAdvancedClientOption<>(Boolean.class);
 
     /**
-     * Overrides the clock used for HTTP response timing.
+     * Overrides the clock used by HTTP response timing. It is also passed to the HTTP signing API.
      */
     @SdkTestInternalApi
     public static final SdkInternalTestAdvancedClientOption<Clock> CLIENT_CLOCK =

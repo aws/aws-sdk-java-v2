@@ -39,6 +39,7 @@ import software.amazon.awssdk.auth.signer.AwsSignerExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.internal.InternalCoreExecutionAttribute;
 import software.amazon.awssdk.crt.auth.credentials.Credentials;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.utils.StringUtils;
@@ -80,6 +81,12 @@ public class SigningUtils {
         }
 
         Clock baseClock = Clock.systemUTC();
+        Duration attemptTimeOffset =
+            executionAttributes.getAttribute(InternalCoreExecutionAttribute.ATTEMPT_TIME_OFFSET);
+        if (attemptTimeOffset != null) {
+            return Clock.offset(baseClock, attemptTimeOffset.negated());
+        }
+
         Optional<Integer> timeOffset = Optional.ofNullable(executionAttributes.getAttribute(
             SdkExecutionAttribute.TIME_OFFSET));
         return timeOffset

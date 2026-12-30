@@ -25,10 +25,11 @@ import software.amazon.awssdk.testutils.LogCaptor;
 class ClockSkewTest {
 
     @Test
-    void getServerTime_whenDateHeaderContainsControlCharacters_logsEscapedDateAndThrowable() {
+    void getServerTime_whenDateHeaderIsInvalid_doesNotLogDateValueOrThrowable() {
+        String dateValue = "bad\r\nFORGED";
         SdkHttpResponse response = SdkHttpResponse.builder()
                                                   .statusCode(400)
-                                                  .putHeader("Date", "bad\r\nFORGED")
+                                                  .putHeader("Date", dateValue)
                                                   .build();
 
         try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
@@ -37,15 +38,11 @@ class ClockSkewTest {
             assertThat(logCaptor.loggedEvents())
                 .filteredOn(event -> event.getLoggerName().equals(ClockSkew.class.getName()))
                 .hasSize(2)
-                .allSatisfy(event -> assertThat(event.getMessage().getFormattedMessage())
-                    .contains("bad\\r\\nFORGED")
-                    .doesNotContain("\r", "\n"));
-            assertThat(logCaptor.loggedEvents())
-                .filteredOn(event -> event.getLevel() == Level.WARN)
-                .singleElement()
-                .satisfies(event -> assertThat(event.getThrown().toString())
-                    .contains("bad\\r\\nFORGED")
-                    .doesNotContain("\r", "\n"));
+                .allSatisfy(event -> {
+                    assertThat(event.getMessage().getFormattedMessage())
+                        .doesNotContain(dateValue, "bad", "FORGED", "bad\\r\\nFORGED");
+                    assertThat(event.getThrown()).isNull();
+                });
         }
     }
 }

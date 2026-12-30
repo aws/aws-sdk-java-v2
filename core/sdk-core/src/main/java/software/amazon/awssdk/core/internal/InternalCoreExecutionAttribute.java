@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.core.internal;
 
+import java.time.Duration;
 import java.time.Instant;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
@@ -46,6 +47,18 @@ public final class InternalCoreExecutionAttribute extends SdkExecutionAttribute 
 
     public static final ExecutionAttribute<Instant> RESPONSE_RECEIVED_TIME =
         new ExecutionAttribute<>("SdkInternalResponseReceivedTime");
+
+    /**
+     * The clock offset calculated from the current response.
+     */
+    public static final ExecutionAttribute<Duration> RESPONSE_CLOCK_SKEW =
+        new ExecutionAttribute<>("ResponseClockSkew");
+
+    /**
+     * The clock offset used to sign the current operation.
+     */
+    public static final ExecutionAttribute<Duration> ATTEMPT_TIME_OFFSET =
+        new ExecutionAttribute<>("AttemptTimeOffset");
 
     private InternalCoreExecutionAttribute() {
     }

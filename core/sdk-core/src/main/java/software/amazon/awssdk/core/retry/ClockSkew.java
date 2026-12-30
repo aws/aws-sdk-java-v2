@@ -23,7 +23,6 @@ import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.http.SdkHttpResponse;
 import software.amazon.awssdk.utils.DateUtils;
-import software.amazon.awssdk.utils.LogSanitizer;
 import software.amazon.awssdk.utils.Logger;
 
 /**
@@ -74,15 +73,12 @@ public final class ClockSkew {
 
         if (responseDateHeader.isPresent()) {
             String serverDate = responseDateHeader.get();
-            log.debug(() -> "Reported service date: " + LogSanitizer.escapeControlCharacters(serverDate));
+            log.debug(() -> "Service returned a Date header.");
 
             try {
                 return Optional.of(DateUtils.parseRfc822Date(serverDate));
-            } catch (RuntimeException e) {
-                if (log.logger().isWarnEnabled()) {
-                    log.warn(() -> "Unable to parse clock skew offset from response: "
-                                   + LogSanitizer.escapeControlCharacters(serverDate), LogSanitizer.sanitize(e));
-                }
+            } catch (RuntimeException ignored) {
+                log.debug(() -> "Unable to parse the service Date header for clock skew correction.");
                 return Optional.empty();
             }
         }
