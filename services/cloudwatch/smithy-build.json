@@ -1,0 +1,100 @@
+{
+    "version": "1.0",
+    "sources": [
+        "src/main/resources/codegen-resources/model.json"
+    ],
+    "projections": {
+        "sdk": {
+            "transforms": [
+                {
+                    "name": "addOrOverrideTraits",
+                    "args": {
+                        "traits": {
+                            "com.amazonaws.cloudwatch#DescribeAlarms": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "NextToken"
+                                    ],
+                                    "outputToken": [
+                                        "NextToken"
+                                    ],
+                                    "resultKey": [
+                                        "MetricAlarms",
+                                        "CompositeAlarms",
+                                        "LogAlarms"
+                                    ],
+                                    "limitKey": "MaxRecords"
+                                },
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "AlarmExists": {
+                                        "maxAttempts": 40
+                                    },
+                                    "CompositeAlarmExists": {
+                                        "maxAttempts": 40
+                                    },
+                                    "LogAlarmExists": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.cloudwatch#GetAlarmMuteRule": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "AlarmMuteRuleExists": {
+                                        "maxAttempts": 40,
+                                        "delay": 5,
+                                        "acceptors": [
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 200
+                                            },
+                                            {
+                                                "matcher": "status",
+                                                "state": "retry",
+                                                "expected": 404
+                                            }
+                                        ]
+                                    }
+                                }
+                            },
+                            "com.amazonaws.cloudwatch#GetMetricData": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "NextToken"
+                                    ],
+                                    "outputToken": [
+                                        "NextToken"
+                                    ],
+                                    "resultKey": [
+                                        "MetricDataResults",
+                                        "Messages"
+                                    ],
+                                    "limitKey": "MaxDatapoints"
+                                }
+                            },
+                            "com.amazonaws.cloudwatch#ListMetrics": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "NextToken"
+                                    ],
+                                    "outputToken": [
+                                        "NextToken"
+                                    ],
+                                    "resultKey": [
+                                        "Metrics",
+                                        "OwningAccounts"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "plugins": {
+                "aws-sdk-java-v2-codegen": {
+                    "customizationConfig": "src/main/resources/codegen-resources/customization.config"
+                }
+            }
+        }
+    }
+}

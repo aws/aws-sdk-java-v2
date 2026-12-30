@@ -1,0 +1,16 @@
+{
+    "version": "1.0",
+    "sources": [
+        "src/main/resources/codegen-resources/model.json"
+    ],
+    "projections": {
+        "sdk": {
+            "transforms": [],
+            "plugins": {
+                "aws-sdk-java-v2-codegen": {
+                    "customizationConfig": "src/main/resources/codegen-resources/customization.config"
+                }
+            }
+        }
+    }
+}

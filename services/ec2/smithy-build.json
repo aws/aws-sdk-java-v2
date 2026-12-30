@@ -1,0 +1,446 @@
+{
+    "version": "1.0",
+    "sources": [
+        "src/main/resources/codegen-resources/model.json"
+    ],
+    "projections": {
+        "sdk": {
+            "transforms": [
+                {
+                    "name": "renameMembers",
+                    "args": {
+                        "renamed": {
+                            "com.amazonaws.ec2#AttachClassicLinkVpcResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ConfirmProductInstanceResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#CreateRouteResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#DeleteVpcPeeringConnectionResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#DetachClassicLinkVpcResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#DisableVpcClassicLinkDnsSupportResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#DisableVpcClassicLinkResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#EnableVpcClassicLinkDnsSupportResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#EnableVpcClassicLinkResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifyInstancePlacementResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifySpotFleetRequestResponse$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifyVpcEndpointResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#RejectVpcPeeringConnectionResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#DeleteFpgaImageResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#DeleteNetworkInterfacePermissionResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ResetFpgaImageAttributeResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#UpdateSecurityGroupRuleDescriptionsEgressResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#UpdateSecurityGroupRuleDescriptionsIngressResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifyFleetResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifyVpcEndpointServiceConfigurationResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifyInstanceCapacityReservationAttributesResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifyCapacityReservationResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#CancelCapacityReservationResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ImportClientVpnClientCertificateRevocationListResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#ModifyClientVpnEndpointResult$Return": {
+                                "name": "ReturnValue"
+                            },
+                            "com.amazonaws.ec2#Image$Public": {
+                                "name": "PublicLaunchPermissions"
+                            },
+                            "com.amazonaws.ec2#FpgaImage$Public": {
+                                "name": "isPublic"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "addOrOverrideTraits",
+                    "args": {
+                        "traits": {
+                            "com.amazonaws.ec2#DescribeBundleTasks": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "BundleTaskComplete": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeConversionTasks": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ConversionTaskCancelled": {
+                                        "maxAttempts": 40
+                                    },
+                                    "ConversionTaskCompleted": {
+                                        "maxAttempts": 40
+                                    },
+                                    "ConversionTaskDeleted": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeCustomerGateways": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "CustomerGatewayAvailable": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeExportTasks": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ExportTaskCancelled": {
+                                        "maxAttempts": 40
+                                    },
+                                    "ExportTaskCompleted": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeImages": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ImageAvailable": {
+                                        "maxAttempts": 40
+                                    },
+                                    "ImageExists": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeImageUsageReports": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ImageUsageReportAvailable": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeImportSnapshotTasks": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SnapshotImported": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeInstances": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "InstanceExists": {
+                                        "maxAttempts": 40
+                                    },
+                                    "InstanceRunning": {
+                                        "maxAttempts": 40
+                                    },
+                                    "InstanceStopped": {
+                                        "maxAttempts": 40
+                                    },
+                                    "InstanceTerminated": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeInstanceStatus": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "InstanceStatusOk": {
+                                        "maxAttempts": 40
+                                    },
+                                    "SystemStatusOk": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeInternetGateways": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "InternetGatewayExists": {
+                                        "maxAttempts": 6
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeKeyPairs": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "KeyPairExists": {
+                                        "maxAttempts": 6
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeNatGateways": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "NatGatewayAvailable": {
+                                        "maxAttempts": 40
+                                    },
+                                    "NatGatewayDeleted": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeNetworkInterfaces": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "NetworkInterfaceAvailable": {
+                                        "maxAttempts": 10
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSecondaryNetworkAclAssociations": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SecondaryNetworkAclAssociationCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "SecondaryNetworkAclAssociationDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSecondaryNetworkAcls": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SecondaryNetworkAclCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "SecondaryNetworkAclDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSecondaryNetworks": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SecondaryNetworkCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "SecondaryNetworkDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSecondarySubnets": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SecondarySubnetCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "SecondarySubnetDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSecurityGroups": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SecurityGroupExists": {
+                                        "maxAttempts": 6
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSecurityGroupVpcAssociations": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SecurityGroupVpcAssociationAssociated": {
+                                        "maxAttempts": 7
+                                    },
+                                    "SecurityGroupVpcAssociationDisassociated": {
+                                        "maxAttempts": 7
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSnapshots": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SnapshotCompleted": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSpotInstanceRequests": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SpotInstanceRequestFulfilled": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeStoreImageTasks": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "StoreImageTaskComplete": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeSubnets": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "SubnetAvailable": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVirtualEdgeNetworkGatewayRouteTableAssociations": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VirtualEdgeNetworkGatewayRouteTableAssociationCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "VirtualEdgeNetworkGatewayRouteTableAssociationDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVirtualEdgeNetworkGatewayRouteTables": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VirtualEdgeNetworkGatewayRouteTableCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "VirtualEdgeNetworkGatewayRouteTableDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVirtualEdgeNetworkGateways": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VirtualEdgeNetworkGatewayCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "VirtualEdgeNetworkGatewayDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVirtualEdgeNetworkRouteServerPeers": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VirtualEdgeNetworkRouteServerPeerCreateComplete": {
+                                        "maxAttempts": 30
+                                    },
+                                    "VirtualEdgeNetworkRouteServerPeerDeleteComplete": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVolumes": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VolumeAvailable": {
+                                        "maxAttempts": 40
+                                    },
+                                    "VolumeDeleted": {
+                                        "maxAttempts": 40
+                                    },
+                                    "VolumeInUse": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVpcPeeringConnections": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VpcPeeringConnectionDeleted": {
+                                        "maxAttempts": 40
+                                    },
+                                    "VpcPeeringConnectionExists": {
+                                        "maxAttempts": 40,
+                                        "delay": 15,
+                                        "acceptors": [
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 200
+                                            },
+                                            {
+                                                "matcher": "error",
+                                                "state": "retry",
+                                                "expected": "InvalidVpcPeeringConnectionID.NotFound"
+                                            }
+                                        ]
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVpcs": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VpcAvailable": {
+                                        "maxAttempts": 40
+                                    },
+                                    "VpcExists": {
+                                        "maxAttempts": 5,
+                                        "delay": 1,
+                                        "acceptors": [
+                                            {
+                                                "matcher": "status",
+                                                "state": "success",
+                                                "expected": 200
+                                            },
+                                            {
+                                                "matcher": "error",
+                                                "state": "retry",
+                                                "expected": "InvalidVpcID.NotFound"
+                                            }
+                                        ]
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#DescribeVpnConnections": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "VpnConnectionAvailable": {
+                                        "maxAttempts": 40
+                                    },
+                                    "VpnConnectionDeleted": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#GetPasswordData": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "PasswordDataAvailable": {
+                                        "maxAttempts": 40
+                                    }
+                                }
+                            },
+                            "com.amazonaws.ec2#SearchTransitGatewayRoutes": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "NextToken"
+                                    ],
+                                    "outputToken": [
+                                        "NextToken"
+                                    ],
+                                    "resultKey": [
+                                        "Routes"
+                                    ],
+                                    "moreResults": "AdditionalRoutesAvailable",
+                                    "limitKey": "MaxResults"
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "plugins": {
+                "aws-sdk-java-v2-codegen": {
+                    "customizationConfig": "src/main/resources/codegen-resources/customization.config"
+                }
+            }
+        }
+    }
+}

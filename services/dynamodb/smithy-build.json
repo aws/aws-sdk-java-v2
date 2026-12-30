@@ -1,0 +1,117 @@
+{
+    "version": "1.0",
+    "imports": [
+        "src/main/resources/codegen-resources/dynamodb/model.json",
+        "src/main/resources/codegen-resources/dynamodbstreams/model.json"
+    ],
+    "projections": {
+        "sdk": {
+            "transforms": [
+                {
+                    "name": "renameMembers",
+                    "args": {
+                        "renamed": {
+                            "com.amazonaws.dynamodb#AttributeValue$NULL": {
+                                "name": "NUL",
+                                "traits": {
+                                    "software.amazon.awssdk.codegen#wireName": "NULL",
+                                    "software.amazon.awssdk.codegen#alternateBeanPropertyName": "Null"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "addOrOverrideTraits",
+                    "args": {
+                        "traits": {
+                            "com.amazonaws.dynamodb#BatchGetItem": {
+                                "software.amazon.awssdk.codegen#paginatorOverride": {
+                                    "inputToken": [
+                                        "RequestItems"
+                                    ],
+                                    "outputToken": [
+                                        "UnprocessedKeys"
+                                    ]
+                                }
+                            },
+                            "com.amazonaws.dynamodb#DescribeBulkOperation": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "BulkOperationCompleted": {
+                                        "maxAttempts": 180
+                                    }
+                                }
+                            },
+                            "com.amazonaws.dynamodb#DescribeContributorInsights": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ContributorInsightsEnabled": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.dynamodb#DescribeExport": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ExportCompleted": {
+                                        "maxAttempts": 60
+                                    }
+                                }
+                            },
+                            "com.amazonaws.dynamodb#DescribeImport": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "ImportCompleted": {
+                                        "maxAttempts": 60
+                                    }
+                                }
+                            },
+                            "com.amazonaws.dynamodb#DescribeKinesisStreamingDestination": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "KinesisStreamingDestinationActive": {
+                                        "maxAttempts": 30
+                                    }
+                                }
+                            },
+                            "com.amazonaws.dynamodb#DescribeTable": {
+                                "software.amazon.awssdk.codegen#waiterOverrides": {
+                                    "TableExists": {
+                                        "maxAttempts": 25
+                                    },
+                                    "TableNotExists": {
+                                        "maxAttempts": 25
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "renameMembers",
+                    "args": {
+                        "renamed": {
+                            "com.amazonaws.dynamodbstreams#AttributeValue$NULL": {
+                                "name": "NUL",
+                                "traits": {
+                                    "software.amazon.awssdk.codegen#wireName": "NULL",
+                                    "software.amazon.awssdk.codegen#alternateBeanPropertyName": "Null"
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "plugins": {
+                "aws-sdk-java-v2-codegen": {
+                    "clients": [
+                        {
+                            "service": "com.amazonaws.dynamodb#DynamoDB_20120810",
+                            "customizationConfig": "src/main/resources/codegen-resources/dynamodb/customization.config"
+                        },
+                        {
+                            "service": "com.amazonaws.dynamodbstreams#DynamoDBStreams_20120810",
+                            "customizationConfig": "src/main/resources/codegen-resources/dynamodbstreams/customization.config"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}
