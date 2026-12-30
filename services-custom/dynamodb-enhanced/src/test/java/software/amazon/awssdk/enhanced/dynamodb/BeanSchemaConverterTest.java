@@ -1,0 +1,413 @@
+/*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * A copy of the License is located at
+ *
+ *  http://aws.amazon.com/apache2.0
+ *
+ * or in the "license" file accompanying this file. This file is distributed
+ * on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+ * express or implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+
+package software.amazon.awssdk.enhanced.dynamodb;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ArrayListConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.CustomStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedTypeOnlyProvider;
+import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchemaParams;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbConvertedBy;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+
+/**
+ * Tests converter selection and item conversion for bean table schemas.
+ * <p>
+ * The tests cover a scalar round trip, null handling, schema caching, declared converter providers, and attribute
+ * converters during schema creation and item conversion.
+ */
+public class BeanSchemaConverterTest {
+
+    @BeforeEach
+    void setUp() {
+        clearSchemaCache(BeanTableSchema.class);
+        clearSchemaCache(ImmutableTableSchema.class);
+        ObjectProvider.reset();
+        UnsupportedTypeOnlyProvider.reset();
+    }
+
+    private static void clearSchemaCache(Class<?> schemaClass) {
+        try {
+            Method method = schemaClass.getDeclaredMethod("clearSchemaCache");
+            method.setAccessible(true);
+            method.invoke(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static <T> TableSchema<T> beanSchema(Class<T> beanClass) {
+        BeanTableSchemaParams<T> params = BeanTableSchemaParams.builder(beanClass)
+                                          .lookup(MethodHandles.lookup())
+                                          .build();
+        return TableSchema.fromBean(params);
+    }
+
+    @Test
+    @DisplayName("A nonnull string property selects StringAttributeConverter and round-trips")
+    void fromBean_whenNonnullString_selectsStringConverterAndRoundTrips() {
+        TableSchema<StringBean> schema = TableSchema.fromBean(StringBean.class);
+        StringBean model = new StringBean();
+        model.setId("id-1");
+        model.setValue("hello");
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        StringBean read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(StringAttributeConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("hello");
+        assertThat(read.getValue()).isEqualTo("hello");
+    }
+
+    @Test
+    @DisplayName("itemToMap with ignoreNulls false stores a null string as DynamoDB NULL")
+    void itemToMap_whenNullStringIgnoreNullsFalse_includesNulValue() {
+        TableSchema<StringBean> schema = TableSchema.fromBean(StringBean.class);
+        StringBean model = new StringBean();
+        model.setId("id-1");
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, false);
+
+        assertThat(map).containsEntry("value", AttributeValue.fromNul(true));
+    }
+
+    @Test
+    @DisplayName("itemToMap with ignoreNulls true omits a null string property")
+    void itemToMap_whenNullStringIgnoreNullsTrue_omitsValue() {
+        TableSchema<StringBean> schema = TableSchema.fromBean(StringBean.class);
+        StringBean model = new StringBean();
+        model.setId("id-1");
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+
+        assertThat(map).doesNotContainKey("value");
+    }
+
+    @Test
+    @DisplayName("mapToItem skips the setter for a DynamoDB NULL string property")
+    void mapToItem_whenNulString_doesNotCallSetterAndLeavesValueNull() {
+        TableSchema<NullReadBean> schema = beanSchema(NullReadBean.class);
+        Map<String, AttributeValue> map = new HashMap<>();
+        map.put("id", AttributeValue.fromS("id-1"));
+        map.put("value", AttributeValue.fromNul(true));
+
+        NullReadBean read = schema.mapToItem(map);
+
+        assertThat(read).isNotNull();
+        assertThat(read.valueSetterCalls).isZero();
+        assertThat(read.getValue()).isNull();
+    }
+
+    @Test
+    @DisplayName("Bean schema factory caches by model class")
+    void fromBean_whenSameClassTwice_returnsSameBeanTableSchemaReference() {
+        BeanTableSchema<StringBean> first = TableSchema.fromBean(StringBean.class);
+        BeanTableSchema<StringBean> second = TableSchema.fromBean(StringBean.class);
+
+        assertThat(first).isSameAs(second);
+        assertThat(first).isInstanceOf(BeanTableSchema.class);
+    }
+
+    @Test
+    @DisplayName("Generic schema factory dispatches a bean class")
+    void fromClass_whenBeanModel_returnsBeanTableSchemaWithStringConverter() {
+        StringBean item = new StringBean();
+        item.setId("id-1");
+        item.setValue("text");
+
+        TableSchema<StringBean> schema = TableSchema.fromClass(StringBean.class);
+        Map<String, AttributeValue> map = schema.itemToMap(item, true);
+
+        assertThat(schema).isInstanceOf(BeanTableSchema.class);
+        assertThat(schema.converterForAttribute("value")).isInstanceOf(StringAttributeConverter.class);
+        assertThat(map.get("value").s()).isEqualTo("text");
+    }
+
+    @Test
+    @DisplayName("ConvertedBy intercepts Object and does not consult the schema provider for that type")
+    void fromBean_whenObjectConvertedBy_selectsObjectStringConverterAndSkipsProvider() {
+        TableSchema<ConvertedObjectBean> schema = beanSchema(ConvertedObjectBean.class);
+        ConvertedObjectBean model = new ConvertedObjectBean();
+        model.setValue("x");
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        ConvertedObjectBean read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(ObjectStringConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(ObjectProvider.current().requestedTypes()).doesNotContain(EnhancedType.of(Object.class));
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.getValue()).isEqualTo("x");
+    }
+
+    @Test
+    @DisplayName("ConvertedBy intercepts UnsupportedType with UnsupportedStringConverter")
+    void fromBean_whenUnsupportedConvertedBy_selectsUnsupportedStringConverterAndRoundTrips() {
+        TableSchema<ConvertedUnsupportedBean> schema = beanSchema(ConvertedUnsupportedBean.class);
+        ConvertedUnsupportedBean model = new ConvertedUnsupportedBean();
+        UnsupportedType input = new UnsupportedType("x");
+        model.setValue(input);
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        ConvertedUnsupportedBean read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(UnsupportedStringConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.getValue()).isEqualTo(input);
+    }
+
+    @Test
+    @DisplayName("ConvertedBy intercepts ArrayList and the setter receives an ArrayList")
+    void fromBean_whenArrayListConvertedBy_selectsArrayListConverterAndSetterReceivesArrayList() {
+        TableSchema<ConvertedArrayListBean> schema = beanSchema(ConvertedArrayListBean.class);
+        ConvertedArrayListBean model = new ConvertedArrayListBean();
+        ArrayList<String> input = new ArrayList<>();
+        input.add("a");
+        input.add("b");
+        model.setValue(input);
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        ConvertedArrayListBean read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(ArrayListConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.L);
+        assertThat(map.get("value").hasL()).isTrue();
+        assertThat(read.getValue()).isInstanceOf(ArrayList.class)
+                                   .containsExactly("a", "b");
+    }
+
+    @Test
+    @DisplayName("An empty provider list fails with NPE when no attribute converter is present")
+    void fromBean_whenEmptyProvidersWithoutConvertedBy_throwsNullPointerException() {
+        assertThatThrownBy(() -> beanSchema(EmptyProvidersBean.class))
+            .isInstanceOf(NullPointerException.class)
+            .satisfies(ex -> assertThat(ex.getMessage() == null || ex.getMessage().contains("null")).isTrue());
+    }
+
+    @Test
+    @DisplayName("ConvertedBy still works when the bean declares an empty provider list")
+    void fromBean_whenEmptyProvidersWithConvertedBy_usesCustomStringConverter() {
+        TableSchema<EmptyProvidersConvertedBean> schema =
+            beanSchema(EmptyProvidersConvertedBean.class);
+        EmptyProvidersConvertedBean model = new EmptyProvidersConvertedBean();
+        model.setValue("text");
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        EmptyProvidersConvertedBean read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(CustomStringConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:text");
+        assertThat(read.getValue()).isEqualTo("text");
+    }
+
+    @Test
+    @DisplayName("A custom provider is not consulted for list members during default fallback")
+    void fromBean_whenUnsupportedListWithCustomMemberProvider_throwsForMemberType() {
+
+        assertThatThrownBy(() -> beanSchema(UnsupportedListBean.class))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
+        assertThat(UnsupportedTypeOnlyProvider.current().requestedTypes()).hasSize(1);
+        EnhancedType<?> requestedType = UnsupportedTypeOnlyProvider.current().requestedTypes().get(0);
+        assertThat(requestedType.rawClass()).isEqualTo(List.class);
+        assertThat(requestedType.rawClassParameters()).containsExactly(EnhancedType.of(UnsupportedType.class));
+    }
+
+    @DynamoDbBean
+    public static class StringBean {
+        private String id;
+        private String value;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public String getValue() {
+            return value;
+        }
+
+        public void setValue(String value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    static class NullReadBean {
+        public NullReadBean() {
+        }
+
+        private String id;
+        private String value;
+        public int valueSetterCalls;
+
+        @DynamoDbPartitionKey
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public String getValue() {
+            return value;
+        }
+
+        public void setValue(String value) {
+            valueSetterCalls++;
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean(converterProviders = {
+        ObjectProvider.class,
+        DefaultAttributeConverterProvider.class
+    })
+    static class ConvertedObjectBean {
+        public ConvertedObjectBean() {
+        }
+
+        private Object value;
+
+        @DynamoDbConvertedBy(ObjectStringConverter.class)
+        public Object getValue() {
+            return value;
+        }
+
+        public void setValue(Object value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    static class ConvertedUnsupportedBean {
+        public ConvertedUnsupportedBean() {
+        }
+
+        private UnsupportedType value;
+
+        @DynamoDbConvertedBy(UnsupportedStringConverter.class)
+        public UnsupportedType getValue() {
+            return value;
+        }
+
+        public void setValue(UnsupportedType value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean
+    static class ConvertedArrayListBean {
+        public ConvertedArrayListBean() {
+        }
+
+        private ArrayList<String> value;
+
+        @DynamoDbConvertedBy(ArrayListConverter.class)
+        public ArrayList<String> getValue() {
+            return value;
+        }
+
+        public void setValue(ArrayList<String> value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean(converterProviders = {})
+    static class EmptyProvidersBean {
+        public EmptyProvidersBean() {
+        }
+
+        private String value;
+
+        public String getValue() {
+            return value;
+        }
+
+        public void setValue(String value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean(converterProviders = {})
+    static class EmptyProvidersConvertedBean {
+        public EmptyProvidersConvertedBean() {
+        }
+
+        private String value;
+
+        @DynamoDbConvertedBy(CustomStringConverter.class)
+        public String getValue() {
+            return value;
+        }
+
+        public void setValue(String value) {
+            this.value = value;
+        }
+    }
+
+    @DynamoDbBean(converterProviders = {
+        UnsupportedTypeOnlyProvider.class,
+        DefaultAttributeConverterProvider.class
+    })
+    static class UnsupportedListBean {
+        public UnsupportedListBean() {
+        }
+
+        private List<UnsupportedType> value;
+
+        public List<UnsupportedType> getValue() {
+            return value;
+        }
+
+        public void setValue(List<UnsupportedType> value) {
+            this.value = value;
+        }
+    }
+}

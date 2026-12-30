@@ -1,0 +1,578 @@
+/*
+ * Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * A copy of the License is located at
+ *
+ *  http://aws.amazon.com/apache2.0
+ *
+ * or in the "license" file accompanying this file. This file is distributed
+ * on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
+ * express or implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+
+package software.amazon.awssdk.enhanced.dynamodb;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.CustomStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.HashSetConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectProvider;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.ObjectStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedStringConverter;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedType;
+import software.amazon.awssdk.enhanced.dynamodb.ConverterProviderTestSupport.UnsupportedTypeOnlyProvider;
+import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.IntegerAttributeConverter;
+import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.StringAttributeConverter;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.BeanTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.ImmutableTableSchemaParams;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbConvertedBy;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbImmutable;
+import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+
+/**
+ * Tests converter selection and item conversion for immutable table schemas.
+ * <p>
+ * The tests cover a scalar round trip, null handling, schema caching, declared converter providers, and attribute
+ * converters during schema creation and item conversion.
+ */
+public class ImmutableSchemaConverterTest {
+
+    @BeforeEach
+    void setUp() {
+        clearSchemaCache(BeanTableSchema.class);
+        clearSchemaCache(ImmutableTableSchema.class);
+        ObjectProvider.reset();
+        UnsupportedTypeOnlyProvider.reset();
+    }
+
+    private static void clearSchemaCache(Class<?> schemaClass) {
+        try {
+            Method method = schemaClass.getDeclaredMethod("clearSchemaCache");
+            method.setAccessible(true);
+            method.invoke(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static <T> TableSchema<T> immutableSchema(Class<T> immutableClass) {
+        ImmutableTableSchemaParams<T> params = ImmutableTableSchemaParams.builder(immutableClass)
+                                               .lookup(MethodHandles.lookup())
+                                               .build();
+        return TableSchema.fromImmutableClass(params);
+    }
+
+    @Test
+    @DisplayName("A nonnull integer property selects IntegerAttributeConverter and round-trips")
+    void fromImmutableClass_whenNonnullInteger_selectsIntegerConverterAndRoundTrips() {
+        TableSchema<IntegerModel> schema = immutableSchema(IntegerModel.class);
+        IntegerModel model = IntegerModel.builder().id("id-1").value(42).build();
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        IntegerModel read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(IntegerAttributeConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.N);
+        assertThat(map.get("value").n()).isEqualTo("42");
+        assertThat(read.value()).isEqualTo(42);
+    }
+
+    @Test
+    @DisplayName("itemToMap with ignoreNulls false stores a null string as DynamoDB NULL")
+    void itemToMap_whenNullStringIgnoreNullsFalse_includesNulValue() {
+        TableSchema<StringModel> schema = TableSchema.fromImmutableClass(StringModel.class);
+        StringModel model = StringModel.builder().id("id-1").build();
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, false);
+
+        assertThat(map).containsEntry("value", AttributeValue.fromNul(true));
+    }
+
+    @Test
+    @DisplayName("itemToMap with ignoreNulls true omits a null string property")
+    void itemToMap_whenNullStringIgnoreNullsTrue_omitsValue() {
+        TableSchema<StringModel> schema = TableSchema.fromImmutableClass(StringModel.class);
+        StringModel model = StringModel.builder().id("id-1").build();
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+
+        assertThat(map).doesNotContainKey("value");
+    }
+
+    @Test
+    @DisplayName("mapToItem skips the builder method for a DynamoDB NULL string property")
+    void mapToItem_whenNulString_doesNotCallBuilderValueAndLeavesValueNull() {
+        TableSchema<NullReadModel> schema = immutableSchema(NullReadModel.class);
+        Map<String, AttributeValue> map = new HashMap<>();
+        map.put("id", AttributeValue.fromS("id-1"));
+        map.put("value", AttributeValue.fromNul(true));
+        NullReadModel.Builder.resetValueCalls();
+
+        NullReadModel read = schema.mapToItem(map);
+
+        assertThat(read).isNotNull();
+        assertThat(NullReadModel.Builder.valueCalls()).isZero();
+        assertThat(read.value()).isNull();
+    }
+
+    @Test
+    @DisplayName("Immutable schema factory caches by model class")
+    void fromImmutableClass_whenSameClassTwice_returnsSameImmutableTableSchemaReference() {
+        ImmutableTableSchema<StringModel> first = TableSchema.fromImmutableClass(StringModel.class);
+        ImmutableTableSchema<StringModel> second = TableSchema.fromImmutableClass(StringModel.class);
+
+        assertThat(first).isSameAs(second);
+        assertThat(first).isInstanceOf(ImmutableTableSchema.class);
+    }
+
+    @Test
+    @DisplayName("Generic schema factory dispatches an immutable class")
+    void fromClass_whenImmutableModel_returnsImmutableTableSchemaWithStringConverter() {
+        StringModel item = StringModel.builder().id("id-1").value("text").build();
+
+        TableSchema<StringModel> schema = TableSchema.fromClass(StringModel.class);
+        Map<String, AttributeValue> map = schema.itemToMap(item, true);
+
+        assertThat(schema).isInstanceOf(ImmutableTableSchema.class);
+        assertThat(schema.converterForAttribute("value")).isInstanceOf(StringAttributeConverter.class);
+        assertThat(map.get("value").s()).isEqualTo("text");
+    }
+
+    @Test
+    @DisplayName("ConvertedBy intercepts Object and does not consult the schema provider for that type")
+    void fromImmutableClass_whenObjectConvertedBy_selectsObjectStringConverterAndSkipsProvider() {
+        TableSchema<ConvertedObjectModel> schema =
+            immutableSchema(ConvertedObjectModel.class);
+        ConvertedObjectModel model = ConvertedObjectModel.builder().value("x").build();
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        ConvertedObjectModel read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(ObjectStringConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(ObjectProvider.current().requestedTypes()).doesNotContain(EnhancedType.of(Object.class));
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.value()).isEqualTo("x");
+    }
+
+    @Test
+    @DisplayName("ConvertedBy intercepts UnsupportedType with UnsupportedStringConverter")
+    void fromImmutableClass_whenUnsupportedConvertedBy_selectsUnsupportedStringConverterAndRoundTrips() {
+        TableSchema<ConvertedUnsupportedModel> schema =
+            immutableSchema(ConvertedUnsupportedModel.class);
+        UnsupportedType input = new UnsupportedType("x");
+        ConvertedUnsupportedModel model = ConvertedUnsupportedModel.builder().value(input).build();
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        ConvertedUnsupportedModel read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(UnsupportedStringConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:x");
+        assertThat(read.value()).isEqualTo(input);
+    }
+
+    @Test
+    @DisplayName("ConvertedBy intercepts HashSet and the builder receives a HashSet")
+    void fromImmutableClass_whenHashSetConvertedBy_selectsHashSetConverterAndBuilderReceivesHashSet() {
+        TableSchema<ConvertedHashSetModel> schema =
+            immutableSchema(ConvertedHashSetModel.class);
+        HashSet<String> input = new HashSet<>();
+        input.add("a");
+        input.add("b");
+        ConvertedHashSetModel model = ConvertedHashSetModel.builder().value(input).build();
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        ConvertedHashSetModel read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(HashSetConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.SS);
+        assertThat(read.value()).isInstanceOf(HashSet.class)
+                                .containsExactlyInAnyOrder("a", "b");
+    }
+
+    @Test
+    @DisplayName("An empty provider list fails with NPE when no attribute converter is present")
+    void fromImmutableClass_whenEmptyProvidersWithoutConvertedBy_throwsNullPointerException() {
+        assertThatThrownBy(() -> immutableSchema(EmptyProvidersModel.class))
+            .isInstanceOf(NullPointerException.class)
+            .satisfies(ex -> assertThat(ex.getMessage() == null || ex.getMessage().contains("null")).isTrue());
+    }
+
+    @Test
+    @DisplayName("ConvertedBy still works when the immutable type declares an empty provider list")
+    void fromImmutableClass_whenEmptyProvidersWithConvertedBy_usesCustomStringConverter() {
+        TableSchema<EmptyProvidersConvertedModel> schema =
+            immutableSchema(EmptyProvidersConvertedModel.class);
+        EmptyProvidersConvertedModel model = EmptyProvidersConvertedModel.builder().value("text").build();
+
+        Map<String, AttributeValue> map = schema.itemToMap(model, true);
+        EmptyProvidersConvertedModel read = schema.mapToItem(map);
+
+        AttributeConverter<?> converter = schema.converterForAttribute("value");
+        assertThat(converter).isInstanceOf(CustomStringConverter.class);
+        assertThat(converter.attributeValueType()).isEqualTo(AttributeValueType.S);
+        assertThat(map.get("value").s()).isEqualTo("custom:text");
+        assertThat(read.value()).isEqualTo("text");
+    }
+
+    @Test
+    @DisplayName("A custom provider is not consulted for set members during default fallback")
+    void fromImmutableClass_whenUnsupportedSetWithCustomMemberProvider_throwsForMemberType() {
+
+        assertThatThrownBy(() -> immutableSchema(UnsupportedSetModel.class))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(String.valueOf(EnhancedType.of(UnsupportedType.class)));
+        assertThat(UnsupportedTypeOnlyProvider.current().requestedTypes()).hasSize(1);
+        EnhancedType<?> requestedType = UnsupportedTypeOnlyProvider.current().requestedTypes().get(0);
+        assertThat(requestedType.rawClass()).isEqualTo(Set.class);
+        assertThat(requestedType.rawClassParameters()).containsExactly(EnhancedType.of(UnsupportedType.class));
+    }
+
+    @DynamoDbImmutable(builder = IntegerModel.Builder.class)
+    static final class IntegerModel {
+        private final String id;
+        private final Integer value;
+
+        private IntegerModel(Builder b) {
+            this.id = b.id;
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        public Integer value() {
+            return value;
+        }
+
+        static final class Builder {
+            private String id;
+            private Integer value;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder value(Integer value) {
+                this.value = value;
+                return this;
+            }
+
+            public IntegerModel build() {
+                return new IntegerModel(this);
+            }
+        }
+    }
+    @DynamoDbImmutable(builder = StringModel.Builder.class)
+    public static final class StringModel {
+        private final String id;
+        private final String value;
+
+        private StringModel(Builder b) {
+            this.id = b.id;
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        public String value() {
+            return value;
+        }
+
+        public static final class Builder {
+            private String id;
+            private String value;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder value(String value) {
+                this.value = value;
+                return this;
+            }
+
+            public StringModel build() {
+                return new StringModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = NullReadModel.Builder.class)
+    static final class NullReadModel {
+        private final String id;
+        private final String value;
+
+        private NullReadModel(Builder b) {
+            this.id = b.id;
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbPartitionKey
+        public String id() {
+            return id;
+        }
+
+        public String value() {
+            return value;
+        }
+
+        static final class Builder {
+            private static final ThreadLocal<Integer> VALUE_CALLS = ThreadLocal.withInitial(() -> 0);
+            private String id;
+            private String value;
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            public Builder value(String value) {
+                VALUE_CALLS.set(VALUE_CALLS.get() + 1);
+                this.value = value;
+                return this;
+            }
+
+            static int valueCalls() {
+                return VALUE_CALLS.get();
+            }
+
+            static void resetValueCalls() {
+                VALUE_CALLS.remove();
+            }
+
+            public NullReadModel build() {
+                return new NullReadModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ConvertedObjectModel.Builder.class, converterProviders = {
+        ObjectProvider.class,
+        DefaultAttributeConverterProvider.class
+    })
+    static final class ConvertedObjectModel {
+        private final Object value;
+
+        private ConvertedObjectModel(Builder b) {
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbConvertedBy(ObjectStringConverter.class)
+        public Object value() {
+            return value;
+        }
+
+        static final class Builder {
+            private Object value;
+
+            public Builder value(Object value) {
+                this.value = value;
+                return this;
+            }
+
+            public ConvertedObjectModel build() {
+                return new ConvertedObjectModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ConvertedUnsupportedModel.Builder.class)
+    static final class ConvertedUnsupportedModel {
+        private final UnsupportedType value;
+
+        private ConvertedUnsupportedModel(Builder b) {
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbConvertedBy(UnsupportedStringConverter.class)
+        public UnsupportedType value() {
+            return value;
+        }
+
+        static final class Builder {
+            private UnsupportedType value;
+
+            public Builder value(UnsupportedType value) {
+                this.value = value;
+                return this;
+            }
+
+            public ConvertedUnsupportedModel build() {
+                return new ConvertedUnsupportedModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = ConvertedHashSetModel.Builder.class)
+    static final class ConvertedHashSetModel {
+        private final HashSet<String> value;
+
+        private ConvertedHashSetModel(Builder b) {
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbConvertedBy(HashSetConverter.class)
+        public HashSet<String> value() {
+            return value;
+        }
+
+        static final class Builder {
+            private HashSet<String> value;
+
+            public Builder value(HashSet<String> value) {
+                this.value = value;
+                return this;
+            }
+
+            public ConvertedHashSetModel build() {
+                return new ConvertedHashSetModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = EmptyProvidersModel.Builder.class, converterProviders = {})
+    static final class EmptyProvidersModel {
+        private final String value;
+
+        private EmptyProvidersModel(Builder b) {
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        public String value() {
+            return value;
+        }
+
+        static final class Builder {
+            private String value;
+
+            public Builder value(String value) {
+                this.value = value;
+                return this;
+            }
+
+            public EmptyProvidersModel build() {
+                return new EmptyProvidersModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = EmptyProvidersConvertedModel.Builder.class, converterProviders = {})
+    static final class EmptyProvidersConvertedModel {
+        private final String value;
+
+        private EmptyProvidersConvertedModel(Builder b) {
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        @DynamoDbConvertedBy(CustomStringConverter.class)
+        public String value() {
+            return value;
+        }
+
+        static final class Builder {
+            private String value;
+
+            public Builder value(String value) {
+                this.value = value;
+                return this;
+            }
+
+            public EmptyProvidersConvertedModel build() {
+                return new EmptyProvidersConvertedModel(this);
+            }
+        }
+    }
+
+    @DynamoDbImmutable(builder = UnsupportedSetModel.Builder.class, converterProviders = {
+        UnsupportedTypeOnlyProvider.class,
+        DefaultAttributeConverterProvider.class
+    })
+    static final class UnsupportedSetModel {
+        private final Set<UnsupportedType> value;
+
+        private UnsupportedSetModel(Builder b) {
+            this.value = b.value;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        public Set<UnsupportedType> value() {
+            return value;
+        }
+
+        static final class Builder {
+            private Set<UnsupportedType> value;
+
+            public Builder value(Set<UnsupportedType> value) {
+                this.value = value;
+                return this;
+            }
+
+            public UnsupportedSetModel build() {
+                return new UnsupportedSetModel(this);
+            }
+        }
+    }
+}
