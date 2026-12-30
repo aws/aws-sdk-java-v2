@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `FileUpload#hashCode()` throwing a NullPointerException when the S3 client does not support pausing uploads."
+}

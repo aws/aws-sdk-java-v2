@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "S3 Transfer Manager",
+    "contributor": "",
+    "description": "Fixed `FileUpload#pause()` with a Java-based multipart-enabled `S3AsyncClient` returning a `ResumableFileUpload` without the multipart upload ID when the upload fails at the same time."
+}
