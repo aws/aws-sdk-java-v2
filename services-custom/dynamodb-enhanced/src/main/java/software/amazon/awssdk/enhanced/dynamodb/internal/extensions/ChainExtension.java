@@ -16,7 +16,9 @@
 package software.amazon.awssdk.enhanced.dynamodb.internal.extensions;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -62,6 +64,13 @@ public final class ChainExtension implements DynamoDbEnhancedClientExtension {
 
     private ChainExtension(List<DynamoDbEnhancedClientExtension> extensions) {
         this.extensionChain = new ArrayDeque<>(extensions);
+    }
+
+    /**
+     * Returns the extensions in this chain in registration (beforeWrite) order.
+     */
+    public List<DynamoDbEnhancedClientExtension> extensions() {
+        return Collections.unmodifiableList(new ArrayList<>(extensionChain));
     }
 
     /**

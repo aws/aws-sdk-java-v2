@@ -55,7 +55,7 @@ public class DefaultMethodsUnsupportedOperationTest {
             .stream()
             .flatMap(this::createTestsForInterface)
             .collect(toList());
-        assertEquals(108, dynamicTestList.size());
+        assertEquals(110, dynamicTestList.size());
         return dynamicTestList.stream();
     }
 
@@ -106,7 +106,7 @@ public class DefaultMethodsUnsupportedOperationTest {
                      .filter(Method::isDefault)
                      .filter(method -> throwsUnsupportedOperation(interfaceClass, method))
                      .map(method -> {
-                         String testName = String.format("%s.%s() → throws UnsupportedOperationException",
+                         String testName = String.format("%s.%s() -> throws UnsupportedOperationException",
                                                          interfaceClass.getSimpleName(),
                                                          method.getName());
                          testScenarios.add(testName);

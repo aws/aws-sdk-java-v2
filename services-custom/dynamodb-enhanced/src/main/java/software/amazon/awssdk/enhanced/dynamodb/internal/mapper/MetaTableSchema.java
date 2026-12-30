@@ -23,6 +23,7 @@ import software.amazon.awssdk.enhanced.dynamodb.AttributeConverter;
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.TableMetadata;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
 /**
@@ -36,6 +37,7 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 @SdkInternalApi
 public class MetaTableSchema<T> implements TableSchema<T> {
     private TableSchema<T> concreteTableSchema;
+    private boolean usedAsNestedDocument;
 
     private MetaTableSchema() {
     }
@@ -95,7 +97,17 @@ public class MetaTableSchema<T> implements TableSchema<T> {
                                                 "instance once.");
         }
 
+        if (usedAsNestedDocument) {
+            TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentSchema(realTableSchema);
+        }
         this.concreteTableSchema = realTableSchema;
+    }
+
+    /**
+     * Marks this placeholder for nested document validation when its concrete schema becomes available.
+     */
+    public void markAsNestedDocument() {
+        usedAsNestedDocument = true;
     }
 
     public TableSchema<T> concreteTableSchema() {

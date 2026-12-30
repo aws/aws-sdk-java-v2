@@ -47,7 +47,9 @@ import software.amazon.awssdk.enhanced.dynamodb.EnhancedType;
 import software.amazon.awssdk.enhanced.dynamodb.EnhancedTypeDocumentConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.ExecutionContext;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbTimeToLiveAttribute;
 import software.amazon.awssdk.enhanced.dynamodb.internal.AttributeConfiguration;
+import software.amazon.awssdk.enhanced.dynamodb.internal.extensions.TimeToLiveConfiguration;
 import software.amazon.awssdk.enhanced.dynamodb.internal.immutable.ImmutableInfo;
 import software.amazon.awssdk.enhanced.dynamodb.internal.immutable.ImmutableIntrospector;
 import software.amazon.awssdk.enhanced.dynamodb.internal.immutable.ImmutablePropertyDescriptor;
@@ -187,6 +189,9 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
 
         if (context == ExecutionContext.ROOT) {
             IndexValidator.validateAllIndices(newTableSchema.delegateTableSchema().tableMetadata().indices());
+            TimeToLiveConfiguration.validateBaseFieldAgainstAttributeNames(
+                newTableSchema.tableMetadata(), newTableSchema.attributeNames());
+            TimeToLiveConfiguration.validateBaseFieldType(newTableSchema);
         }
 
         metaTableSchema.initialize(newTableSchema);
@@ -243,12 +248,21 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
                                                    immutableClass.getAnnotation(DynamoDbImmutable.class)));
 
         List<ImmutableAttribute<T, B, ?>> attributes = new ArrayList<>();
+        List<String> ttlAttributeNames = new ArrayList<>();
 
         immutableInfo.propertyDescriptors()
               .forEach(propertyDescriptor -> {
                   DynamoDbFlatten dynamoDbFlatten = getPropertyAnnotation(propertyDescriptor, DynamoDbFlatten.class);
+                  DynamoDbTimeToLiveAttribute ttlAnnotation =
+                      getPropertyAnnotation(propertyDescriptor, DynamoDbTimeToLiveAttribute.class);
 
                   if (dynamoDbFlatten != null) {
+                      if (ttlAnnotation != null) {
+                          throw new IllegalArgumentException(
+                              "@DynamoDbTimeToLiveAttribute cannot be applied to a @DynamoDbFlatten property. "
+                              + "Annotate a boxed Long attribute on the flattened type or on the parent immutable "
+                              + "instead.");
+                      }
                       builder.flatten(TableSchemaFactory.fromClass(propertyDescriptor.getter().getReturnType(),
                                                                    ExecutionContext.FLATTENED),
                                       getterForProperty(propertyDescriptor, immutableClass, lookup),
@@ -269,10 +283,20 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
 
                       addTagsToAttribute(attributeBuilder, propertyDescriptor);
                       attributes.add(attributeBuilder.build());
+
+                      if (ttlAnnotation != null) {
+                          ttlAttributeNames.add(attributeNameForProperty(propertyDescriptor));
+                      }
                   }
               });
 
         builder.attributes(attributes);
+
+        if (ttlAttributeNames.size() > 1) {
+            throw new IllegalArgumentException(
+                "A @DynamoDbImmutable class can have at most one @DynamoDbTimeToLiveAttribute. "
+                + TimeToLiveConfiguration.namedTtlAttributesClause(ttlAttributeNames));
+        }
 
         return builder.build();
     }
@@ -350,19 +374,15 @@ public final class ImmutableTableSchema<T> extends WrappedTableSchema<T, StaticI
                 b -> b.preserveEmptyObject(attributeConfiguration.preserveEmptyObject())
                       .ignoreNulls(attributeConfiguration.ignoreNulls());
             if (clazz.getAnnotation(DynamoDbImmutable.class) != null) {
-                return EnhancedType.documentOf(
-                    (Class<Object>) clazz,
-                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz,
-                                                                               lookup,
-                                                                               metaTableSchemaCache),
-                    attrConfiguration);
+                TableSchema<Object> nestedSchema =
+                    (TableSchema<Object>) ImmutableTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache);
+                TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentSchema(nestedSchema);
+                return EnhancedType.documentOf((Class<Object>) clazz, nestedSchema, attrConfiguration);
             } else if (clazz.getAnnotation(DynamoDbBean.class) != null) {
-                return EnhancedType.documentOf(
-                    (Class<Object>) clazz,
-                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz,
-                                                                          lookup,
-                                                                          metaTableSchemaCache),
-                    attrConfiguration);
+                TableSchema<Object> nestedSchema =
+                    (TableSchema<Object>) BeanTableSchema.recursiveCreate(clazz, lookup, metaTableSchemaCache);
+                TimeToLiveConfiguration.validateNoTimeToLiveOnNestedDocumentSchema(nestedSchema);
+                return EnhancedType.documentOf((Class<Object>) clazz, nestedSchema, attrConfiguration);
             }
         }
 
